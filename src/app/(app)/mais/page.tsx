@@ -16,6 +16,7 @@ const LINKS = [
   { href: "/faturacao", label: "Faturação", permission: PERMISSIONS.BILLING_READ },
   { href: "/integracoes", label: "Integrações", permission: PERMISSIONS.INTEGRATIONS_MANAGE },
   { href: "/planeamento", label: "Planeamento", permission: PERMISSIONS.PLANNING_READ },
+  { href: "/produtividade", label: "Produtividade", permission: PERMISSIONS.DASHBOARD_READ },
   { href: "/tv", label: "Ecrã TV", permission: PERMISSIONS.TV_READ },
   { href: "/mecanicos", label: "Mecânicos", permission: PERMISSIONS.MECHANICS_READ },
   { href: "/servicos", label: "Serviços", permission: PERMISSIONS.CATALOG_READ },

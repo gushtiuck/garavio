@@ -79,6 +79,22 @@ describe("estimativas", () => {
     expect(stats?.count).toBe(5);
   });
 
+  it("retira valores atípicos da sugestão quando restam amostras suficientes", () => {
+    const estimate = estimateTime({
+      samples: [
+        timeSample(20, vehicle, "FO-1"),
+        timeSample(22, vehicle, "FO-2"),
+        timeSample(24, vehicle, "FO-3"),
+        timeSample(26, vehicle, "FO-4"),
+        timeSample(200, vehicle, "FO-5"),
+      ],
+      vehicle,
+      defaultMinutes: 90,
+    });
+    expect(estimate.stats?.outliers).toContain(200);
+    expect(estimate.suggestedMinutes).toBe(23);
+  });
+
   it("prefere o histórico da motorização quando existe", () => {
     const estimate = estimateTime({
       samples: [

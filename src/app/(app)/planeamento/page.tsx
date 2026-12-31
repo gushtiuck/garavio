@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ActionForm, Field, TextArea } from "@/components/action-form";
 import { PlanningBoard } from "@/components/planning-board";
+import { PlanningSuggestionActions } from "@/components/planning-suggestions";
 import { RealtimeRefresh } from "@/components/realtime-refresh";
 import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 import { requireSessionContext } from "@/lib/session-context";
@@ -13,6 +14,7 @@ import { listVehicleOptions } from "@/modules/appointments/repo";
 import { listMechanics } from "@/modules/mechanics/repo";
 import { createWorkScheduleAction } from "@/modules/planning/actions";
 import { capacityForRange } from "@/modules/planning/capacity";
+import { analyzePlanning } from "@/modules/planning/intelligence";
 import { listWorkSchedulesBetween } from "@/modules/planning/repo";
 
 export const instant = false;
@@ -37,11 +39,12 @@ export default async function PlanningPage({
     semana && /^\d{4}-\d{2}-\d{2}$/.test(semana) ? semana : today,
   );
   const endDate = addDaysIso(startDate, 6);
-  const [schedules, capacity, vehicles, mechanics] = await Promise.all([
+  const [schedules, capacity, vehicles, mechanics, analysis] = await Promise.all([
     listWorkSchedulesBetween(context, startDate, endDate),
     capacityForRange(context, startDate, endDate),
     listVehicleOptions(context),
     listMechanics(context),
+    analyzePlanning(context, startDate, endDate),
   ]);
   const canWrite = hasPermission(context.permissions, PERMISSIONS.PLANNING_WRITE);
 
@@ -129,6 +132,42 @@ export default async function PlanningPage({
           </ActionForm>
         </section>
       ) : null}
+      <section className="rounded-3xl bg-white p-5 shadow-sm">
+        <h3 className="text-lg font-semibold">Planeamento inteligente</h3>
+        <p className="mt-1 text-sm text-slate-600">
+          As sugestões não alteram marcações de clientes. Só o operador pode
+          aprovar uma mudança no planeamento interno.
+        </p>
+        <ul className="mt-3 divide-y divide-slate-100">
+          {analysis.findings.length === 0 ? (
+            <li className="py-2 text-sm text-slate-600">
+              Sem sobrecarga, atrasos ou conflitos nesta semana.
+            </li>
+          ) : (
+            analysis.findings.slice(0, 8).map((finding) => (
+              <li key={`${finding.kind}-${finding.title}`} className="py-2 text-sm">
+                <p className="font-medium">{finding.title}</p>
+                <p className="text-slate-600">{finding.details}</p>
+              </li>
+            ))
+          )}
+        </ul>
+        <div className="mt-4 space-y-3">
+          {analysis.suggestions.length === 0 ? (
+            <p className="text-sm text-slate-600">Não há sugestões pendentes.</p>
+          ) : (
+            analysis.suggestions.map((suggestion) => (
+              <article key={suggestion.id} className="rounded-2xl border border-slate-200 p-3">
+                <p className="font-medium">{suggestion.title}</p>
+                <p className="mt-1 text-sm text-slate-600">{suggestion.details}</p>
+                {canWrite ? (
+                  <PlanningSuggestionActions suggestionId={suggestion.id} />
+                ) : null}
+              </article>
+            ))
+          )}
+        </div>
+      </section>
       <PlanningBoard
         startDate={startDate}
         schedules={schedules}

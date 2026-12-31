@@ -1,4 +1,4 @@
-export const WORKSHOP_SCHEMA_VERSION = "12";
+export const WORKSHOP_SCHEMA_VERSION = "13";
 
 export const WORKSHOP_TABLES = [
   "customers",
@@ -34,6 +34,7 @@ export const WORKSHOP_TABLES = [
   "billing_documents",
   "billing_webhook_events",
   "integration_errors",
+  "planning_suggestions",
 ] as const;
 
 export function workshopOperationalStatements(schemaName: string) {
@@ -590,5 +591,38 @@ export function workshopOperationalStatements(schemaName: string) {
     )`,
     `CREATE INDEX IF NOT EXISTS integration_errors_created_idx
       ON ${s}.integration_errors (created_at DESC)`,
+    `CREATE INDEX IF NOT EXISTS work_orders_status_idx
+      ON ${s}.work_orders (status, completed_at)`,
+    `CREATE INDEX IF NOT EXISTS work_orders_received_idx
+      ON ${s}.work_orders (received_at)`,
+    `CREATE INDEX IF NOT EXISTS work_orders_promised_idx
+      ON ${s}.work_orders (promised_at)`,
+    `CREATE INDEX IF NOT EXISTS work_order_services_service_idx
+      ON ${s}.work_order_services (service_id, status)`,
+    `CREATE INDEX IF NOT EXISTS quotes_status_idx
+      ON ${s}.quotes (status)`,
+    `CREATE INDEX IF NOT EXISTS appointments_status_idx
+      ON ${s}.appointments (status, appointment_date)`,
+    `CREATE TABLE IF NOT EXISTS ${s}.planning_suggestions (
+      id uuid PRIMARY KEY,
+      fingerprint text NOT NULL,
+      kind text NOT NULL,
+      title text NOT NULL,
+      details text NOT NULL,
+      schedule_id uuid REFERENCES ${s}.work_schedules(id) ON DELETE CASCADE,
+      work_order_id uuid REFERENCES ${s}.work_orders(id) ON DELETE SET NULL,
+      suggested_date date,
+      suggested_period text,
+      suggested_mechanic_id uuid REFERENCES ${s}.mechanics(id) ON DELETE SET NULL,
+      suggested_duration_minutes integer,
+      status text NOT NULL DEFAULT 'pendente',
+      decided_by uuid,
+      decided_at timestamptz,
+      created_at timestamptz NOT NULL DEFAULT now()
+    )`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS planning_suggestions_fingerprint_uidx
+      ON ${s}.planning_suggestions (fingerprint)`,
+    `CREATE INDEX IF NOT EXISTS planning_suggestions_status_idx
+      ON ${s}.planning_suggestions (status, created_at DESC)`,
   ];
 }

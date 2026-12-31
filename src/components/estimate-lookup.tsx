@@ -149,8 +149,9 @@ export function EstimateLookup({
             </p>
             {suggestion.time.stats && suggestion.time.stats.outliers.length > 0 ? (
               <p className="mt-1 text-sm text-amber-700">
-                Valores atípicos assinalados e mantidos no histórico:{" "}
-                {suggestion.time.stats.outliers.join(", ")} min
+                Valores atípicos assinalados no histórico:{" "}
+                {suggestion.time.stats.outliers.join(", ")} min. A sugestão
+                usa a mediana sem esses valores quando restam pelo menos 4 amostras.
               </p>
             ) : null}
             <ul className="mt-2 divide-y divide-slate-100 text-sm text-slate-600">

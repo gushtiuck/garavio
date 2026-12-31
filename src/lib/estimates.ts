@@ -1,5 +1,5 @@
-export const TIME_ALGORITHM_VERSION = "time-median-v1";
-export const PRICE_ALGORITHM_VERSION = "price-median-v1";
+export const TIME_ALGORITHM_VERSION = "time-median-v2";
+export const PRICE_ALGORITHM_VERSION = "price-median-v2";
 export const MIN_RELIABLE_SAMPLES = 5;
 
 export type EstimateReliability = "nenhuma" | "provisoria" | "media" | "alta";
@@ -193,6 +193,21 @@ export function reliabilityLabel(value: EstimateReliability) {
   return "Sem histórico";
 }
 
+export function robustMedian(values: number[]) {
+  const stats = numericStats(values);
+  if (!stats) {
+    return null;
+  }
+  if (stats.outliers.length === 0) {
+    return stats.median;
+  }
+  const kept = values.filter((value) => !stats.outliers.includes(value));
+  if (kept.length < 4) {
+    return stats.median;
+  }
+  return median(kept);
+}
+
 export function minutesFromSeconds(seconds: number) {
   if (seconds <= 0) {
     return 0;
@@ -252,7 +267,9 @@ export function estimateTime(input: {
     const stats = numericStats(matched.map((sample) => sample.minutes));
     const sampleCount = matched.length;
     return {
-      suggestedMinutes: Math.round(stats?.median ?? input.defaultMinutes),
+      suggestedMinutes: Math.round(
+        robustMedian(matched.map((sample) => sample.minutes)) ?? input.defaultMinutes,
+      ),
       stats,
       sampleCount,
       hierarchyLevel: level.value,
@@ -343,9 +360,15 @@ function priceFromSamples(
   const partsStats = numericStats(samples.map((sample) => sample.partsCents));
   const netStats = numericStats(samples.map((sample) => sample.netCents));
   return {
-    suggestedLaborCents: Math.round(laborStats?.median ?? 0),
-    suggestedPartsCents: Math.round(partsStats?.median ?? 0),
-    suggestedNetCents: Math.round(netStats?.median ?? 0),
+    suggestedLaborCents: Math.round(
+      robustMedian(samples.map((sample) => sample.laborCents)) ?? 0,
+    ),
+    suggestedPartsCents: Math.round(
+      robustMedian(samples.map((sample) => sample.partsCents)) ?? 0,
+    ),
+    suggestedNetCents: Math.round(
+      robustMedian(samples.map((sample) => sample.netCents)) ?? 0,
+    ),
     laborStats,
     partsStats,
     netStats,

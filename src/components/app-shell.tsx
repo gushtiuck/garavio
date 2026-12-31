@@ -112,6 +112,13 @@ const NAV_ITEMS = [
     mobile: false,
   },
   {
+    href: "/produtividade",
+    label: "Produtividade",
+    icon: LayoutDashboard,
+    permission: PERMISSIONS.DASHBOARD_READ,
+    mobile: false,
+  },
+  {
     href: "/mecanicos",
     label: "Mecânicos",
     icon: Wrench,

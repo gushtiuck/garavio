@@ -1,6 +1,6 @@
 # Garavio Manager
 
-Aplicação web self-hosted para gestão de oficinas automóveis. Esta versão inclui as fundações, os dados principais, as marcações, os orçamentos, as folhas de obra, as estimativas inteligentes de tempo e preço, a identificação de veículos por fotografia, as comunicações com clientes e a preparação de faturação externa, API e webhooks.
+Aplicação web self-hosted para gestão de oficinas automóveis. Esta versão inclui as fundações, os dados principais, as marcações, os orçamentos, as folhas de obra, as estimativas inteligentes de tempo e preço, a identificação de veículos por fotografia, as comunicações com clientes, a preparação de faturação externa e o painel de otimização.
 
 ## Requisitos
 
@@ -89,6 +89,18 @@ A API REST está documentada em `/api/v1` e autentica com `Authorization: Bearer
 
 Os webhooks entram em `/api/webhooks/faturacao` com os cabeçalhos `X-Garavio-Workshop` e `X-Garavio-Signature`. A assinatura é o HMAC SHA-256 do corpo, em hexadecimal, com `BILLING_WEBHOOK_SECRET`. Sem esse segredo, os webhooks ficam inativos. Um `event_id` repetido não é processado outra vez.
 
+## Otimização
+
+A Fase 10 acrescenta o painel operacional, a produtividade e o planeamento inteligente.
+
+- o painel filtra por dia, semana, mês, mecânico e serviço;
+- os indicadores usam marcações, receções, folhas, orçamentos e capacidade reais;
+- a produtividade compara o tempo aprovado com o tempo real;
+- o planeamento identifica sobrecarga, capacidade livre, atrasos e conflitos de disponibilidade;
+- as sugestões só alteram o planeamento interno depois de aprovação do operador;
+- as marcações dos clientes não são alteradas automaticamente;
+- as estimativas passam a sugerir a mediana sem valores atípicos quando restam pelo menos 4 amostras.
+
 ## Backups
 
 Cópia da base de dados:
@@ -111,6 +123,6 @@ Guarde também o volume `garavio_files`. As fotografias da receção e da identi
 npm test
 ```
 
-## Fases seguintes
+## Limitações atuais
 
 As estimativas usam a mediana de folhas concluídas e nunca atualizam o catálogo automaticamente. O operador pode sempre ajustar o tempo e o preço sugeridos. A confirmação digital da receção também fica para mais tarde. O email depende da configuração SMTP. SMS, WhatsApp e Telegram ficam preparados até existir fornecedor contratado. A consulta externa de matrícula ou VIN fica inativa até existir fornecedor aprovado. A faturação externa também fica indisponível até existir software contratado. O calendário e o ecrã `/tv` atualizam por WebSocket, com atualização periódica se a ligação falhar.
