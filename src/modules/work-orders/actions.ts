@@ -1,7 +1,6 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
 import { z } from "zod";
 import { writeAuditLog } from "@/lib/audit";
 import { eurosToCents } from "@/lib/money";
@@ -32,6 +31,7 @@ import {
   listWorkOrderServices,
   listWorkSessions,
   recalculateWorkOrderTotals,
+  updateWorkOrderDetails,
   updateWorkOrderReception,
   updateWorkOrderServiceStatus,
   updateWorkOrderStatus,
@@ -191,7 +191,60 @@ export async function receiveVehicleAction(formData: FormData) {
   );
   await audit(context, "work_order.receive", workOrderId);
   refreshWorkOrders(workOrderId);
-  redirect(`/folhas/${workOrderId}`);
+  return { ok: true };
+}
+
+const detailsSchema = z.object({
+  mechanicId: z.string().uuid().nullable(),
+  mileageIn: z.coerce.number().int().min(0, "Indique a quilometragem.").nullable(),
+  receivedAt: z.string().nullable(),
+  promisedAt: z.string().nullable(),
+  damageNotes: z.string().nullable(),
+  notes: z.string().nullable(),
+});
+
+export async function updateWorkOrderAction(formData: FormData) {
+  const context = await requirePermission(PERMISSIONS.WORK_ORDERS_WRITE);
+  const id = String(formData.get("id") ?? "");
+  const workOrder = await getWorkOrder(context, id);
+  if (!workOrder) return { error: "Folha de obra não encontrada." };
+  if (!isWorkOrderOpen(workOrder.status)) {
+    return { error: "Esta folha de obra já está concluída." };
+  }
+
+  const parsed = detailsSchema.safeParse({
+    mechanicId: emptyToNull(formData.get("mechanicId")),
+    mileageIn: emptyToNull(formData.get("mileageIn")),
+    receivedAt: emptyToNull(formData.get("receivedAt")),
+    promisedAt: emptyToNull(formData.get("promisedAt")),
+    damageNotes: emptyToNull(formData.get("damageNotes")),
+    notes: emptyToNull(formData.get("notes")),
+  });
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? "Dados inválidos." };
+  }
+  if (parsed.data.mechanicId && !(await getMechanic(context, parsed.data.mechanicId))) {
+    return { error: "Mecânico não encontrado." };
+  }
+
+  // A entrada só se corrige depois de o veículo ter sido recebido.
+  const received = Boolean(workOrder.received_at);
+  const mileageIn = received ? parsed.data.mileageIn : null;
+  if (mileageIn != null && mileageIn !== workOrder.mileage_in) {
+    await recordVehicleMileage(context, workOrder.vehicle_id, mileageIn);
+  }
+  // As horas do formulário estão no fuso do servidor, como as que o ecrã mostra.
+  const toIso = (value: string | null) => (value ? new Date(value).toISOString() : null);
+  await updateWorkOrderDetails(context, id, {
+    ...parsed.data,
+    mileageIn,
+    receivedAt: received ? toIso(parsed.data.receivedAt) : null,
+    promisedAt: toIso(parsed.data.promisedAt),
+  });
+  await insertWorkOrderEvent(context, id, "folha.editar", null);
+  await audit(context, "work_order.update", id);
+  refreshWorkOrders(id);
+  return { ok: true };
 }
 
 async function resolveMechanicId(

@@ -1,4 +1,12 @@
 import { randomUUID } from "node:crypto";
+import {
+  dateSql,
+  labelSql,
+  LIST_CAP,
+  moneySql,
+  searchCondition,
+} from "@/lib/list-search";
+import { WORK_ORDER_STATUSES } from "@/lib/work-orders";
 import type { SessionContext } from "@/lib/session-context";
 import { calculateQuoteLine } from "@/lib/quotes";
 import { withWorkshopSchema } from "@/lib/workshop-db";
@@ -124,6 +132,82 @@ export async function listWorkOrders(context: {
      JOIN ${db.table("vehicles")} v ON v.id = w.vehicle_id
      ORDER BY w.created_at DESC
      LIMIT 200`,
+  );
+}
+
+export async function searchWorkOrders(
+  context: SessionContext,
+  query?: string,
+  options: { onlyValidated?: boolean } = {},
+) {
+  const db = await withWorkshopSchema(context);
+  const search = searchCondition(query, {
+    contains: [
+      "w.number",
+      "c.name",
+      "v.plate",
+      "v.plate_normalized",
+      "v.brand",
+      "v.model",
+      "m.name",
+      "w.notes",
+      "w.damage_notes",
+      "w.mileage_in",
+      dateSql("w.received_at"),
+      dateSql("w.promised_at"),
+      dateSql("w.completed_at"),
+      moneySql("w.total_cents"),
+      `(SELECT string_agg(s.description, ' ') FROM ${db.table("work_order_services")} s
+        WHERE s.work_order_id = w.id)`,
+      `(SELECT string_agg(p.description, ' ') FROM ${db.table("work_order_parts")} p
+        WHERE p.work_order_id = w.id)`,
+    ],
+    words: [labelSql("w.status", WORK_ORDER_STATUSES)],
+  });
+  return db.query<WorkOrderListItem>(
+    `SELECT w.*, c.name AS customer_name, v.plate
+     FROM ${db.table("work_orders")} w
+     JOIN ${db.table("customers")} c ON c.id = w.customer_id
+     JOIN ${db.table("vehicles")} v ON v.id = w.vehicle_id
+     LEFT JOIN ${db.table("mechanics")} m ON m.id = w.mechanic_id
+     WHERE ${search.sql}
+       ${options.onlyValidated ? "AND w.status = 'concluida' AND w.billing_validated_at IS NOT NULL" : ""}
+     ORDER BY w.created_at DESC
+     LIMIT ${LIST_CAP}`,
+    ...search.values,
+  );
+}
+
+export async function updateWorkOrderDetails(
+  context: SessionContext,
+  id: string,
+  input: {
+    mechanicId: string | null;
+    mileageIn: number | null;
+    receivedAt: string | null;
+    promisedAt: string | null;
+    damageNotes: string | null;
+    notes: string | null;
+  },
+) {
+  const db = await withWorkshopSchema(context);
+  await db.execute(
+    `UPDATE ${db.table("work_orders")}
+     SET mechanic_id = $2,
+         mileage_in = COALESCE($3, mileage_in),
+         received_at = COALESCE($4::timestamptz, received_at),
+         promised_at = $5::timestamptz,
+         damage_notes = $6,
+         notes = $7,
+         updated_at = now()
+     WHERE id = $1`,
+    id,
+    input.mechanicId,
+    input.mileageIn,
+    input.receivedAt,
+    input.promisedAt,
+    input.damageNotes,
+    input.notes,
   );
 }
 

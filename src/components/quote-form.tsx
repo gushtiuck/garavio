@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { ActionForm, Field, TextArea } from "@/components/action-form";
+import { FreshForm } from "@/components/fresh-form";
 import { formatEuros } from "@/lib/money";
 import { createQuoteAction, updateQuoteAction } from "@/modules/quotes/actions";
 
@@ -63,7 +64,15 @@ function emptyLine(): LineState {
   };
 }
 
-export function QuoteForm({
+export function QuoteForm(props: React.ComponentProps<typeof QuoteFormFields>) {
+  return (
+    <FreshForm version={JSON.stringify([props.quote, props.lines])}>
+      <QuoteFormFields {...props} />
+    </FreshForm>
+  );
+}
+
+function QuoteFormFields({
   quote,
   lines,
   customers,
@@ -187,6 +196,7 @@ export function QuoteForm({
     <ActionForm
       action={quote ? updateQuoteAction : createQuoteAction}
       submitLabel={quote ? "Guardar orçamento" : "Criar orçamento"}
+      returnTo="/orcamentos"
     >
       {quote ? <input type="hidden" name="id" value={quote.id} /> : null}
       <label className="block text-sm font-medium text-slate-700">

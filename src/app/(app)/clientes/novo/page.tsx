@@ -1,3 +1,4 @@
+import { BackToList } from "@/components/back-to-list";
 import { CustomerForm } from "@/components/customer-form";
 import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 import { requireSessionContext } from "@/lib/session-context";
@@ -16,7 +17,10 @@ export default async function NewCustomerPage() {
 
   return (
     <section className="rounded-3xl bg-white p-5 shadow-sm">
-      <h2 className="mb-4 text-xl font-semibold">Novo cliente</h2>
+      <div className="mb-4 flex items-start justify-between gap-3">
+          <h2 className="text-xl font-semibold">Novo cliente</h2>
+          <BackToList href="/clientes" />
+        </div>
       <CustomerForm />
     </section>
   );

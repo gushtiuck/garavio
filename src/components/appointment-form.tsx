@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { ActionForm, Field, TextArea } from "@/components/action-form";
+import { FreshForm } from "@/components/fresh-form";
 import {
   APPOINTMENT_STATUSES,
   PRIORITIES,
@@ -26,7 +27,17 @@ type ServiceOption = {
   default_duration_minutes: number;
 };
 
-export function AppointmentForm({
+export function AppointmentForm(props: React.ComponentProps<typeof AppointmentFormFields>) {
+  return (
+    <FreshForm
+      version={JSON.stringify([props.appointment, props.selectedServiceIds])}
+    >
+      <AppointmentFormFields {...props} />
+    </FreshForm>
+  );
+}
+
+function AppointmentFormFields({
   appointment,
   selectedServiceIds,
   customers,
@@ -102,6 +113,7 @@ export function AppointmentForm({
     <ActionForm
       action={appointment ? updateAppointmentAction : createAppointmentAction}
       submitLabel={appointment ? "Guardar marcação" : "Criar marcação"}
+      returnTo="/marcacoes"
     >
       {appointment ? <input type="hidden" name="id" value={appointment.id} /> : null}
       <label className="block text-sm font-medium text-slate-700">

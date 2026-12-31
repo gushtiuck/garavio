@@ -1,10 +1,11 @@
+import { BackToList } from "@/components/back-to-list";
 import { QuoteForm } from "@/components/quote-form";
 import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 import { requireSessionContext } from "@/lib/session-context";
 import { addDaysIso, todayInTimeZone } from "@/lib/workshop-time";
 import { listVehicleOptions } from "@/modules/appointments/repo";
 import { listServices } from "@/modules/catalog/repo";
-import { listCustomers } from "@/modules/customers/repo";
+import { listCustomerOptions } from "@/modules/customers/repo";
 import { listQuoteAppointmentOptions } from "@/modules/quotes/repo";
 
 export const instant = false;
@@ -20,7 +21,7 @@ export default async function NewQuotePage() {
   }
 
   const [customers, vehicles, services, appointments] = await Promise.all([
-    listCustomers(context),
+    listCustomerOptions(context),
     listVehicleOptions(context),
     listServices(context),
     listQuoteAppointmentOptions(context),
@@ -29,7 +30,10 @@ export default async function NewQuotePage() {
 
   return (
     <section className="rounded-3xl bg-white p-5 shadow-sm">
-      <h2 className="mb-4 text-xl font-semibold">Novo orçamento</h2>
+      <div className="mb-4 flex items-start justify-between gap-3">
+          <h2 className="text-xl font-semibold">Novo orçamento</h2>
+          <BackToList href="/orcamentos" />
+        </div>
       <QuoteForm
         customers={customers.map((item) => ({ id: item.id, name: item.name }))}
         vehicles={vehicles}

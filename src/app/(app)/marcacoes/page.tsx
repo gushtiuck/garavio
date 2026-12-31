@@ -1,14 +1,23 @@
 import Link from "next/link";
 import { AppointmentBoard } from "@/components/appointment-board";
+import { ListFilter } from "@/components/list-filter";
+import { RecordList, RecordRow } from "@/components/list-page";
 import { RealtimeRefresh } from "@/components/realtime-refresh";
+import { appointmentStatusLabel } from "@/lib/appointments";
+import { LIST_CAP } from "@/lib/list-search";
 import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 import { requireSessionContext } from "@/lib/session-context";
 import {
   addDaysIso,
+  formatIsoDatePt,
+  periodLabel,
   startOfWeekIso,
   todayInTimeZone,
 } from "@/lib/workshop-time";
-import { listAppointmentsBetween } from "@/modules/appointments/repo";
+import {
+  listAppointmentsBetween,
+  searchAppointments,
+} from "@/modules/appointments/repo";
 import { capacityForRange } from "@/modules/planning/capacity";
 
 export const instant = false;
@@ -16,7 +25,7 @@ export const instant = false;
 export default async function AppointmentsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ semana?: string }>;
+  searchParams: Promise<{ semana?: string; q?: string }>;
 }) {
   const context = await requireSessionContext();
   if (!hasPermission(context.permissions, PERMISSIONS.APPOINTMENTS_READ)) {
@@ -27,16 +36,19 @@ export default async function AppointmentsPage({
     );
   }
 
-  const { semana } = await searchParams;
+  const { semana, q } = await searchParams;
+  const filtering = Boolean(q?.trim());
   const today = todayInTimeZone(context.timezone);
   const startDate = startOfWeekIso(
     semana && /^\d{4}-\d{2}-\d{2}$/.test(semana) ? semana : today,
   );
   const endDate = addDaysIso(startDate, 6);
-  const [appointments, capacity] = await Promise.all([
-    listAppointmentsBetween(context, startDate, endDate),
-    capacityForRange(context, startDate, endDate),
-  ]);
+  const [appointments, capacity] = filtering
+    ? [await searchAppointments(context, q ?? ""), null]
+    : await Promise.all([
+        listAppointmentsBetween(context, startDate, endDate),
+        capacityForRange(context, startDate, endDate),
+      ]);
   const canWrite = hasPermission(
     context.permissions,
     PERMISSIONS.APPOINTMENTS_WRITE,
@@ -62,27 +74,61 @@ export default async function AppointmentsPage({
             </Link>
           ) : null}
         </div>
-        <div className="mt-4 flex gap-2">
-          <Link
-            href={`/marcacoes?semana=${addDaysIso(startDate, -7)}`}
-            className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
+        <ListFilter
+          basePath="/marcacoes"
+          value={q}
+          params={{ semana }}
+          placeholder="Filtrar todas as marcações por matrícula, cliente, serviço, mecânico, data, estado..."
+        />
+        {capacity ? (
+          <div className="mt-4 flex gap-2">
+            <Link
+              href={`/marcacoes?semana=${addDaysIso(startDate, -7)}`}
+              className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
+            >
+              Semana anterior
+            </Link>
+            <Link
+              href={`/marcacoes?semana=${addDaysIso(startDate, 7)}`}
+              className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
+            >
+              Semana seguinte
+            </Link>
+          </div>
+        ) : (
+          <RecordList
+            count={appointments.length}
+            cap={LIST_CAP}
+            query={q}
+            empty="Ainda não há marcações."
           >
-            Semana anterior
-          </Link>
-          <Link
-            href={`/marcacoes?semana=${addDaysIso(startDate, 7)}`}
-            className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
-          >
-            Semana seguinte
-          </Link>
-        </div>
+            {appointments.map((item) => (
+              <RecordRow
+                key={item.id}
+                href={`/marcacoes/${item.id}`}
+                action={canWrite ? "Editar" : "Ver"}
+                title={`${item.plate} · ${item.customer_name}`}
+                detail={[
+                  `${formatIsoDatePt(item.appointment_date)}, ${periodLabel(item.period)}`,
+                  appointmentStatusLabel(item.status),
+                  item.services,
+                  item.mechanic_name,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              />
+            ))}
+          </RecordList>
+        )}
       </section>
-      <AppointmentBoard
-        startDate={startDate}
-        appointments={appointments}
-        capacity={capacity.days}
-        canWrite={canWrite}
-      />
+      {capacity ? (
+        <AppointmentBoard
+          startDate={startDate}
+          appointments={appointments}
+          capacity={capacity.days}
+          canWrite={canWrite}
+        />
+      ) : null}
     </div>
   );
 }

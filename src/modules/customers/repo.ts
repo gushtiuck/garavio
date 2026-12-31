@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { flagSql, LIST_CAP, searchCondition } from "@/lib/list-search";
 import type { SessionContext } from "@/lib/session-context";
 import { withWorkshopSchema } from "@/lib/workshop-db";
 
@@ -58,37 +59,50 @@ export type CustomerInput = {
 
 export async function listCustomers(context: WorkshopRef, query?: string) {
   const db = await withWorkshopSchema(context);
-  const customers = db.table("customers");
-  const vehicles = db.table("vehicles");
-  const ownership = db.table("vehicle_ownership");
-  const plates = db.table("vehicle_plate_history");
-  const term = query?.trim();
-
-  if (!term) {
-    return db.query<CustomerRecord>(
-      `SELECT * FROM ${customers} ORDER BY name ASC LIMIT 100`,
-    );
-  }
-
-  const like = `%${term}%`;
-  const plate = `%${term.replace(/[^a-zA-Z0-9]/g, "").toUpperCase()}%`;
+  const search = searchCondition(query, {
+    contains: [
+      "c.name",
+      "c.nif",
+      "c.phone",
+      "c.mobile",
+      "replace(concat_ws(' ', c.phone, '/', c.mobile), ' ', '')",
+      "c.email",
+      "c.address",
+      "c.postal_code",
+      "c.city",
+      "c.notes",
+      `(SELECT string_agg(concat_ws(' ', v.plate, v.plate_normalized, h.plate, h.plate_normalized), ' ')
+        FROM ${db.table("vehicle_ownership")} o
+        JOIN ${db.table("vehicles")} v ON v.id = o.vehicle_id
+        LEFT JOIN ${db.table("vehicle_plate_history")} h ON h.vehicle_id = v.id
+        WHERE o.customer_id = c.id)`,
+    ],
+    words: [
+      flagSql("c.operational_sms", "SMS operacional"),
+      flagSql("c.operational_whatsapp", "WhatsApp operacional"),
+      flagSql("c.operational_telegram", "Telegram operacional"),
+      flagSql("c.operational_email", "Email operacional"),
+      flagSql("c.commercial_sms", "SMS comercial"),
+      flagSql("c.commercial_whatsapp", "WhatsApp comercial"),
+      flagSql("c.commercial_telegram", "Telegram comercial"),
+      flagSql("c.commercial_email", "Email comercial"),
+    ],
+  });
   return db.query<CustomerRecord>(
-    `SELECT DISTINCT c.*
-     FROM ${customers} c
-     LEFT JOIN ${ownership} o ON o.customer_id = c.id
-     LEFT JOIN ${vehicles} v ON v.id = o.vehicle_id
-     LEFT JOIN ${plates} h ON h.vehicle_id = v.id
-     WHERE c.name ILIKE $1
-        OR c.nif ILIKE $1
-        OR c.phone ILIKE $1
-        OR c.mobile ILIKE $1
-        OR c.email ILIKE $1
-        OR v.plate_normalized LIKE $2
-        OR h.plate_normalized LIKE $2
+    `SELECT c.*
+     FROM ${db.table("customers")} c
+     WHERE ${search.sql}
      ORDER BY c.name ASC
-     LIMIT 100`,
-    like,
-    plate,
+     LIMIT ${LIST_CAP}`,
+    ...search.values,
+  );
+}
+
+/** Todos os clientes, para as caixas de escolha dos formulários. */
+export async function listCustomerOptions(context: WorkshopRef) {
+  const db = await withWorkshopSchema(context);
+  return db.query<{ id: string; name: string }>(
+    `SELECT id, name FROM ${db.table("customers")} ORDER BY name ASC`,
   );
 }
 

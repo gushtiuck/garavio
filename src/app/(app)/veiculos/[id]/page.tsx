@@ -1,8 +1,9 @@
+import { BackToList } from "@/components/back-to-list";
 import { ActionForm } from "@/components/action-form";
 import { VehicleForm } from "@/components/vehicle-form";
 import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 import { requireSessionContext } from "@/lib/session-context";
-import { listCustomers } from "@/modules/customers/repo";
+import { listCustomerOptions } from "@/modules/customers/repo";
 import { changeVehicleOwnerAction } from "@/modules/vehicles/actions";
 import { listVehiclePhotos } from "@/modules/recognition/repo";
 import { getVehicle, getVehicleHistory } from "@/modules/vehicles/repo";
@@ -39,7 +40,7 @@ export default async function VehicleDetailPage({
 
   const [history, customers, photos] = await Promise.all([
     getVehicleHistory(context, vehicle.id),
-    listCustomers(context),
+    listCustomerOptions(context),
     listVehiclePhotos(context, vehicle.id),
   ]);
   const canWrite = hasPermission(context.permissions, PERMISSIONS.VEHICLES_WRITE);
@@ -47,7 +48,10 @@ export default async function VehicleDetailPage({
   return (
     <div className="space-y-4">
       <section className="rounded-3xl bg-white p-5 shadow-sm">
-        <h2 className="mb-4 text-xl font-semibold">{vehicle.plate}</h2>
+        <div className="mb-4 flex items-start justify-between gap-3">
+          <h2 className="text-xl font-semibold">{vehicle.plate}</h2>
+          <BackToList href="/veiculos" />
+        </div>
         {canWrite ? (
           <VehicleForm
             vehicle={vehicle}
@@ -63,7 +67,11 @@ export default async function VehicleDetailPage({
       {canWrite ? (
         <section className="rounded-3xl bg-white p-5 shadow-sm">
           <h3 className="mb-4 text-lg font-semibold">Mudar proprietário</h3>
-          <ActionForm action={changeVehicleOwnerAction} submitLabel="Atualizar proprietário">
+          <ActionForm
+            action={changeVehicleOwnerAction}
+            submitLabel="Atualizar proprietário"
+            returnTo="/veiculos"
+          >
             <input type="hidden" name="vehicleId" value={vehicle.id} />
             <select
               name="customerId"

@@ -207,7 +207,7 @@ export async function createQuoteAction(formData: FormData) {
     entityId: id,
   });
   refreshQuotes(id);
-  redirect(`/orcamentos/${id}`);
+  return { ok: true };
 }
 
 export async function updateQuoteAction(formData: FormData) {

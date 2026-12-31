@@ -1,9 +1,17 @@
 import { randomUUID } from "node:crypto";
+import {
+  dateSql,
+  labelSql,
+  LIST_CAP,
+  moneySql,
+  searchCondition,
+} from "@/lib/list-search";
 import type { SessionContext } from "@/lib/session-context";
 import {
   calculateQuoteLine,
   calculateQuoteTotals,
   formatDocumentNumber,
+  QUOTE_STATUSES,
   type QuoteLineInput,
   type QuoteLineTotals,
 } from "@/lib/quotes";
@@ -100,15 +108,37 @@ export async function nextDocumentNumber(
   return formatDocumentNumber(prefix, rows[0]?.value ?? 1);
 }
 
-export async function listQuotes(context: SessionContext) {
+export async function listQuotes(context: SessionContext, query?: string) {
   const db = await withWorkshopSchema(context);
+  const search = searchCondition(query, {
+    contains: [
+      "q.number",
+      "c.name",
+      "v.plate",
+      "v.plate_normalized",
+      "v.brand",
+      "v.model",
+      "q.notes",
+      dateSql("q.quote_date"),
+      dateSql("q.valid_until"),
+      moneySql("q.total_cents"),
+      `(SELECT string_agg(concat_ws(' ', l.description, l.parts_description), ' ')
+        FROM ${db.table("quote_lines")} l WHERE l.quote_id = q.id)`,
+    ],
+    words: [
+      `CASE WHEN q.status IN ('rascunho', 'enviado') AND q.valid_until < CURRENT_DATE
+        THEN 'Expirado' ELSE ${labelSql("q.status", QUOTE_STATUSES)} END`,
+    ],
+  });
   const rows = await db.query<QuoteListItem>(
     `SELECT q.*, c.name AS customer_name, v.plate
      FROM ${db.table("quotes")} q
      JOIN ${db.table("customers")} c ON c.id = q.customer_id
      JOIN ${db.table("vehicles")} v ON v.id = q.vehicle_id
+     WHERE ${search.sql}
      ORDER BY q.created_at DESC
-     LIMIT 200`,
+     LIMIT ${LIST_CAP}`,
+    ...search.values,
   );
   return rows.map((row) => ({ ...normalizeQuote(row), customer_name: row.customer_name, plate: row.plate }));
 }
@@ -132,7 +162,11 @@ export async function listQuoteLines(context: SessionContext, quoteId: string) {
   );
 }
 
-export async function listQuoteAppointmentOptions(context: SessionContext) {
+/** Marcações mais recentes, mais a que já está associada ao orçamento. */
+export async function listQuoteAppointmentOptions(
+  context: SessionContext,
+  selectedId: string | null = null,
+) {
   const db = await withWorkshopSchema(context);
   const rows = await db.query<
     Omit<QuoteAppointmentOption, "appointment_date"> & {
@@ -142,8 +176,9 @@ export async function listQuoteAppointmentOptions(context: SessionContext) {
     `SELECT a.id, a.appointment_date, a.period, a.customer_id, a.vehicle_id, v.plate
      FROM ${db.table("appointments")} a
      JOIN ${db.table("vehicles")} v ON v.id = a.vehicle_id
-     ORDER BY a.appointment_date DESC, a.created_at DESC
-     LIMIT 100`,
+     ORDER BY (a.id::text = $1::text) DESC NULLS LAST, a.appointment_date DESC, a.created_at DESC
+     LIMIT 300`,
+    selectedId,
   );
   return rows.map((row) => ({
     ...row,

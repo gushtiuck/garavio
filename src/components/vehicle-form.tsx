@@ -16,20 +16,50 @@ export function VehicleForm({
     <ActionForm
       action={vehicle ? updateVehicleAction : createVehicleAction}
       submitLabel={vehicle ? "Guardar veículo" : "Criar veículo"}
+      returnTo="/veiculos"
+      record={vehicle}
     >
       {vehicle ? <input type="hidden" name="id" value={vehicle.id} /> : null}
-      <Field label="Matrícula" name="plate" defaultValue={vehicle?.plate} required />
+      <Field
+        label="Matrícula"
+        name="plate"
+        defaultValue={vehicle?.plate}
+        required
+      />
       <Field label="VIN" name="vin" defaultValue={vehicle?.vin} />
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Marca" name="brand" defaultValue={vehicle?.brand} />
         <Field label="Modelo" name="model" defaultValue={vehicle?.model} />
         <Field label="Versão" name="version" defaultValue={vehicle?.version} />
-        <Field label="Motorização" name="engine" defaultValue={vehicle?.engine} />
-        <Field label="Código do motor" name="engineCode" defaultValue={vehicle?.engine_code} />
+        <Field
+          label="Motorização"
+          name="engine"
+          defaultValue={vehicle?.engine}
+        />
+        <Field
+          label="Código do motor"
+          name="engineCode"
+          defaultValue={vehicle?.engine_code}
+        />
         <Field label="Combustível" name="fuel" defaultValue={vehicle?.fuel} />
-        <Field label="Cilindrada" name="displacementCc" type="number" defaultValue={vehicle?.displacement_cc} />
-        <Field label="Potência (kW)" name="powerKw" type="number" defaultValue={vehicle?.power_kw} />
-        <Field label="Ano" name="year" type="number" defaultValue={vehicle?.year} />
+        <Field
+          label="Cilindrada"
+          name="displacementCc"
+          type="number"
+          defaultValue={vehicle?.displacement_cc}
+        />
+        <Field
+          label="Potência (kW)"
+          name="powerKw"
+          type="number"
+          defaultValue={vehicle?.power_kw}
+        />
+        <Field
+          label="Ano"
+          name="year"
+          type="number"
+          defaultValue={vehicle?.year}
+        />
         <Field
           label="Primeira matrícula"
           name="firstRegistrationDate"
@@ -43,7 +73,12 @@ export function VehicleForm({
         <Field label="Caixa" name="gearbox" defaultValue={vehicle?.gearbox} />
         <Field label="Carroçaria" name="body" defaultValue={vehicle?.body} />
         <Field label="Cor" name="color" defaultValue={vehicle?.color} />
-        <Field label="Quilometragem" name="mileage" type="number" defaultValue={vehicle?.mileage} />
+        <Field
+          label="Quilometragem"
+          name="mileage"
+          type="number"
+          defaultValue={vehicle?.mileage}
+        />
       </div>
       {!vehicle ? (
         <label className="block text-sm font-medium text-slate-700">
@@ -62,7 +97,11 @@ export function VehicleForm({
           </select>
         </label>
       ) : null}
-      <TextArea label="Observações" name="notes" defaultValue={vehicle?.notes} />
+      <TextArea
+        label="Observações"
+        name="notes"
+        defaultValue={vehicle?.notes}
+      />
     </ActionForm>
   );
 }

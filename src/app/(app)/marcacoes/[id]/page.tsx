@@ -1,10 +1,11 @@
 import Link from "next/link";
+import { BackToList } from "@/components/back-to-list";
 import { AppointmentForm } from "@/components/appointment-form";
 import { appointmentStatusLabel } from "@/lib/appointments";
 import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 import { requireSessionContext } from "@/lib/session-context";
 import { periodLabel } from "@/lib/workshop-time";
-import { listCustomers } from "@/modules/customers/repo";
+import { listCustomerOptions } from "@/modules/customers/repo";
 import {
   getAppointment,
   listAppointmentServices,
@@ -43,7 +44,7 @@ export default async function AppointmentDetailPage({
   const [servicesOnAppointment, customers, vehicles, mechanics, services, related] =
     await Promise.all([
       listAppointmentServices(context, appointment.id),
-      listCustomers(context),
+      listCustomerOptions(context),
       listVehicleOptions(context),
       listMechanics(context),
       listServices(context),
@@ -57,7 +58,10 @@ export default async function AppointmentDetailPage({
   return (
     <div className="space-y-4">
       <section className="rounded-3xl bg-white p-5 shadow-sm">
-        <h2 className="text-xl font-semibold">Marcação</h2>
+        <div className="flex items-start justify-between gap-3">
+          <h2 className="text-xl font-semibold">Marcação</h2>
+          <BackToList href="/marcacoes" />
+        </div>
         <p className="mt-1 mb-4 text-sm text-slate-600">
           {appointment.appointment_date} · {periodLabel(appointment.period)} ·{" "}
           {appointmentStatusLabel(appointment.status)}

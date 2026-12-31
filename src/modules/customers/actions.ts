@@ -1,7 +1,6 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
 import { z } from "zod";
 import { writeAuditLog } from "@/lib/audit";
 import { isValidPortugueseNif, normalizeNif } from "@/lib/nif";
@@ -90,7 +89,7 @@ export async function createCustomerAction(formData: FormData) {
     entityId: id,
   });
   revalidatePath("/clientes");
-  redirect(`/clientes/${id}`);
+  return { ok: true };
 }
 
 export async function updateCustomerAction(formData: FormData) {

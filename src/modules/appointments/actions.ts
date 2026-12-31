@@ -1,7 +1,6 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
 import { z } from "zod";
 import { isAppointmentStatus, isPeriodSafe } from "@/modules/appointments/validate";
 import { writeAuditLog } from "@/lib/audit";
@@ -17,6 +16,7 @@ import {
   currentOwnerId,
   getAppointment,
   insertAppointment,
+  listAppointmentServices,
   moveAppointment,
   updateAppointment,
   updateAppointmentStatus,
@@ -72,11 +72,12 @@ async function readAppointmentInput(formData: FormData) {
 async function resolveServices(
   context: Awaited<ReturnType<typeof requirePermission>>,
   serviceIds: string[],
+  alreadyChosen: ReadonlySet<string> = new Set(),
 ) {
   const services = [];
   for (const serviceId of serviceIds) {
     const service = await getService(context, serviceId);
-    if (!service || !service.active) {
+    if (!service || (!service.active && !alreadyChosen.has(service.id))) {
       return { error: "Um dos serviços selecionados já não está disponível." };
     }
     services.push({
@@ -206,7 +207,7 @@ export async function createAppointmentAction(formData: FormData) {
   }
   publishWorkshopChange(context.workshopId);
   refreshBoards();
-  redirect(`/marcacoes/${id}`);
+  return { ok: true };
 }
 
 export async function updateAppointmentAction(formData: FormData) {
@@ -225,7 +226,12 @@ export async function updateAppointmentAction(formData: FormData) {
   if (relationError) {
     return { error: relationError };
   }
-  const services = await resolveServices(context, selectedServiceIds(formData));
+  const previousServices = await listAppointmentServices(context, id);
+  const services = await resolveServices(
+    context,
+    selectedServiceIds(formData),
+    new Set(previousServices.flatMap((item) => item.service_id ?? [])),
+  );
   if ("error" in services) {
     return services;
   }

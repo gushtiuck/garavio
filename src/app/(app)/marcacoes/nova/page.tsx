@@ -1,7 +1,8 @@
+import { BackToList } from "@/components/back-to-list";
 import { AppointmentForm } from "@/components/appointment-form";
 import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 import { requireSessionContext } from "@/lib/session-context";
-import { listCustomers } from "@/modules/customers/repo";
+import { listCustomerOptions } from "@/modules/customers/repo";
 import { listVehicleOptions } from "@/modules/appointments/repo";
 import { listMechanics } from "@/modules/mechanics/repo";
 import { listServices } from "@/modules/catalog/repo";
@@ -19,7 +20,7 @@ export default async function NewAppointmentPage() {
   }
 
   const [customers, vehicles, mechanics, services] = await Promise.all([
-    listCustomers(context),
+    listCustomerOptions(context),
     listVehicleOptions(context),
     listMechanics(context),
     listServices(context),
@@ -27,7 +28,10 @@ export default async function NewAppointmentPage() {
 
   return (
     <section className="rounded-3xl bg-white p-5 shadow-sm">
-      <h2 className="mb-4 text-xl font-semibold">Nova marcação</h2>
+      <div className="mb-4 flex items-start justify-between gap-3">
+          <h2 className="text-xl font-semibold">Nova marcação</h2>
+          <BackToList href="/marcacoes" />
+        </div>
       <AppointmentForm
         customers={customers.map((item) => ({ id: item.id, name: item.name }))}
         vehicles={vehicles}

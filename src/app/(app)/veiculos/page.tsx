@@ -1,4 +1,13 @@
 import Link from "next/link";
+import { ListFilter } from "@/components/list-filter";
+import {
+  ListHeader,
+  NewLink,
+  NoAccess,
+  RecordList,
+  RecordRow,
+} from "@/components/list-page";
+import { LIST_CAP } from "@/lib/list-search";
 import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 import { requireSessionContext } from "@/lib/session-context";
 import { listVehicles } from "@/modules/vehicles/repo";
@@ -12,11 +21,7 @@ export default async function VehiclesPage({
 }) {
   const context = await requireSessionContext();
   if (!hasPermission(context.permissions, PERMISSIONS.VEHICLES_READ)) {
-    return (
-      <p className="rounded-2xl bg-white p-5 text-sm text-slate-600 shadow-sm">
-        Não tem permissão para consultar veículos.
-      </p>
-    );
+    return <NoAccess>Não tem permissão para consultar veículos.</NoAccess>;
   }
 
   const { q } = await searchParams;
@@ -25,51 +30,44 @@ export default async function VehiclesPage({
 
   return (
     <section className="rounded-3xl bg-white p-5 shadow-sm">
-      <div className="flex items-center justify-between gap-3">
-        <h2 className="text-xl font-semibold">Veículos</h2>
-        <div className="flex flex-wrap gap-2">
-          {hasPermission(context.permissions, PERMISSIONS.IDENTIFICATION_READ) ? (
-            <Link
-              href="/identificacao"
-              className="rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700"
-            >
-              Identificar
-            </Link>
-          ) : null}
-          {canWrite ? (
-            <Link
-              href="/veiculos/novo"
-              className="rounded-xl bg-slate-900 px-3 py-2 text-sm font-semibold text-white"
-            >
-              Novo veículo
-            </Link>
-          ) : null}
-        </div>
-      </div>
-      <form className="mt-4">
-        <input
-          name="q"
-          defaultValue={q}
-          placeholder="Pesquisar por matrícula, VIN, marca ou modelo"
-          className="w-full rounded-xl border border-slate-300 px-3 py-2.5"
-        />
-      </form>
-      <ul className="mt-4 divide-y divide-slate-100">
-        {vehicles.length === 0 ? (
-          <li className="py-3 text-sm text-slate-600">Não há veículos para mostrar.</li>
-        ) : (
-          vehicles.map((vehicle) => (
-            <li key={vehicle.id} className="py-3">
-              <Link href={`/veiculos/${vehicle.id}`} className="block">
-                <p className="font-medium">{vehicle.plate}</p>
-                <p className="text-sm text-slate-600">
-                  {[vehicle.brand, vehicle.model, vehicle.vin].filter(Boolean).join(" · ")}
-                </p>
-              </Link>
-            </li>
-          ))
-        )}
-      </ul>
+      <ListHeader title="Veículos">
+        {hasPermission(context.permissions, PERMISSIONS.IDENTIFICATION_WRITE) ? (
+          <Link
+            href="/identificacao/nova"
+            className="rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700"
+          >
+            Identificar
+          </Link>
+        ) : null}
+        {canWrite ? <NewLink href="/veiculos/novo" label="Novo veículo" /> : null}
+      </ListHeader>
+      <ListFilter
+        basePath="/veiculos"
+        value={q}
+        placeholder="Filtrar por matrícula, VIN, marca, modelo, cor, ano, proprietário..."
+      />
+      <RecordList
+        count={vehicles.length}
+        cap={LIST_CAP}
+        query={q}
+        empty="Não há veículos para mostrar."
+      >
+        {vehicles.map((vehicle) => (
+          <RecordRow
+            key={vehicle.id}
+            href={`/veiculos/${vehicle.id}`}
+            action={canWrite ? "Editar" : "Ver"}
+            title={vehicle.plate}
+            detail={[
+              [vehicle.brand, vehicle.model].filter(Boolean).join(" "),
+              vehicle.customer_name,
+              vehicle.vin,
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          />
+        ))}
+      </RecordList>
     </section>
   );
 }

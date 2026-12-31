@@ -1,47 +1,75 @@
-import { UserForm } from "@/components/user-form";
+import { ListFilter } from "@/components/list-filter";
+import {
+  ListHeader,
+  NewLink,
+  NoAccess,
+  RecordList,
+  RecordRow,
+} from "@/components/list-page";
 import { prisma } from "@/lib/db";
+import { matchesSearch } from "@/lib/list-search";
 import { hasPermission, PERMISSIONS, ROLE_LABELS } from "@/lib/permissions";
 import { requireSessionContext } from "@/lib/session-context";
 
 export const instant = false;
 
-export default async function UsersPage() {
+export default async function UsersPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ q?: string }>;
+}) {
   const context = await requireSessionContext();
   if (!hasPermission(context.permissions, PERMISSIONS.USERS_MANAGE)) {
-    return (
-      <p className="rounded-2xl bg-white p-5 text-sm text-slate-600 shadow-sm">
-        Não tem permissão para gerir utilizadores.
-      </p>
-    );
+    return <NoAccess>Não tem permissão para gerir utilizadores.</NoAccess>;
   }
 
-  const memberships = await prisma.membership.findMany({
-    where: { tenantId: context.tenantId },
-    include: { user: true, role: true },
-    orderBy: { createdAt: "asc" },
-  });
+  const { q } = await searchParams;
+  const memberships = (
+    await prisma.membership.findMany({
+      where: { tenantId: context.tenantId },
+      include: { user: true, role: true },
+      orderBy: { createdAt: "asc" },
+    })
+  ).filter((membership) =>
+    matchesSearch(q, {
+      contains: [membership.user.name, membership.user.email],
+      words: [
+        ROLE_LABELS[membership.role.code] ?? membership.role.code,
+        membership.user.active ? "ativo" : "inativo",
+      ],
+    }),
+  );
 
   return (
-    <div className="space-y-4">
-      <section className="rounded-3xl bg-white p-5 shadow-sm">
-        <h2 className="text-xl font-semibold">Utilizadores</h2>
-        <ul className="mt-4 divide-y divide-slate-100">
-          {memberships.map((membership) => (
-            <li key={membership.id} className="py-3">
-              <p className="font-medium">{membership.user.name}</p>
-              <p className="text-sm text-slate-600">
+    <section className="rounded-3xl bg-white p-5 shadow-sm">
+      <ListHeader title="Utilizadores">
+        <NewLink href="/utilizadores/novo" label="Novo utilizador" />
+      </ListHeader>
+      <ListFilter
+        basePath="/utilizadores"
+        value={q}
+        placeholder="Filtrar por nome, email, papel ou estado"
+      />
+      <RecordList
+        count={memberships.length}
+        query={q}
+        empty="Não há utilizadores para mostrar."
+      >
+        {memberships.map((membership) => (
+          <RecordRow
+            key={membership.id}
+            href={`/utilizadores/${membership.id}`}
+            title={membership.user.name}
+            detail={
+              <>
                 {membership.user.email} ·{" "}
                 {ROLE_LABELS[membership.role.code] ?? membership.role.code}
                 {membership.user.active ? "" : " · inativo"}
-              </p>
-            </li>
-          ))}
-        </ul>
-      </section>
-      <section className="rounded-3xl bg-white p-5 shadow-sm">
-        <h2 className="mb-4 text-xl font-semibold">Novo utilizador</h2>
-        <UserForm />
-      </section>
-    </div>
+              </>
+            }
+          />
+        ))}
+      </RecordList>
+    </section>
   );
 }

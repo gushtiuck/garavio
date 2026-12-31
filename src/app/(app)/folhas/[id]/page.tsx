@@ -1,5 +1,7 @@
 import { ActionForm, Field, TextArea } from "@/components/action-form";
 import { RequestBillingForm, ValidateBillingForm } from "@/components/billing-actions";
+import { BackToList } from "@/components/back-to-list";
+import { NewLink } from "@/components/list-page";
 import { billingStatusLabel } from "@/lib/billing";
 import { WorkOrderPhotoForm } from "@/components/work-order-photo-form";
 import { WorkSessionActions } from "@/components/work-session-actions";
@@ -119,7 +121,15 @@ export default async function WorkOrderDetailPage({
   return (
     <div className="space-y-4">
       <section className="rounded-3xl bg-white p-5 shadow-sm">
-        <h2 className="text-xl font-semibold">{workOrder.number}</h2>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <h2 className="text-xl font-semibold">{workOrder.number}</h2>
+          <div className="flex flex-wrap gap-2">
+            {canWrite && open ? (
+              <NewLink href={`/folhas/${workOrder.id}/editar`} label="Editar dados" />
+            ) : null}
+            <BackToList href="/folhas" />
+          </div>
+        </div>
         <p className="mt-1 text-sm text-slate-600">
           {workOrderStatusLabel(workOrder.status)} · {customer?.name ?? "Cliente"} ·{" "}
           {vehicle?.plate ?? "Veículo"}
@@ -135,6 +145,9 @@ export default async function WorkOrderDetailPage({
         </p>
         {workOrder.damage_notes ? (
           <p className="mt-2 text-sm text-slate-600">{workOrder.damage_notes}</p>
+        ) : null}
+        {workOrder.notes ? (
+          <p className="mt-2 text-sm text-slate-600">{workOrder.notes}</p>
         ) : null}
         {canWrite && open ? (
           <div className="mt-4">

@@ -1,4 +1,5 @@
 import { EstimateLookup } from "@/components/estimate-lookup";
+import { ListFilter } from "@/components/list-filter";
 import { formatEuros } from "@/lib/money";
 import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 import { requireSessionContext } from "@/lib/session-context";
@@ -16,7 +17,11 @@ function formatStamp(value: Date | string) {
   }).format(date);
 }
 
-export default async function EstimatesPage() {
+export default async function EstimatesPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ q?: string }>;
+}) {
   const context = await requireSessionContext();
   if (!hasPermission(context.permissions, PERMISSIONS.ESTIMATES_READ)) {
     return (
@@ -26,10 +31,11 @@ export default async function EstimatesPage() {
     );
   }
 
+  const { q } = await searchParams;
   const [services, vehicles, history] = await Promise.all([
     listServices(context),
     listVehicleOptions(context),
-    listRecentEstimates(context),
+    listRecentEstimates(context, q),
   ]);
 
   return (
@@ -52,10 +58,23 @@ export default async function EstimatesPage() {
       </section>
 
       <section className="rounded-3xl bg-white p-5 shadow-sm">
+        <h3 className="text-lg font-semibold">Histórico</h3>
+        <ListFilter
+          basePath="/estimativas"
+          value={q}
+          placeholder="Filtrar por serviço, matrícula, data, minutos ou valor"
+        />
+      </section>
+
+      <section className="rounded-3xl bg-white p-5 shadow-sm">
         <h3 className="text-lg font-semibold">Histórico de sugestões de tempo</h3>
         <ul className="mt-3 divide-y divide-slate-100">
           {history.timeRows.length === 0 ? (
-            <li className="py-2 text-sm text-slate-600">Ainda não há sugestões gravadas.</li>
+            <li className="py-2 text-sm text-slate-600">
+              {q?.trim()
+                ? "Nenhuma sugestão corresponde ao filtro."
+                : "Ainda não há sugestões gravadas."}
+            </li>
           ) : (
             history.timeRows.map((row) => (
               <li key={row.id} className="py-2 text-sm text-slate-600">
@@ -74,7 +93,11 @@ export default async function EstimatesPage() {
         <h3 className="text-lg font-semibold">Histórico de sugestões de preço</h3>
         <ul className="mt-3 divide-y divide-slate-100">
           {history.priceRows.length === 0 ? (
-            <li className="py-2 text-sm text-slate-600">Ainda não há sugestões gravadas.</li>
+            <li className="py-2 text-sm text-slate-600">
+              {q?.trim()
+                ? "Nenhuma sugestão corresponde ao filtro."
+                : "Ainda não há sugestões gravadas."}
+            </li>
           ) : (
             history.priceRows.map((row) => (
               <li key={row.id} className="py-2 text-sm text-slate-600">

@@ -1,3 +1,4 @@
+import { BackToList } from "@/components/back-to-list";
 import { ActionForm, Field, TextArea } from "@/components/action-form";
 import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 import { requireSessionContext } from "@/lib/session-context";
@@ -17,8 +18,15 @@ export default async function NewMechanicPage() {
 
   return (
     <section className="rounded-3xl bg-white p-5 shadow-sm">
-      <h2 className="mb-4 text-xl font-semibold">Novo mecânico</h2>
-      <ActionForm action={createMechanicAction} submitLabel="Criar mecânico">
+      <div className="mb-4 flex items-start justify-between gap-3">
+          <h2 className="text-xl font-semibold">Novo mecânico</h2>
+          <BackToList href="/mecanicos" />
+        </div>
+      <ActionForm
+        action={createMechanicAction}
+        submitLabel="Criar mecânico"
+        returnTo="/mecanicos"
+      >
         <Field label="Nome" name="name" required />
         <Field label="Telefone" name="phone" />
         <Field label="Email" name="email" type="email" />

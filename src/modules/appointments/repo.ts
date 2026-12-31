@@ -1,9 +1,12 @@
 import { randomUUID } from "node:crypto";
+import { APPOINTMENT_STATUSES, PRIORITIES } from "@/lib/appointments";
+import { dateSql, labelSql, LIST_CAP, searchCondition } from "@/lib/list-search";
 import type { SessionContext } from "@/lib/session-context";
 import type { TvContext } from "@/lib/tv-context";
 import { withWorkshopSchema } from "@/lib/workshop-db";
 import { ensureWorkshopSchema, workshopTable } from "@/lib/workshop-schema";
 import { prisma } from "@/lib/db";
+import { PERIODS } from "@/lib/workshop-time";
 
 type WorkshopRef = Pick<SessionContext, "workshopId" | "schemaName"> | TvContext;
 
@@ -113,6 +116,37 @@ export async function listAppointmentsBetween(
 /** Viaturas concluídas e ainda não entregues, seja qual for a data da marcação. */
 export async function listAppointmentsReadyForDelivery(context: WorkshopRef) {
   return queryBoardItems(context, "a.status = 'concluida'", "a.updated_at DESC, v.plate");
+}
+
+/** Procura em todas as marcações, sem limite de semana. */
+export async function searchAppointments(context: SessionContext, query: string) {
+  const db = await withWorkshopSchema(context);
+  const search = searchCondition(query, {
+    contains: [
+      "c.name",
+      "v.plate",
+      "v.plate_normalized",
+      "v.brand",
+      "v.model",
+      "m.name",
+      "a.notes",
+      "a.estimated_minutes",
+      dateSql("a.appointment_date"),
+      `(SELECT string_agg(x.name, ' ') FROM ${db.table("appointment_services")} x
+        WHERE x.appointment_id = a.id)`,
+    ],
+    words: [
+      labelSql("a.status", APPOINTMENT_STATUSES),
+      labelSql("a.priority", PRIORITIES),
+      labelSql("a.period", PERIODS),
+    ],
+  });
+  return queryBoardItems(
+    context,
+    search.sql,
+    `a.appointment_date DESC, a.period, v.plate LIMIT ${LIST_CAP}`,
+    ...search.values,
+  );
 }
 
 async function queryBoardItems(

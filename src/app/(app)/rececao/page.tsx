@@ -1,9 +1,10 @@
+import { BackToList } from "@/components/back-to-list";
 import { ReceptionForm } from "@/components/reception-form";
 import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 import { requireSessionContext } from "@/lib/session-context";
 import { listVehicleOptions } from "@/modules/appointments/repo";
 import { listServices } from "@/modules/catalog/repo";
-import { listCustomers } from "@/modules/customers/repo";
+import { listCustomerOptions } from "@/modules/customers/repo";
 import { listMechanics } from "@/modules/mechanics/repo";
 import { listQuoteAppointmentOptions } from "@/modules/quotes/repo";
 import { listOpenWorkOrders } from "@/modules/work-orders/repo";
@@ -37,7 +38,7 @@ export default async function ReceptionPage() {
 
   const [customers, vehicles, appointments, workOrders, mechanics, services] =
     await Promise.all([
-      listCustomers(context),
+      listCustomerOptions(context),
       listVehicleOptions(context),
       listQuoteAppointmentOptions(context),
       listOpenWorkOrders(context),
@@ -47,7 +48,10 @@ export default async function ReceptionPage() {
 
   return (
     <section className="rounded-3xl bg-white p-5 shadow-sm">
-      <h2 className="mb-4 text-xl font-semibold">Receção de veículo</h2>
+      <div className="mb-4 flex items-start justify-between gap-3">
+          <h2 className="text-xl font-semibold">Receção de veículo</h2>
+          <BackToList href="/folhas" />
+        </div>
       <ReceptionForm
         customers={customers.map((item) => ({ id: item.id, name: item.name }))}
         vehicles={vehicles}

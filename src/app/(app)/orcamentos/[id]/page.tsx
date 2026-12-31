@@ -1,3 +1,4 @@
+import { BackToList } from "@/components/back-to-list";
 import { QuoteForm } from "@/components/quote-form";
 import { QuoteStatusActions } from "@/components/quote-status-actions";
 import { formatEuros } from "@/lib/money";
@@ -11,7 +12,7 @@ import { requireSessionContext } from "@/lib/session-context";
 import { addDaysIso, formatIsoDatePt, todayInTimeZone } from "@/lib/workshop-time";
 import { listVehicleOptions } from "@/modules/appointments/repo";
 import { listServices } from "@/modules/catalog/repo";
-import { listCustomers } from "@/modules/customers/repo";
+import { listCustomerOptions } from "@/modules/customers/repo";
 import {
   getQuote,
   getWorkOrderByQuote,
@@ -61,10 +62,10 @@ export default async function QuoteDetailPage({
     await Promise.all([
       listQuoteLines(context, quote.id),
       getWorkOrderByQuote(context, quote.id),
-      listCustomers(context),
+      listCustomerOptions(context),
       listVehicleOptions(context),
       listServices(context),
-      listQuoteAppointmentOptions(context),
+      listQuoteAppointmentOptions(context, quote.appointment_id),
     ]);
   const canWrite = hasPermission(context.permissions, PERMISSIONS.QUOTES_WRITE);
   const canApprove = hasPermission(
@@ -76,7 +77,10 @@ export default async function QuoteDetailPage({
   return (
     <div className="space-y-4">
       <section className="rounded-3xl bg-white p-5 shadow-sm">
-        <h2 className="text-xl font-semibold">{quote.number}</h2>
+        <div className="flex items-start justify-between gap-3">
+          <h2 className="text-xl font-semibold">{quote.number}</h2>
+          <BackToList href="/orcamentos" />
+        </div>
         <p className="mt-1 text-sm text-slate-600">
           {quoteStatusLabel(quote.status)} ·{" "}
           {formatIsoDatePt(String(quote.quote_date))} · validade{" "}

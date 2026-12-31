@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { dateSql, LIST_CAP, searchCondition } from "@/lib/list-search";
 import type { SessionContext } from "@/lib/session-context";
 import { withWorkshopSchema } from "@/lib/workshop-db";
 
@@ -53,31 +54,45 @@ export type VehicleInput = {
   customerId: string | null;
 };
 
+export type VehicleListItem = VehicleRecord & { customer_name: string | null };
+
 export async function listVehicles(context: WorkshopRef, query?: string) {
   const db = await withWorkshopSchema(context);
-  const vehicles = db.table("vehicles");
-  const plates = db.table("vehicle_plate_history");
-  const term = query?.trim();
-  if (!term) {
-    return db.query<VehicleRecord>(
-      `SELECT * FROM ${vehicles} ORDER BY plate ASC LIMIT 100`,
-    );
-  }
-  const like = `%${term}%`;
-  const plate = `%${term.replace(/[^a-zA-Z0-9]/g, "").toUpperCase()}%`;
-  return db.query<VehicleRecord>(
-    `SELECT DISTINCT v.*
-     FROM ${vehicles} v
-     LEFT JOIN ${plates} h ON h.vehicle_id = v.id
-     WHERE v.plate_normalized LIKE $1
-        OR h.plate_normalized LIKE $1
-        OR v.vin ILIKE $2
-        OR v.brand ILIKE $2
-        OR v.model ILIKE $2
+  const search = searchCondition(query, {
+    contains: [
+      "v.plate",
+      "v.plate_normalized",
+      "v.vin",
+      "v.brand",
+      "v.model",
+      "v.version",
+      "v.engine",
+      "v.engine_code",
+      "v.fuel",
+      "v.displacement_cc",
+      "v.power_kw",
+      "v.year",
+      dateSql("v.first_registration_date"),
+      "v.gearbox",
+      "v.body",
+      "v.color",
+      "v.mileage",
+      "v.notes",
+      "c.name",
+      `(SELECT string_agg(concat_ws(' ', h.plate, h.plate_normalized), ' ')
+        FROM ${db.table("vehicle_plate_history")} h WHERE h.vehicle_id = v.id)`,
+    ],
+  });
+  return db.query<VehicleListItem>(
+    `SELECT v.*, c.name AS customer_name
+     FROM ${db.table("vehicles")} v
+     LEFT JOIN ${db.table("vehicle_ownership")} o
+       ON o.vehicle_id = v.id AND o.ended_at IS NULL
+     LEFT JOIN ${db.table("customers")} c ON c.id = o.customer_id
+     WHERE ${search.sql}
      ORDER BY v.plate ASC
-     LIMIT 100`,
-    plate,
-    like,
+     LIMIT ${LIST_CAP}`,
+    ...search.values,
   );
 }
 

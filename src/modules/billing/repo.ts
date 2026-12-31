@@ -1,4 +1,6 @@
 import { randomUUID } from "node:crypto";
+import { BILLING_STATUSES } from "@/lib/billing";
+import { dateSql, labelSql, moneySql, searchCondition } from "@/lib/list-search";
 import { withWorkshopSchema } from "@/lib/workshop-db";
 
 export type WorkshopRef = {
@@ -52,15 +54,29 @@ export type WebhookEventRecord = {
   created_at: Date;
 };
 
-export async function listBillingDocuments(context: WorkshopRef) {
+export async function listBillingDocuments(context: WorkshopRef, query?: string) {
   const db = await withWorkshopSchema(context);
+  const search = searchCondition(query, {
+    contains: [
+      "w.number",
+      "c.name",
+      "c.nif",
+      "d.external_id",
+      "d.error",
+      dateSql("d.requested_at"),
+      moneySql("w.total_cents"),
+    ],
+    words: [labelSql("d.status", BILLING_STATUSES)],
+  });
   return db.query<BillingDocumentListItem>(
     `SELECT d.*, w.number AS work_order_number, c.name AS customer_name
      FROM ${db.table("billing_documents")} d
      JOIN ${db.table("work_orders")} w ON w.id = d.work_order_id
      LEFT JOIN ${db.table("customers")} c ON c.id = d.customer_id
+     WHERE ${search.sql}
      ORDER BY d.requested_at DESC
      LIMIT 200`,
+    ...search.values,
   );
 }
 

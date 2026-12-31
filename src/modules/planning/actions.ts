@@ -123,6 +123,27 @@ export async function updateWorkScheduleAction(formData: FormData) {
   if (!isPlanningStatus(parsed.data.status) || !isPeriod(parsed.data.period)) {
     return { error: "Dados do planeamento inválidos." };
   }
+  if (parsed.data.mechanicId && !(await getMechanic(context, parsed.data.mechanicId))) {
+    return { error: "Mecânico não encontrado." };
+  }
+
+  // Noutro período conta o trabalho todo; no mesmo, só o tempo acrescentado.
+  const sameSlot =
+    previous.work_date === parsed.data.workDate && previous.period === parsed.data.period;
+  const addedMinutes =
+    parsed.data.durationMinutes -
+    (sameSlot && previous.status !== "cancelado" ? previous.duration_minutes : 0);
+  if (parsed.data.status !== "cancelado" && addedMinutes > 0) {
+    const capacityError = await capacityBlockReason(
+      context,
+      parsed.data.workDate,
+      parsed.data.period,
+      addedMinutes,
+    );
+    if (capacityError) {
+      return { error: capacityError };
+    }
+  }
 
   await updateWorkSchedule(context, id, parsed.data);
   await writeAuditLog({

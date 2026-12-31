@@ -1,7 +1,6 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
 import { z } from "zod";
 import { writeAuditLog } from "@/lib/audit";
 import {
@@ -122,7 +121,7 @@ export async function createVehicleAction(formData: FormData) {
     entityId: id,
   });
   revalidatePath("/veiculos");
-  redirect(`/veiculos/${id}`);
+  return { ok: true };
 }
 
 export async function updateVehicleAction(formData: FormData) {
@@ -183,6 +182,7 @@ export async function changeVehicleOwnerAction(formData: FormData) {
     entityId: vehicleId,
     metadata: { customerId },
   });
+  revalidatePath("/veiculos");
   revalidatePath(`/veiculos/${vehicleId}`);
   revalidatePath(`/clientes/${customerId}`);
   return { ok: true };

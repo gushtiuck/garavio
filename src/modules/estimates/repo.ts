@@ -1,5 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { prisma } from "@/lib/db";
+import {
+  dateSql,
+  flagSql,
+  moneySql,
+  searchCondition,
+} from "@/lib/list-search";
 import type { SessionContext } from "@/lib/session-context";
 import type { PriceHistorySample, TimeHistorySample } from "@/lib/estimates";
 import { minutesFromSeconds } from "@/lib/estimates";
@@ -238,8 +244,40 @@ export async function recordActualsForQuote(
   );
 }
 
-export async function listRecentEstimates(context: SessionContext, limit = 20) {
+export async function listRecentEstimates(
+  context: SessionContext,
+  query?: string,
+  limit = 20,
+) {
   const db = await withWorkshopSchema(context);
+  const shared = ["s.name", "v.plate", "v.plate_normalized", dateSql("e.created_at")];
+  const words = [flagSql("e.provisional", "provisória")];
+  const time = searchCondition(
+    query,
+    {
+      contains: [
+        ...shared,
+        "e.suggested_minutes",
+        "e.chosen_minutes",
+        "e.actual_minutes",
+      ],
+      words,
+    },
+    2,
+  );
+  const price = searchCondition(
+    query,
+    {
+      contains: [
+        ...shared,
+        moneySql("(e.suggested_labor_cents + e.suggested_parts_cents)"),
+        moneySql("(e.chosen_labor_cents + COALESCE(e.chosen_parts_cents, 0))"),
+        moneySql("(e.charged_labor_cents + COALESCE(e.charged_parts_cents, 0))"),
+      ],
+      words,
+    },
+    2,
+  );
   const timeRows = await db.query<{
     id: string;
     suggested_minutes: number;
@@ -258,9 +296,11 @@ export async function listRecentEstimates(context: SessionContext, limit = 20) {
      FROM ${db.table("service_time_estimates")} e
      LEFT JOIN ${db.table("service_catalog")} s ON s.id = e.service_id
      LEFT JOIN ${db.table("vehicles")} v ON v.id = e.vehicle_id
+     WHERE ${time.sql}
      ORDER BY e.created_at DESC
      LIMIT $1`,
     limit,
+    ...time.values,
   );
   const priceRows = await db.query<{
     id: string;
@@ -285,9 +325,11 @@ export async function listRecentEstimates(context: SessionContext, limit = 20) {
      FROM ${db.table("service_price_estimates")} e
      LEFT JOIN ${db.table("service_catalog")} s ON s.id = e.service_id
      LEFT JOIN ${db.table("vehicles")} v ON v.id = e.vehicle_id
+     WHERE ${price.sql}
      ORDER BY e.created_at DESC
      LIMIT $1`,
     limit,
+    ...price.values,
   );
   return { timeRows, priceRows };
 }

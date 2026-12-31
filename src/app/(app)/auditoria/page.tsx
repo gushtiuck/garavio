@@ -1,10 +1,26 @@
+import { ListFilter } from "@/components/list-filter";
+import { RecordList } from "@/components/list-page";
 import { prisma } from "@/lib/db";
+import { dateSql, LIST_CAP, searchCondition } from "@/lib/list-search";
 import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 import { requireSessionContext } from "@/lib/session-context";
 
 export const instant = false;
 
-export default async function AuditPage() {
+type AuditRow = {
+  id: string;
+  action: string;
+  entity: string;
+  entity_id: string | null;
+  created_at: Date;
+  user_name: string | null;
+};
+
+export default async function AuditPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ q?: string }>;
+}) {
   const context = await requireSessionContext();
   if (!hasPermission(context.permissions, PERMISSIONS.AUDIT_READ)) {
     return (
@@ -14,34 +30,60 @@ export default async function AuditPage() {
     );
   }
 
-  const logs = await prisma.auditLog.findMany({
-    where: { tenantId: context.tenantId },
-    include: { user: true },
-    orderBy: { createdAt: "desc" },
-    take: 50,
-  });
+  const { q } = await searchParams;
+  const search = searchCondition(
+    q,
+    {
+      contains: [
+        "l.action",
+        "l.entity",
+        "l.entity_id",
+        "l.metadata::text",
+        "COALESCE(u.name, 'Sistema')",
+        "u.email",
+        dateSql("l.created_at"),
+      ],
+    },
+    2,
+  );
+  const logs = await prisma.$queryRawUnsafe<AuditRow[]>(
+    `SELECT l.id, l.action, l.entity, l.entity_id, l.created_at, u.name AS user_name
+     FROM audit_logs l
+     LEFT JOIN users u ON u.id = l.user_id
+     WHERE l.tenant_id = $1::uuid AND ${search.sql}
+     ORDER BY l.created_at DESC
+     LIMIT ${LIST_CAP}`,
+    context.tenantId,
+    ...search.values,
+  );
 
   return (
     <section className="rounded-3xl bg-white p-5 shadow-sm">
       <h2 className="text-xl font-semibold">Auditoria</h2>
-      <ul className="mt-4 divide-y divide-slate-100">
-        {logs.length === 0 ? (
-          <li className="py-3 text-sm text-slate-600">Ainda não há registos.</li>
-        ) : (
-          logs.map((log) => (
-            <li key={log.id} className="py-3">
-              <p className="font-medium">{log.action}</p>
-              <p className="text-sm text-slate-600">
-                {log.user?.name ?? "Sistema"} · {log.entity}
-                {log.entityId ? ` · ${log.entityId}` : ""}
-              </p>
-              <p className="text-xs text-slate-500">
-                {log.createdAt.toLocaleString("pt-PT")}
-              </p>
-            </li>
-          ))
-        )}
-      </ul>
+      <ListFilter
+        basePath="/auditoria"
+        value={q}
+        placeholder="Filtrar por ação, utilizador, entidade, identificador ou data"
+      />
+      <RecordList
+        count={logs.length}
+        cap={LIST_CAP}
+        query={q}
+        empty="Ainda não há registos."
+      >
+        {logs.map((log) => (
+          <li key={log.id} className="py-3">
+            <p className="font-medium">{log.action}</p>
+            <p className="text-sm text-slate-600">
+              {log.user_name ?? "Sistema"} · {log.entity}
+              {log.entity_id ? ` · ${log.entity_id}` : ""}
+            </p>
+            <p className="text-xs text-slate-500">
+              {log.created_at.toLocaleString("pt-PT")}
+            </p>
+          </li>
+        ))}
+      </RecordList>
     </section>
   );
 }

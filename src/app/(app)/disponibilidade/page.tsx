@@ -1,21 +1,26 @@
-import { ActionForm, Field, TextArea } from "@/components/action-form";
+import { ListFilter } from "@/components/list-filter";
+import {
+  ListHeader,
+  NewLink,
+  RecordList,
+  RecordRow,
+} from "@/components/list-page";
+import { absenceKindLabel } from "@/lib/absences";
+import { LIST_CAP } from "@/lib/list-search";
 import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 import { requireSessionContext } from "@/lib/session-context";
-import { createAbsenceAction } from "@/modules/mechanics/actions";
-import { listAbsences, listMechanics } from "@/modules/mechanics/repo";
+import { searchAbsences } from "@/modules/mechanics/repo";
 import { capacityForRange } from "@/modules/planning/capacity";
 import { addDaysIso, todayInTimeZone } from "@/lib/workshop-time";
 import { CapacityBadge } from "@/components/capacity-badge";
 
 export const instant = false;
 
-const KIND_LABELS: Record<string, string> = {
-  ferias: "Férias",
-  falta: "Falta",
-  indisponibilidade: "Indisponibilidade",
-};
-
-export default async function AvailabilityPage() {
+export default async function AvailabilityPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ q?: string }>;
+}) {
   const context = await requireSessionContext();
   if (!hasPermission(context.permissions, PERMISSIONS.AVAILABILITY_READ)) {
     return (
@@ -26,12 +31,11 @@ export default async function AvailabilityPage() {
   }
 
   const today = todayInTimeZone(context.timezone);
-  const [mechanics, absences, capacity] = await Promise.all([
-    listMechanics(context),
-    listAbsences(context),
+  const { q } = await searchParams;
+  const [absences, capacity] = await Promise.all([
+    searchAbsences(context, q),
     capacityForRange(context, today, addDaysIso(today, 6)),
   ]);
-  const mechanicName = new Map(mechanics.map((item) => [item.id, item.name]));
   const canWrite = hasPermission(
     context.permissions,
     PERMISSIONS.AVAILABILITY_WRITE,
@@ -58,66 +62,39 @@ export default async function AvailabilityPage() {
             </article>
           ))}
         </div>
-        <ul className="mt-4 divide-y divide-slate-100">
-          {absences.length === 0 ? (
-            <li className="py-3 text-sm text-slate-600">Sem ausências registadas.</li>
-          ) : (
-            absences.map((absence) => (
-              <li key={absence.id} className="py-3 text-sm">
-                <p className="font-medium">
-                  {mechanicName.get(absence.mechanic_id) ?? "Mecânico"} ·{" "}
-                  {KIND_LABELS[absence.kind] ?? absence.kind}
-                </p>
-                <p className="text-slate-600">
-                  {absence.starts_at.toLocaleString("pt-PT")} →{" "}
-                  {absence.ends_at.toLocaleString("pt-PT")}
-                </p>
-              </li>
-            ))
-          )}
-        </ul>
       </section>
 
-      {canWrite ? (
-        <section className="rounded-3xl bg-white p-5 shadow-sm">
-          <h3 className="mb-4 text-lg font-semibold">Nova ausência</h3>
-          <ActionForm action={createAbsenceAction} submitLabel="Registar ausência">
-            <label className="block text-sm font-medium text-slate-700">
-              Mecânico
-              <select
-                name="mechanicId"
-                required
-                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5"
-                defaultValue=""
-              >
-                <option value="" disabled>
-                  Escolher mecânico
-                </option>
-                {mechanics.map((mechanic) => (
-                  <option key={mechanic.id} value={mechanic.id}>
-                    {mechanic.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="block text-sm font-medium text-slate-700">
-              Tipo
-              <select
-                name="kind"
-                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5"
-                defaultValue="ferias"
-              >
-                <option value="ferias">Férias</option>
-                <option value="falta">Falta</option>
-                <option value="indisponibilidade">Indisponibilidade</option>
-              </select>
-            </label>
-            <Field label="Início" name="startsAt" type="datetime-local" required />
-            <Field label="Fim" name="endsAt" type="datetime-local" required />
-            <TextArea label="Observações" name="notes" />
-          </ActionForm>
-        </section>
-      ) : null}
+      <section className="rounded-3xl bg-white p-5 shadow-sm">
+        <ListHeader title="Ausências">
+          {canWrite ? <NewLink href="/disponibilidade/nova" label="Nova ausência" /> : null}
+        </ListHeader>
+        <ListFilter
+          basePath="/disponibilidade"
+          value={q}
+          placeholder="Filtrar por mecânico, tipo, data ou observações"
+        />
+        <RecordList
+          count={absences.length}
+          cap={LIST_CAP}
+          query={q}
+          empty="Sem ausências registadas."
+        >
+          {absences.map((absence) => (
+            <RecordRow
+              key={absence.id}
+              href={canWrite ? `/disponibilidade/${absence.id}` : null}
+              title={`${absence.mechanic_name} · ${absenceKindLabel(absence.kind)}`}
+              detail={
+                <>
+                  {absence.starts_at.toLocaleString("pt-PT")} →{" "}
+                  {absence.ends_at.toLocaleString("pt-PT")}
+                  {absence.notes ? ` · ${absence.notes}` : ""}
+                </>
+              }
+            />
+          ))}
+        </RecordList>
+      </section>
     </div>
   );
 }

@@ -12,7 +12,14 @@ FROM base AS builder
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 ENV NEXT_TELEMETRY_DISABLED=1
-RUN npx prisma generate && npm run build
+# A chave das Server Actions passa de um build para o seguinte. Sem isto, os botões
+# dos separadores abertos antes de uma atualização deixavam de funcionar.
+RUN --mount=type=cache,id=garavio-next-key,target=/next-key \
+  mkdir -p .next/cache \
+  && if [ -f /next-key/.rscinfo ]; then cp /next-key/.rscinfo .next/cache/; fi \
+  && npx prisma generate \
+  && npm run build \
+  && cp .next/cache/.rscinfo /next-key/
 
 FROM base AS runner
 ENV NODE_ENV=production

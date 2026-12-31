@@ -30,6 +30,15 @@ const createUserSchema = z.object({
   ]),
 });
 
+const updateUserSchema = createUserSchema.extend({
+  password: z
+    .string()
+    .refine(
+      (value) => value.length === 0 || value.length >= 10,
+      "A palavra-passe deve ter pelo menos 10 caracteres.",
+    ),
+});
+
 export async function loginAction(
   _prev: { error?: string } | undefined,
   formData: FormData,
@@ -123,6 +132,102 @@ export async function createUserAction(formData: FormData) {
     entity: "user",
     entityId: user.id,
     metadata: { roleCode: parsed.data.roleCode },
+  });
+
+  revalidatePath("/utilizadores");
+  return { ok: true };
+}
+
+export async function updateUserAction(formData: FormData) {
+  const context = await requirePermission(PERMISSIONS.USERS_MANAGE);
+  const membership = await prisma.membership.findFirst({
+    where: { id: String(formData.get("id") ?? ""), tenantId: context.tenantId },
+    include: { role: true, user: { include: { memberships: true } } },
+  });
+  if (!membership) {
+    return { error: "Utilizador não encontrado." };
+  }
+
+  const parsed = updateUserSchema.safeParse({
+    name: formData.get("name"),
+    email: formData.get("email"),
+    password: String(formData.get("password") ?? ""),
+    roleCode: formData.get("roleCode"),
+  });
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? "Dados inválidos." };
+  }
+
+  const { user } = membership;
+  const email = parsed.data.email.toLowerCase();
+  const active = formData.get("active") === "on";
+  const passwordChanged = parsed.data.password.length > 0;
+  const accountChanged =
+    parsed.data.name !== user.name ||
+    email !== user.email ||
+    active !== user.active ||
+    passwordChanged;
+
+  // A conta é partilhada: uma empresa não pode mudar o acesso às outras.
+  if (
+    accountChanged &&
+    user.memberships.some((item) => item.tenantId !== context.tenantId)
+  ) {
+    return {
+      error:
+        "Este utilizador pertence também a outra empresa. Aqui só pode mudar o papel.",
+    };
+  }
+  if (user.id === context.userId) {
+    if (!active) {
+      return { error: "Não pode desativar a sua própria conta." };
+    }
+    if (parsed.data.roleCode !== membership.role.code) {
+      return { error: "Não pode mudar o seu próprio papel." };
+    }
+  }
+  if (email !== user.email) {
+    const existing = await prisma.user.findUnique({ where: { email } });
+    if (existing) {
+      return { error: "Já existe um utilizador com este email." };
+    }
+  }
+
+  const role = await prisma.role.findUnique({
+    where: { code: parsed.data.roleCode },
+  });
+  if (!role) {
+    return { error: "Papel inválido." };
+  }
+
+  await prisma.$transaction([
+    prisma.membership.update({
+      where: { id: membership.id },
+      data: { roleId: role.id },
+    }),
+    prisma.user.update({
+      where: { id: user.id },
+      data: {
+        name: parsed.data.name,
+        email,
+        active,
+        ...(passwordChanged
+          ? { passwordHash: await hashPassword(parsed.data.password) }
+          : {}),
+        // Fecha as sessões abertas com a palavra-passe ou o acesso antigos.
+        ...(passwordChanged || !active ? { sessionVersion: { increment: 1 } } : {}),
+      },
+    }),
+  ]);
+
+  await writeAuditLog({
+    tenantId: context.tenantId,
+    workshopId: context.workshopId,
+    userId: context.userId,
+    action: "user.update",
+    entity: "user",
+    entityId: user.id,
+    metadata: { roleCode: parsed.data.roleCode, active, passwordChanged },
   });
 
   revalidatePath("/utilizadores");

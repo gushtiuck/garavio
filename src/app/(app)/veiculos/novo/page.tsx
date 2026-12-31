@@ -1,8 +1,9 @@
+import { BackToList } from "@/components/back-to-list";
 import Link from "next/link";
 import { VehicleForm } from "@/components/vehicle-form";
 import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 import { requireSessionContext } from "@/lib/session-context";
-import { listCustomers } from "@/modules/customers/repo";
+import { listCustomerOptions } from "@/modules/customers/repo";
 
 export const instant = false;
 
@@ -16,13 +17,16 @@ export default async function NewVehiclePage() {
     );
   }
 
-  const customers = await listCustomers(context);
+  const customers = await listCustomerOptions(context);
   return (
     <section className="rounded-3xl bg-white p-5 shadow-sm">
-      <h2 className="mb-4 text-xl font-semibold">Novo veículo</h2>
+      <div className="mb-4 flex items-start justify-between gap-3">
+          <h2 className="text-xl font-semibold">Novo veículo</h2>
+          <BackToList href="/veiculos" />
+        </div>
       <p className="mb-4 text-sm text-slate-600">
         Pode criar a ficha manualmente ou{" "}
-        <Link href="/identificacao" className="font-medium underline">
+        <Link href="/identificacao/nova" className="font-medium underline">
           identificar por fotografia
         </Link>
         . A leitura automática nunca substitui a confirmação do operador.

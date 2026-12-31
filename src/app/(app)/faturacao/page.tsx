@@ -1,12 +1,13 @@
 import Link from "next/link";
 import { RetryBillingForm } from "@/components/billing-actions";
+import { ListFilter } from "@/components/list-filter";
 import { billingStatusLabel } from "@/lib/billing";
 import { formatEuros } from "@/lib/money";
 import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 import { requireSessionContext } from "@/lib/session-context";
 import { getBillingProvider } from "@/modules/billing/providers";
 import { listBillingDocuments } from "@/modules/billing/repo";
-import { listWorkOrders } from "@/modules/work-orders/repo";
+import { searchWorkOrders } from "@/modules/work-orders/repo";
 
 export const instant = false;
 
@@ -19,7 +20,11 @@ function formatStamp(value: Date | string | null) {
   }).format(date);
 }
 
-export default async function BillingPage() {
+export default async function BillingPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ q?: string }>;
+}) {
   const context = await requireSessionContext();
   if (!hasPermission(context.permissions, PERMISSIONS.BILLING_READ)) {
     return (
@@ -31,13 +36,11 @@ export default async function BillingPage() {
 
   const canWrite = hasPermission(context.permissions, PERMISSIONS.BILLING_WRITE);
   const provider = getBillingProvider();
-  const [documents, workOrders] = await Promise.all([
-    listBillingDocuments(context),
-    listWorkOrders(context),
+  const { q } = await searchParams;
+  const [documents, ready] = await Promise.all([
+    listBillingDocuments(context, q),
+    searchWorkOrders(context, q, { onlyValidated: true }),
   ]);
-  const ready = workOrders.filter(
-    (item) => item.status === "concluida" && item.billing_validated_at,
-  );
 
   return (
     <div className="space-y-4">
@@ -52,6 +55,11 @@ export default async function BillingPage() {
             ? "Fornecedor de faturação disponível."
             : provider.unavailableMessage()}
         </p>
+        <ListFilter
+          basePath="/faturacao"
+          value={q}
+          placeholder="Filtrar por folha, cliente, matrícula, data, valor ou estado"
+        />
       </section>
 
       <section className="rounded-3xl bg-white p-5 shadow-sm">
@@ -59,7 +67,9 @@ export default async function BillingPage() {
         <ul className="mt-3 divide-y divide-slate-100">
           {ready.length === 0 ? (
             <li className="py-2 text-sm text-slate-600">
-              Ainda não há folhas concluídas e validadas.
+              {q?.trim()
+                ? "Nenhuma folha validada corresponde ao filtro."
+                : "Ainda não há folhas concluídas e validadas."}
             </li>
           ) : (
             ready.map((workOrder) => (
@@ -81,7 +91,11 @@ export default async function BillingPage() {
         <h3 className="text-lg font-semibold">Pedidos</h3>
         <ul className="mt-3 divide-y divide-slate-100">
           {documents.length === 0 ? (
-            <li className="py-2 text-sm text-slate-600">Ainda não há pedidos de faturação.</li>
+            <li className="py-2 text-sm text-slate-600">
+              {q?.trim()
+                ? "Nenhum pedido corresponde ao filtro."
+                : "Ainda não há pedidos de faturação."}
+            </li>
           ) : (
             documents.map((document) => (
               <li key={document.id} className="space-y-2 py-3 text-sm">

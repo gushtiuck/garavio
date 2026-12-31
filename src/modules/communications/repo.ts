@@ -1,10 +1,13 @@
 import { randomUUID } from "node:crypto";
 import {
   COMMUNICATION_CHANNELS,
+  COMMUNICATION_EVENTS,
+  COMMUNICATION_STATUSES,
   DEFAULT_COMMUNICATION_TEMPLATES,
   type CommunicationChannel,
   type CommunicationEvent,
 } from "@/lib/communications";
+import { dateSql, labelSql, LIST_CAP, searchCondition } from "@/lib/list-search";
 import type { SessionContext } from "@/lib/session-context";
 import { withWorkshopSchema } from "@/lib/workshop-db";
 
@@ -222,6 +225,7 @@ export async function getMessage(context: SessionContext, id: string) {
 export async function listMessages(
   context: SessionContext,
   customerId?: string,
+  query?: string,
 ) {
   const db = await withWorkshopSchema(context);
   if (customerId) {
@@ -235,12 +239,30 @@ export async function listMessages(
       customerId,
     );
   }
+  const search = searchCondition(query, {
+    contains: [
+      "c.name",
+      "m.recipient",
+      "m.subject",
+      "m.body",
+      "m.error",
+      "m.external_id",
+      dateSql("m.created_at"),
+      labelSql("m.event_key", COMMUNICATION_EVENTS),
+    ],
+    words: [
+      labelSql("m.channel", COMMUNICATION_CHANNELS),
+      labelSql("m.status", COMMUNICATION_STATUSES),
+    ],
+  });
   return db.query<CommunicationMessageListItem>(
     `SELECT m.*, c.name AS customer_name
      FROM ${db.table("communication_messages")} m
      LEFT JOIN ${db.table("customers")} c ON c.id = m.customer_id
+     WHERE ${search.sql}
      ORDER BY m.created_at DESC
-     LIMIT 100`,
+     LIMIT ${LIST_CAP}`,
+    ...search.values,
   );
 }
 

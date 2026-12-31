@@ -1,7 +1,6 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
 import { z } from "zod";
 import { writeAuditLog } from "@/lib/audit";
 import { PERMISSIONS } from "@/lib/permissions";
@@ -10,8 +9,10 @@ import { emptyToNull } from "@/lib/workshop-db";
 import {
   getMechanic,
   insertAbsence,
+  getAbsence,
   insertMechanic,
   replaceAvailability,
+  updateAbsence,
   updateMechanic,
 } from "@/modules/mechanics/repo";
 
@@ -47,7 +48,7 @@ export async function createMechanicAction(formData: FormData) {
     entityId: id,
   });
   revalidatePath("/mecanicos");
-  redirect(`/mecanicos/${id}`);
+  return { ok: true };
 }
 
 export async function updateMechanicAction(formData: FormData) {
@@ -124,12 +125,15 @@ export async function saveAvailabilityAction(formData: FormData) {
     entityId: mechanicId,
   });
   revalidatePath("/disponibilidade");
+  revalidatePath("/mecanicos");
   revalidatePath(`/mecanicos/${mechanicId}`);
   return { ok: true };
 }
 
-export async function createAbsenceAction(formData: FormData) {
-  const context = await requirePermission(PERMISSIONS.AVAILABILITY_WRITE);
+async function readAbsenceInput(
+  context: Awaited<ReturnType<typeof requirePermission>>,
+  formData: FormData,
+) {
   const parsed = z
     .object({
       mechanicId: z.string().uuid("Escolha o mecânico."),
@@ -161,18 +165,47 @@ export async function createAbsenceAction(formData: FormData) {
     return { error: "O fim da ausência deve ser posterior ao início." };
   }
 
-  const id = await insertAbsence(context, {
-    mechanicId: parsed.data.mechanicId,
-    kind: parsed.data.kind,
-    startsAt,
-    endsAt,
-    notes: parsed.data.notes,
-  });
+  return { ...parsed.data, startsAt, endsAt };
+}
+
+export async function createAbsenceAction(formData: FormData) {
+  const context = await requirePermission(PERMISSIONS.AVAILABILITY_WRITE);
+  const input = await readAbsenceInput(context, formData);
+  if ("error" in input) {
+    return input;
+  }
+
+  const id = await insertAbsence(context, input);
   await writeAuditLog({
     tenantId: context.tenantId,
     workshopId: context.workshopId,
     userId: context.userId,
     action: "mechanic.absence_create",
+    entity: "mechanic_absence",
+    entityId: id,
+  });
+  revalidatePath("/disponibilidade");
+  return { ok: true };
+}
+
+export async function updateAbsenceAction(formData: FormData) {
+  const context = await requirePermission(PERMISSIONS.AVAILABILITY_WRITE);
+  const id = String(formData.get("id") ?? "");
+  const previous = await getAbsence(context, id);
+  if (!previous) {
+    return { error: "Ausência não encontrada." };
+  }
+  const input = await readAbsenceInput(context, formData);
+  if ("error" in input) {
+    return input;
+  }
+
+  await updateAbsence(context, id, input);
+  await writeAuditLog({
+    tenantId: context.tenantId,
+    workshopId: context.workshopId,
+    userId: context.userId,
+    action: "mechanic.absence_update",
     entity: "mechanic_absence",
     entityId: id,
   });

@@ -6,7 +6,7 @@ import {
 } from "@/lib/identification";
 import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 import { requireSessionContext } from "@/lib/session-context";
-import { listCustomers } from "@/modules/customers/repo";
+import { listCustomerOptions } from "@/modules/customers/repo";
 import { getIdentification } from "@/modules/recognition/repo";
 import { purgeExpiredIdentificationPhotos } from "@/modules/recognition/retention";
 import { externalLookupUnavailableMessage } from "@/modules/recognition/providers";
@@ -90,7 +90,7 @@ export default async function IdentificationDetailPage({
       }
     : matchFromJson;
 
-  const customers = await listCustomers(context);
+  const customers = await listCustomerOptions(context);
   const canWrite = hasPermission(
     context.permissions,
     PERMISSIONS.IDENTIFICATION_WRITE,

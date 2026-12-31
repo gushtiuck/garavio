@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { ActionForm, Field, TextArea } from "@/components/action-form";
+import { FreshForm } from "@/components/fresh-form";
 import { receiveVehicleAction } from "@/modules/work-orders/actions";
 
 type Option = { id: string; name: string };
@@ -30,7 +31,15 @@ type WorkOrderOption = {
 };
 type ServiceOption = { id: string; name: string };
 
-export function ReceptionForm({
+export function ReceptionForm(props: React.ComponentProps<typeof ReceptionFormFields>) {
+  return (
+    <FreshForm>
+      <ReceptionFormFields {...props} />
+    </FreshForm>
+  );
+}
+
+function ReceptionFormFields({
   customers,
   vehicles,
   appointments,
@@ -73,7 +82,11 @@ export function ReceptionForm({
   );
 
   return (
-    <ActionForm action={receiveVehicleAction} submitLabel="Registar receção">
+    <ActionForm
+      action={receiveVehicleAction}
+      submitLabel="Registar receção"
+      returnTo="/folhas"
+    >
       <label className="block text-sm font-medium text-slate-700">
         Cliente
         <select

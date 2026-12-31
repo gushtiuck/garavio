@@ -1,7 +1,10 @@
 import { randomUUID } from "node:crypto";
+import { PLANNING_STATUSES } from "@/lib/appointments";
+import { dateSql, labelSql, LIST_CAP, searchCondition } from "@/lib/list-search";
 import type { SessionContext } from "@/lib/session-context";
 import type { TvContext } from "@/lib/tv-context";
 import { prisma } from "@/lib/db";
+import { PERIODS } from "@/lib/workshop-time";
 import { withWorkshopSchema } from "@/lib/workshop-db";
 import { ensureWorkshopSchema, workshopTable } from "@/lib/workshop-schema";
 
@@ -99,6 +102,43 @@ export async function listWorkSchedulesBetween(
     ...row,
     work_date: isoDate(row.work_date),
   }));
+}
+
+/** Procura em todos os trabalhos planeados, incluindo os cancelados. */
+export async function searchWorkSchedules(context: SessionContext, query: string) {
+  const db = await withWorkshopSchema(context);
+  const search = searchCondition(query, {
+    contains: [
+      "w.title",
+      "w.notes",
+      "w.duration_minutes",
+      dateSql("w.work_date"),
+      "v.plate",
+      "v.plate_normalized",
+      "v.brand",
+      "v.model",
+      "m.name",
+    ],
+    words: [
+      labelSql("w.status", PLANNING_STATUSES),
+      labelSql("w.period", PERIODS),
+    ],
+  });
+  const rows = await db.query<
+    Omit<WorkScheduleBoardItem, "work_date"> & { work_date: Date | string }
+  >(
+    `SELECT w.id, w.appointment_id, w.work_date, w.period, w.title, w.duration_minutes,
+            w.status, w.notes, w.vehicle_id, v.plate, v.brand, v.model,
+            w.mechanic_id, m.name AS mechanic_name
+     FROM ${db.table("work_schedules")} w
+     JOIN ${db.table("vehicles")} v ON v.id = w.vehicle_id
+     LEFT JOIN ${db.table("mechanics")} m ON m.id = w.mechanic_id
+     WHERE ${search.sql}
+     ORDER BY w.work_date DESC, w.period, v.plate
+     LIMIT ${LIST_CAP}`,
+    ...search.values,
+  );
+  return rows.map((row) => ({ ...row, work_date: isoDate(row.work_date) }));
 }
 
 export async function listWorkSchedulesForAppointment(

@@ -1,53 +1,70 @@
-import Link from "next/link";
+import { ListFilter } from "@/components/list-filter";
+import {
+  ListHeader,
+  NewLink,
+  NoAccess,
+  RecordList,
+  RecordRow,
+} from "@/components/list-page";
+import { matchesSearch } from "@/lib/list-search";
 import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 import { requireSessionContext } from "@/lib/session-context";
 import { listMechanics } from "@/modules/mechanics/repo";
 
 export const instant = false;
 
-export default async function MechanicsPage() {
+export default async function MechanicsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ q?: string }>;
+}) {
   const context = await requireSessionContext();
   if (!hasPermission(context.permissions, PERMISSIONS.MECHANICS_READ)) {
-    return (
-      <p className="rounded-2xl bg-white p-5 text-sm text-slate-600 shadow-sm">
-        Não tem permissão para consultar mecânicos.
-      </p>
-    );
+    return <NoAccess>Não tem permissão para consultar mecânicos.</NoAccess>;
   }
 
-  const mechanics = await listMechanics(context);
+  const { q } = await searchParams;
+  const mechanics = (await listMechanics(context)).filter((mechanic) =>
+    matchesSearch(q, {
+      contains: [
+        mechanic.name,
+        mechanic.phone,
+        mechanic.phone?.replace(/\s/g, ""),
+        mechanic.email,
+        mechanic.notes,
+      ],
+      words: [mechanic.active ? "ativo" : "inativo"],
+    }),
+  );
   const canWrite = hasPermission(context.permissions, PERMISSIONS.MECHANICS_WRITE);
 
   return (
     <section className="rounded-3xl bg-white p-5 shadow-sm">
-      <div className="flex items-center justify-between gap-3">
-        <h2 className="text-xl font-semibold">Mecânicos</h2>
-        {canWrite ? (
-          <Link
-            href="/mecanicos/novo"
-            className="rounded-xl bg-slate-900 px-3 py-2 text-sm font-semibold text-white"
-          >
-            Novo mecânico
-          </Link>
-        ) : null}
-      </div>
-      <ul className="mt-4 divide-y divide-slate-100">
-        {mechanics.length === 0 ? (
-          <li className="py-3 text-sm text-slate-600">Não há mecânicos para mostrar.</li>
-        ) : (
-          mechanics.map((mechanic) => (
-            <li key={mechanic.id} className="py-3">
-              <Link href={`/mecanicos/${mechanic.id}`} className="block">
-                <p className="font-medium">{mechanic.name}</p>
-                <p className="text-sm text-slate-600">
-                  {mechanic.active ? "Ativo" : "Inativo"}
-                  {mechanic.phone ? ` · ${mechanic.phone}` : ""}
-                </p>
-              </Link>
-            </li>
-          ))
-        )}
-      </ul>
+      <ListHeader title="Mecânicos">
+        {canWrite ? <NewLink href="/mecanicos/novo" label="Novo mecânico" /> : null}
+      </ListHeader>
+      <ListFilter
+        basePath="/mecanicos"
+        value={q}
+        placeholder="Filtrar por nome, telefone, email, observações ou estado"
+      />
+      <RecordList
+        count={mechanics.length}
+        query={q}
+        empty="Não há mecânicos para mostrar."
+      >
+        {mechanics.map((mechanic) => (
+          <RecordRow
+            key={mechanic.id}
+            href={`/mecanicos/${mechanic.id}`}
+            action={canWrite ? "Editar" : "Ver"}
+            title={mechanic.name}
+            detail={[mechanic.active ? "Ativo" : "Inativo", mechanic.phone, mechanic.email]
+              .filter(Boolean)
+              .join(" · ")}
+          />
+        ))}
+      </RecordList>
     </section>
   );
 }

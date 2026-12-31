@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { SessionContext } from "@/lib/session-context";
+import { ABSENCE_KINDS } from "@/lib/absences";
+import { dateSql, labelSql, LIST_CAP, searchCondition } from "@/lib/list-search";
 import { withWorkshopSchema } from "@/lib/workshop-db";
 
 export type MechanicRecord = {
@@ -155,6 +157,64 @@ export async function listAbsences(context: SessionContext, mechanicId?: string)
   }
   return db.query<AbsenceRecord>(
     `SELECT * FROM ${db.table("mechanic_absences")} ORDER BY starts_at DESC LIMIT 100`,
+  );
+}
+
+export type AbsenceListItem = AbsenceRecord & { mechanic_name: string };
+
+export async function searchAbsences(context: SessionContext, query?: string) {
+  const db = await withWorkshopSchema(context);
+  const search = searchCondition(query, {
+    contains: [
+      "m.name",
+      "a.notes",
+      dateSql("a.starts_at"),
+      dateSql("a.ends_at"),
+      labelSql("a.kind", ABSENCE_KINDS),
+    ],
+  });
+  return db.query<AbsenceListItem>(
+    `SELECT a.*, m.name AS mechanic_name
+     FROM ${db.table("mechanic_absences")} a
+     JOIN ${db.table("mechanics")} m ON m.id = a.mechanic_id
+     WHERE ${search.sql}
+     ORDER BY a.starts_at DESC
+     LIMIT ${LIST_CAP}`,
+    ...search.values,
+  );
+}
+
+export async function getAbsence(context: SessionContext, id: string) {
+  const db = await withWorkshopSchema(context);
+  const rows = await db.query<AbsenceRecord>(
+    `SELECT * FROM ${db.table("mechanic_absences")} WHERE id::text = $1`,
+    id,
+  );
+  return rows[0] ?? null;
+}
+
+export async function updateAbsence(
+  context: SessionContext,
+  id: string,
+  input: {
+    mechanicId: string;
+    kind: string;
+    startsAt: Date;
+    endsAt: Date;
+    notes: string | null;
+  },
+) {
+  const db = await withWorkshopSchema(context);
+  await db.execute(
+    `UPDATE ${db.table("mechanic_absences")}
+     SET mechanic_id = $2, kind = $3, starts_at = $4, ends_at = $5, notes = $6
+     WHERE id = $1`,
+    id,
+    input.mechanicId,
+    input.kind,
+    input.startsAt,
+    input.endsAt,
+    input.notes,
   );
 }
 

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { CapacityBadge } from "@/components/capacity-badge";
 import { planningStatusLabel } from "@/lib/appointments";
@@ -25,7 +26,9 @@ export function PlanningBoard({
   canWrite: boolean;
 }) {
   const router = useRouter();
-  const days = Array.from({ length: 7 }, (_, index) => addDaysIso(startDate, index));
+  const days = Array.from({ length: 7 }, (_, index) =>
+    addDaysIso(startDate, index),
+  );
 
   async function move(id: string, workDate: string, period: Period) {
     const formData = new FormData();
@@ -85,23 +88,36 @@ export function PlanningBoard({
                       <p className="font-semibold">{item.plate}</p>
                       <p className="text-xs">{item.title}</p>
                       <p className="text-xs text-slate-600">
-                        {item.mechanic_name ?? "Sem mecânico"} · {item.duration_minutes} min
+                        {item.mechanic_name ?? "Sem mecânico"} ·{" "}
+                        {item.duration_minutes} min
                       </p>
-                      <p className="text-xs">{planningStatusLabel(item.status)}</p>
+                      <p className="text-xs">
+                        {planningStatusLabel(item.status)}
+                      </p>
                       {canWrite ? (
-                        <button
-                          type="button"
-                          className="mt-2 rounded-lg border border-slate-300 px-2 py-1 text-[11px]"
-                          onClick={() =>
-                            void move(
-                              item.id,
-                              period === "manha" ? date : addDaysIso(date, 1),
-                              period === "manha" ? "tarde" : "manha",
-                            )
-                          }
-                        >
-                          {period === "manha" ? "Passar à tarde" : "Passar à manhã seguinte"}
-                        </button>
+                        <div className="mt-2 flex flex-wrap gap-1">
+                          <Link
+                            href={`/planeamento/${item.id}`}
+                            className="rounded-lg border border-slate-300 px-2 py-1 text-[11px]"
+                          >
+                            Editar
+                          </Link>
+                          <button
+                            type="button"
+                            className="rounded-lg border border-slate-300 px-2 py-1 text-[11px]"
+                            onClick={() =>
+                              void move(
+                                item.id,
+                                period === "manha" ? date : addDaysIso(date, 1),
+                                period === "manha" ? "tarde" : "manha",
+                              )
+                            }
+                          >
+                            {period === "manha"
+                              ? "Passar à tarde"
+                              : "Passar à manhã seguinte"}
+                          </button>
+                        </div>
                       ) : null}
                     </li>
                   ))}

@@ -1,3 +1,4 @@
+import { BackToList } from "@/components/back-to-list";
 import Link from "next/link";
 import { CustomerForm } from "@/components/customer-form";
 import { hasPermission, PERMISSIONS } from "@/lib/permissions";
@@ -49,7 +50,10 @@ export default async function CustomerDetailPage({
   return (
     <div className="space-y-4">
       <section className="rounded-3xl bg-white p-5 shadow-sm">
-        <h2 className="mb-4 text-xl font-semibold">{customer.name}</h2>
+        <div className="mb-4 flex items-start justify-between gap-3">
+          <h2 className="text-xl font-semibold">{customer.name}</h2>
+          <BackToList href="/clientes" />
+        </div>
         {canWrite ? (
           <CustomerForm customer={customer} />
         ) : (

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { prisma } from "@/lib/db";
 import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 import { effectiveQuoteStatus } from "@/lib/quotes";
 import { getSessionContext } from "@/lib/session-context";
@@ -38,16 +39,29 @@ export async function GET(
     quote.status = status;
   }
 
-  const [customer, vehicle, lines] = await Promise.all([
+  const [customer, vehicle, lines, workshop] = await Promise.all([
     getCustomer(context, quote.customer_id),
     getVehicle(context, quote.vehicle_id),
     listQuoteLines(context, quote.id),
+    prisma.workshop.findUniqueOrThrow({
+      where: { id: context.workshopId },
+      select: {
+        name: true,
+        nif: true,
+        address: true,
+        postalCode: true,
+        city: true,
+        phone: true,
+        email: true,
+      },
+    }),
   ]);
 
   const pdf = await buildQuotePdf({
-    workshopName: context.workshopName,
+    workshop,
     quote,
     customerName: customer?.name ?? "Cliente",
+    customerNif: customer?.nif ?? null,
     plate: vehicle?.plate ?? "",
     vehicleLabel: [vehicle?.brand, vehicle?.model].filter(Boolean).join(" "),
     lines,

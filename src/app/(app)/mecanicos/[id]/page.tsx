@@ -1,3 +1,4 @@
+import { BackToList } from "@/components/back-to-list";
 import { ActionForm, Check, Field, TextArea } from "@/components/action-form";
 import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 import { requireSessionContext } from "@/lib/session-context";
@@ -60,9 +61,17 @@ export default async function MechanicDetailPage({
   return (
     <div className="space-y-4">
       <section className="rounded-3xl bg-white p-5 shadow-sm">
-        <h2 className="mb-4 text-xl font-semibold">{mechanic.name}</h2>
+        <div className="mb-4 flex items-start justify-between gap-3">
+          <h2 className="text-xl font-semibold">{mechanic.name}</h2>
+          <BackToList href="/mecanicos" />
+        </div>
         {canWrite ? (
-          <ActionForm action={updateMechanicAction} submitLabel="Guardar mecânico">
+          <ActionForm
+            action={updateMechanicAction}
+            submitLabel="Guardar mecânico"
+            record={mechanic}
+            returnTo="/mecanicos"
+          >
             <input type="hidden" name="id" value={mechanic.id} />
             <Field label="Nome" name="name" defaultValue={mechanic.name} required />
             <Field label="Telefone" name="phone" defaultValue={mechanic.phone} />
@@ -80,7 +89,12 @@ export default async function MechanicDetailPage({
       <section className="rounded-3xl bg-white p-5 shadow-sm">
         <h3 className="mb-4 text-lg font-semibold">Horário semanal</h3>
         {canWriteAvailability ? (
-          <ActionForm action={saveAvailabilityAction} submitLabel="Guardar horário">
+          <ActionForm
+            action={saveAvailabilityAction}
+            submitLabel="Guardar horário"
+            record={availability}
+            returnTo="/mecanicos"
+          >
             <input type="hidden" name="mechanicId" value={mechanic.id} />
             {WEEKDAYS.map((label, index) => {
               const weekday = index + 1;

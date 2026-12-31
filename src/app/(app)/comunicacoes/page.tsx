@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { RetryCommunicationForm } from "@/components/communication-actions";
+import { ListFilter } from "@/components/list-filter";
 import {
   canManuallySendCommunication,
   communicationChannelLabel,
@@ -23,7 +24,11 @@ function formatStamp(value: Date | string | null) {
   }).format(date);
 }
 
-export default async function CommunicationsPage() {
+export default async function CommunicationsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ q?: string }>;
+}) {
   const context = await requireSessionContext();
   if (!hasPermission(context.permissions, PERMISSIONS.COMMUNICATIONS_READ)) {
     return (
@@ -46,8 +51,9 @@ export default async function CommunicationsPage() {
     await processCommunicationQueue(context);
   }
 
+  const { q } = await searchParams;
   const [messages, channels] = await Promise.all([
-    listMessages(context),
+    listMessages(context, undefined, q),
     Promise.resolve(listChannelAvailability()),
   ]);
 
@@ -94,10 +100,17 @@ export default async function CommunicationsPage() {
 
       <section className="rounded-3xl bg-white p-5 shadow-sm">
         <h3 className="text-lg font-semibold">Histórico</h3>
+        <ListFilter
+          basePath="/comunicacoes"
+          value={q}
+          placeholder="Filtrar por cliente, destinatário, texto, canal, evento, data ou estado"
+        />
         <ul className="mt-3 divide-y divide-slate-100">
           {messages.length === 0 ? (
             <li className="py-3 text-sm text-slate-600">
-              Ainda não há comunicações nesta oficina.
+              {q?.trim()
+                ? "Nenhuma comunicação corresponde ao filtro."
+                : "Ainda não há comunicações nesta oficina."}
             </li>
           ) : (
             messages.map((message) => (
