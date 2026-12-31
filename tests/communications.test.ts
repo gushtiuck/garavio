@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  canManuallySendCommunication,
   communicationIdempotencyKey,
+  communicationStatusLabel,
   nextRetryAt,
   preferredOperationalChannels,
   recipientForChannel,
@@ -80,6 +82,16 @@ describe("comunicações", () => {
       expect(result.unavailable).toBe(true);
       expect(result.error).toMatch(/fornecedor contratado/);
     }
+  });
+
+  it("só permite reenvio manual depois de falha ou bloqueio", () => {
+    expect(canManuallySendCommunication("queued")).toBe(false);
+    expect(canManuallySendCommunication("sent")).toBe(false);
+    expect(canManuallySendCommunication("failed")).toBe(true);
+    expect(canManuallySendCommunication("blocked")).toBe(true);
+    expect(canManuallySendCommunication("retrying")).toBe(true);
+    expect(communicationStatusLabel("queued")).toBe("Em fila");
+    expect(communicationStatusLabel("sent")).toBe("Enviada");
   });
 
   it("só considera o email disponível quando o SMTP está configurado", async () => {

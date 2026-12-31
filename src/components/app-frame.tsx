@@ -9,6 +9,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type KeyboardEvent,
   type ReactNode,
 } from "react";
@@ -86,20 +87,61 @@ const ICONS: Record<NavIconName, LucideIcon> = {
   system: Settings,
 };
 
+const sidebarListeners = new Set<() => void>();
+const EMPTY_GROUPS: Record<string, boolean> = {};
+let cachedGroupsRaw: string | null = null;
+let cachedGroups: Record<string, boolean> = EMPTY_GROUPS;
+
+function emitSidebarChange() {
+  for (const listener of sidebarListeners) {
+    listener();
+  }
+}
+
+function subscribeSidebar(listener: () => void) {
+  sidebarListeners.add(listener);
+  window.addEventListener("storage", listener);
+  return () => {
+    sidebarListeners.delete(listener);
+    window.removeEventListener("storage", listener);
+  };
+}
+
 function readStoredGroups(): Record<string, boolean> {
   try {
     const raw = window.localStorage.getItem(GROUPS_KEY);
     if (!raw) {
-      return {};
+      cachedGroupsRaw = null;
+      cachedGroups = EMPTY_GROUPS;
+      return EMPTY_GROUPS;
+    }
+    if (raw === cachedGroupsRaw) {
+      return cachedGroups;
     }
     const parsed = JSON.parse(raw) as unknown;
     if (!parsed || typeof parsed !== "object") {
-      return {};
+      cachedGroupsRaw = raw;
+      cachedGroups = EMPTY_GROUPS;
+      return EMPTY_GROUPS;
     }
-    return parsed as Record<string, boolean>;
+    cachedGroupsRaw = raw;
+    cachedGroups = parsed as Record<string, boolean>;
+    return cachedGroups;
   } catch {
-    return {};
+    return EMPTY_GROUPS;
   }
+}
+
+function readCollapsed() {
+  return window.localStorage.getItem(COLLAPSED_KEY) === "1";
+}
+
+function serverCollapsed() {
+  return false;
+}
+
+function serverGroups() {
+  return EMPTY_GROUPS;
 }
 
 function itemClass(active: boolean, collapsed: boolean) {
@@ -138,41 +180,30 @@ export function AppFrame({
   );
   const currentGroupId = groupIdForPath(pathname, groups);
 
-  const [ready, setReady] = useState(false);
-  const [collapsed, setCollapsed] = useState(false);
-  const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>(
-    {},
+  const collapsed = useSyncExternalStore(
+    subscribeSidebar,
+    readCollapsed,
+    serverCollapsed,
+  );
+  const storedGroups = useSyncExternalStore(
+    subscribeSidebar,
+    readStoredGroups,
+    serverGroups,
   );
   const [mobileOpen, setMobileOpen] = useState(false);
   const [flyoutGroupId, setFlyoutGroupId] = useState<string | null>(null);
+  const [menuPath, setMenuPath] = useState(pathname);
   const flyoutRef = useRef<HTMLDivElement | null>(null);
 
-  useEffect(() => {
-    const storedCollapsed = window.localStorage.getItem(COLLAPSED_KEY) === "1";
-    const storedGroups = readStoredGroups();
-    setCollapsed(storedCollapsed);
-    setExpandedGroups(storedGroups);
-    setReady(true);
-  }, []);
-
-  useEffect(() => {
-    if (!ready || !currentGroupId) {
-      return;
-    }
-    setExpandedGroups((current) => {
-      if (current[currentGroupId]) {
-        return current;
-      }
-      const next = { ...current, [currentGroupId]: true };
-      window.localStorage.setItem(GROUPS_KEY, JSON.stringify(next));
-      return next;
-    });
-  }, [currentGroupId, ready]);
-
-  useEffect(() => {
+  if (menuPath !== pathname) {
+    setMenuPath(pathname);
     setMobileOpen(false);
     setFlyoutGroupId(null);
-  }, [pathname]);
+  }
+
+  const expandedGroups = currentGroupId
+    ? { ...storedGroups, [currentGroupId]: storedGroups[currentGroupId] ?? true }
+    : storedGroups;
 
   useEffect(() => {
     if (!mobileOpen) {
@@ -201,16 +232,14 @@ export function AppFrame({
   }, [flyoutGroupId]);
 
   function persistCollapsed(next: boolean) {
-    setCollapsed(next);
     window.localStorage.setItem(COLLAPSED_KEY, next ? "1" : "0");
+    emitSidebarChange();
   }
 
   function toggleGroup(groupId: string) {
-    setExpandedGroups((current) => {
-      const next = { ...current, [groupId]: !current[groupId] };
-      window.localStorage.setItem(GROUPS_KEY, JSON.stringify(next));
-      return next;
-    });
+    const next = { ...expandedGroups, [groupId]: !expandedGroups[groupId] };
+    window.localStorage.setItem(GROUPS_KEY, JSON.stringify(next));
+    emitSidebarChange();
   }
 
   function onGroupKey(
@@ -229,7 +258,7 @@ export function AppFrame({
     toggleGroup(groupId);
   }
 
-  const desktopCollapsed = ready && collapsed;
+  const desktopCollapsed = collapsed;
 
   return (
     <div className="min-h-full bg-[#F4FFFC] text-[#1F2937]">

@@ -85,7 +85,7 @@ A Fase 9 prepara a ligação a um software externo de faturação. A aplicação
 - uma fatura só fica emitida depois de confirmação externa;
 - sem fornecedor contratado, o pedido fica registado como indisponível.
 
-A API REST está documentada em `/api/v1` e autentica com `Authorization: Bearer <chave>`. As chaves são criadas em Integrações e ficam limitadas à oficina.
+A API REST está documentada em `/api/v1` e autentica com `Authorization: Bearer <chave>`. As chaves são criadas em Definições, no separador Interconexão & Integrações, e ficam limitadas à oficina. A rota `/integracoes` redireciona para esse separador.
 
 Os webhooks entram em `/api/webhooks/faturacao` com os cabeçalhos `X-Garavio-Workshop` e `X-Garavio-Signature`. A assinatura é o HMAC SHA-256 do corpo, em hexadecimal, com `BILLING_WEBHOOK_SECRET`. Sem esse segredo, os webhooks ficam inativos. Um `event_id` repetido não é processado outra vez.
 
@@ -122,6 +122,10 @@ Guarde também o volume `garavio_files`. As fotografias da receção e da identi
 ```bash
 npm test
 ```
+
+## Definições, capacidade e comunicações
+
+As ligações externas, dispositivos TV, chaves da API e testes de SMTP/webhook estão em Definições. Os segredos aparecem mascarados. A capacidade usa dias de serviço, pausas, mecânicos, elevadores, baias e eficiência; marcações e planeamento bloqueiam períodos em sobrecarga. As comunicações entram em fila automaticamente (`queued`, `retrying`, `sent`, `failed`, `blocked`) e o reenvio manual só aparece depois de falha ou bloqueio.
 
 ## Limitações atuais
 

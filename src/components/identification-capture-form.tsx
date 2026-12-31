@@ -1,8 +1,10 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 export function IdentificationCaptureForm() {
+  const router = useRouter();
   const [preview, setPreview] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -26,7 +28,7 @@ export function IdentificationCaptureForm() {
           setMessage(payload.error ?? "Não foi possível processar a identificação.");
           return;
         }
-        window.location.href = `/identificacao/${payload.id}`;
+        router.push(`/identificacao/${payload.id}`);
       }}
     >
       <label className="block text-sm font-medium text-slate-700">

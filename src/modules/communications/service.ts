@@ -149,9 +149,6 @@ export async function retryCommunication(
   ) {
     throw new Error("O reenvio manual só está disponível depois de uma falha ou bloqueio.");
   }
-  if (message.status === "ignorada") {
-    throw new Error("Esta comunicação foi ignorada e não pode ser reenviada.");
-  }
   await dispatchMessage(context, {
     ...message,
     status: "queued",
