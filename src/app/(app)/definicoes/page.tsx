@@ -1,3 +1,5 @@
+import { CreateWorkshopForm } from "@/components/create-workshop-form";
+import { TvDeviceForms } from "@/components/tv-device-forms";
 import { SettingsForm, WorkshopForm } from "@/components/workshop-forms";
 import { prisma } from "@/lib/db";
 import { hasPermission, PERMISSIONS } from "@/lib/permissions";
@@ -36,6 +38,13 @@ export default async function SettingsPage() {
     context.permissions,
     PERMISSIONS.SETTINGS_WRITE,
   );
+  const canManageTv = hasPermission(context.permissions, PERMISSIONS.TV_MANAGE);
+  const tvDevices = canManageTv
+    ? await prisma.tvDevice.findMany({
+        where: { workshopId: context.workshopId },
+        orderBy: { createdAt: "desc" },
+      })
+    : [];
 
   return (
     <div className="space-y-4">
@@ -58,6 +67,29 @@ export default async function SettingsPage() {
           }}
         />
       </section>
+
+      {canWriteWorkshop ? (
+        <section className="rounded-3xl bg-white p-5 shadow-sm">
+          <h2 className="mb-4 text-xl font-semibold">Nova oficina</h2>
+          <CreateWorkshopForm />
+        </section>
+      ) : null}
+
+      {canManageTv ? (
+        <section className="rounded-3xl bg-white p-5 shadow-sm">
+          <h2 className="mb-4 text-xl font-semibold">Dispositivos TV</h2>
+          <p className="mb-4 text-sm text-slate-600">
+            Cada televisão usa um código próprio e só vê o quadro operacional.
+          </p>
+          <TvDeviceForms
+            devices={tvDevices.map((device) => ({
+              id: device.id,
+              name: device.name,
+              active: device.active,
+            }))}
+          />
+        </section>
+      ) : null}
 
       {canWriteSettings ? (
         <section className="rounded-3xl bg-white p-5 shadow-sm">

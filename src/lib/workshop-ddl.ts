@@ -1,4 +1,4 @@
-export const WORKSHOP_SCHEMA_VERSION = "2";
+export const WORKSHOP_SCHEMA_VERSION = "3";
 
 export const WORKSHOP_TABLES = [
   "customers",
@@ -10,6 +10,9 @@ export const WORKSHOP_TABLES = [
   "mechanic_availability",
   "mechanic_absences",
   "service_catalog",
+  "appointments",
+  "appointment_services",
+  "work_schedules",
 ] as const;
 
 export function workshopOperationalStatements(schemaName: string) {
@@ -138,5 +141,48 @@ export function workshopOperationalStatements(schemaName: string) {
     )`,
     `CREATE UNIQUE INDEX IF NOT EXISTS service_catalog_code_uidx
       ON ${s}.service_catalog (code)`,
+    `CREATE TABLE IF NOT EXISTS ${s}.appointments (
+      id uuid PRIMARY KEY,
+      customer_id uuid NOT NULL REFERENCES ${s}.customers(id),
+      vehicle_id uuid NOT NULL REFERENCES ${s}.vehicles(id),
+      appointment_date date NOT NULL,
+      period text NOT NULL CHECK (period IN ('manha', 'tarde')),
+      preferred_mechanic_id uuid REFERENCES ${s}.mechanics(id),
+      priority text NOT NULL DEFAULT 'normal',
+      status text NOT NULL DEFAULT 'pendente',
+      estimated_minutes integer NOT NULL DEFAULT 0,
+      notes text,
+      created_at timestamptz NOT NULL DEFAULT now(),
+      updated_at timestamptz NOT NULL DEFAULT now()
+    )`,
+    `CREATE INDEX IF NOT EXISTS appointments_date_period_idx
+      ON ${s}.appointments (appointment_date, period)`,
+    `CREATE INDEX IF NOT EXISTS appointments_vehicle_idx
+      ON ${s}.appointments (vehicle_id)`,
+    `CREATE TABLE IF NOT EXISTS ${s}.appointment_services (
+      id uuid PRIMARY KEY,
+      appointment_id uuid NOT NULL REFERENCES ${s}.appointments(id) ON DELETE CASCADE,
+      service_id uuid REFERENCES ${s}.service_catalog(id),
+      name text NOT NULL,
+      duration_minutes integer NOT NULL
+    )`,
+    `CREATE TABLE IF NOT EXISTS ${s}.work_schedules (
+      id uuid PRIMARY KEY,
+      appointment_id uuid REFERENCES ${s}.appointments(id) ON DELETE SET NULL,
+      vehicle_id uuid NOT NULL REFERENCES ${s}.vehicles(id),
+      mechanic_id uuid REFERENCES ${s}.mechanics(id),
+      work_date date NOT NULL,
+      period text NOT NULL CHECK (period IN ('manha', 'tarde')),
+      title text NOT NULL,
+      duration_minutes integer NOT NULL,
+      status text NOT NULL DEFAULT 'planeado',
+      notes text,
+      created_at timestamptz NOT NULL DEFAULT now(),
+      updated_at timestamptz NOT NULL DEFAULT now()
+    )`,
+    `CREATE INDEX IF NOT EXISTS work_schedules_date_period_idx
+      ON ${s}.work_schedules (work_date, period)`,
+    `CREATE INDEX IF NOT EXISTS work_schedules_appointment_idx
+      ON ${s}.work_schedules (appointment_id)`,
   ];
 }

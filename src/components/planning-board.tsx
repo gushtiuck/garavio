@@ -1,0 +1,116 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { CapacityBadge } from "@/components/capacity-badge";
+import { planningStatusLabel } from "@/lib/appointments";
+import type { CapacitySnapshot } from "@/lib/capacity";
+import {
+  addDaysIso,
+  formatIsoDatePt,
+  weekdayLabelPt,
+  type Period,
+} from "@/lib/workshop-time";
+import { moveWorkScheduleAction } from "@/modules/planning/actions";
+import type { WorkScheduleBoardItem } from "@/modules/planning/repo";
+
+export function PlanningBoard({
+  startDate,
+  schedules,
+  capacity,
+  canWrite,
+}: {
+  startDate: string;
+  schedules: WorkScheduleBoardItem[];
+  capacity: Record<string, Record<Period, CapacitySnapshot>>;
+  canWrite: boolean;
+}) {
+  const router = useRouter();
+  const days = Array.from({ length: 7 }, (_, index) => addDaysIso(startDate, index));
+
+  async function move(id: string, workDate: string, period: Period) {
+    const formData = new FormData();
+    formData.set("id", id);
+    formData.set("workDate", workDate);
+    formData.set("period", period);
+    await moveWorkScheduleAction(formData);
+    router.refresh();
+  }
+
+  return (
+    <div className="grid gap-3 lg:grid-cols-7">
+      {days.map((date) => (
+        <section key={date} className="rounded-2xl bg-white p-3 shadow-sm">
+          <h3 className="text-sm font-semibold">{weekdayLabelPt(date)}</h3>
+          <p className="text-xs text-slate-500">{formatIsoDatePt(date)}</p>
+          {(["manha", "tarde"] as Period[]).map((period) => {
+            const items = schedules.filter(
+              (item) => item.work_date === date && item.period === period,
+            );
+            return (
+              <div
+                key={period}
+                className="mt-3 rounded-xl border border-dashed border-slate-200 p-2"
+                onDragOver={(event) => {
+                  if (canWrite) {
+                    event.preventDefault();
+                  }
+                }}
+                onDrop={(event) => {
+                  if (!canWrite) {
+                    return;
+                  }
+                  event.preventDefault();
+                  const id = event.dataTransfer.getData("text/plain");
+                  if (id) {
+                    void move(id, date, period);
+                  }
+                }}
+              >
+                <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                  {period === "manha" ? "Manhã" : "Tarde"}
+                </p>
+                {capacity[date]?.[period] ? (
+                  <CapacityBadge snapshot={capacity[date][period]} />
+                ) : null}
+                <ul className="mt-2 space-y-2">
+                  {items.map((item) => (
+                    <li
+                      key={item.id}
+                      draggable={canWrite}
+                      onDragStart={(event) => {
+                        event.dataTransfer.setData("text/plain", item.id);
+                      }}
+                      className="rounded-xl bg-slate-50 p-2 text-sm"
+                    >
+                      <p className="font-semibold">{item.plate}</p>
+                      <p className="text-xs">{item.title}</p>
+                      <p className="text-xs text-slate-600">
+                        {item.mechanic_name ?? "Sem mecânico"} · {item.duration_minutes} min
+                      </p>
+                      <p className="text-xs">{planningStatusLabel(item.status)}</p>
+                      {canWrite ? (
+                        <button
+                          type="button"
+                          className="mt-2 rounded-lg border border-slate-300 px-2 py-1 text-[11px]"
+                          onClick={() =>
+                            void move(
+                              item.id,
+                              period === "manha" ? date : addDaysIso(date, 1),
+                              period === "manha" ? "tarde" : "manha",
+                            )
+                          }
+                        >
+                          {period === "manha" ? "Passar à tarde" : "Passar à manhã seguinte"}
+                        </button>
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            );
+          })}
+        </section>
+      ))}
+    </div>
+  );
+}

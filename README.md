@@ -1,6 +1,6 @@
 # Garavio Manager
 
-Aplicação web self-hosted para gestão de oficinas automóveis. Esta versão inclui as fundações e os dados principais: clientes, veículos, mecânicos, catálogo de serviços e disponibilidade.
+Aplicação web self-hosted para gestão de oficinas automóveis. Esta versão inclui as fundações, os dados principais e as marcações: calendário manhã/tarde, planeamento interno, capacidade e vista TV.
 
 ## Requisitos
 
@@ -44,7 +44,7 @@ A aplicação fica em `http://localhost:3000`. O seed só deve ser executado na 
 
 ## Isolamento
 
-A identidade, os papéis e o registo de oficinas vivem no schema `public`. Cada oficina recebe um schema PostgreSQL próprio, com o nome `ws_` seguido do UUID sem hífenes. Clientes, veículos, mecânicos, catálogo e disponibilidade ficam nesse schema. Nesta fase só existe uma oficina ativa por instalação.
+A identidade, os papéis e o registo de oficinas vivem no schema `public`. Cada oficina recebe um schema PostgreSQL próprio, com o nome `ws_` seguido do UUID sem hífenes. Clientes, veículos, mecânicos, catálogo, disponibilidade, marcações e planeamento ficam nesse schema. A partir desta fase uma instalação pode ter várias oficinas, limitadas por `MAX_WORKSHOPS`.
 
 ## Backups
 
@@ -70,4 +70,4 @@ npm test
 
 ## Fases seguintes
 
-Marcações, orçamentos e folhas de obra ainda não fazem parte desta versão. A identificação por fotografia e as consultas externas de matrícula ou VIN também ficam para fases posteriores.
+Orçamentos e folhas de obra ainda não fazem parte desta versão. A identificação por fotografia e as consultas externas de matrícula ou VIN também ficam para fases posteriores. O calendário e o ecrã `/tv` atualizam por WebSocket, com atualização periódica se a ligação falhar.

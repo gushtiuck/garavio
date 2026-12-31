@@ -1,5 +1,6 @@
 import Link from "next/link";
 import {
+  CalendarDays,
   Car,
   ClipboardList,
   LayoutDashboard,
@@ -11,6 +12,7 @@ import {
 import { logoutAction } from "@/modules/identity/actions";
 import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 import type { SessionContext } from "@/lib/session-context";
+import { WorkshopSwitcher } from "@/components/workshop-switcher";
 
 const NAV_ITEMS = [
   {
@@ -28,11 +30,25 @@ const NAV_ITEMS = [
     mobile: true,
   },
   {
+    href: "/marcacoes",
+    label: "Marcações",
+    icon: CalendarDays,
+    permission: PERMISSIONS.APPOINTMENTS_READ,
+    mobile: true,
+  },
+  {
     href: "/veiculos",
     label: "Veículos",
     icon: Car,
     permission: PERMISSIONS.VEHICLES_READ,
-    mobile: true,
+    mobile: false,
+  },
+  {
+    href: "/planeamento",
+    label: "Planeamento",
+    icon: CalendarDays,
+    permission: PERMISSIONS.PLANNING_READ,
+    mobile: false,
   },
   {
     href: "/mecanicos",
@@ -107,14 +123,20 @@ export function AppShell({
             </p>
             <h1 className="text-base font-semibold">{context.workshopName}</h1>
           </div>
-          <form action={logoutAction}>
-            <button
-              type="submit"
-              className="rounded-full border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700"
-            >
-              Sair
-            </button>
-          </form>
+          <div className="flex items-center gap-2">
+            <WorkshopSwitcher
+              workshopId={context.workshopId}
+              workshops={context.workshops}
+            />
+            <form action={logoutAction}>
+              <button
+                type="submit"
+                className="rounded-full border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700"
+              >
+                Sair
+              </button>
+            </form>
+          </div>
         </div>
       </header>
 

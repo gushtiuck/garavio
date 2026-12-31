@@ -41,6 +41,41 @@ describe.skipIf(!databaseUrl)("isolamento por schema de oficina", () => {
 
       expect(rowsA.map((row) => row.name)).toContain("Cliente A");
       expect(rowsB).toHaveLength(0);
+
+      const customerA = randomUUID();
+      const vehicleA = randomUUID();
+      await prisma.$executeRawUnsafe(
+        `INSERT INTO ${workshopTable(schemaA, "customers")}
+          (id, name, created_at, updated_at)
+         VALUES ($1, $2, now(), now())`,
+        customerA,
+        "Cliente marcação",
+      );
+      await prisma.$executeRawUnsafe(
+        `INSERT INTO ${workshopTable(schemaA, "vehicles")}
+          (id, plate, plate_normalized, created_at, updated_at)
+         VALUES ($1, $2, $3, now(), now())`,
+        vehicleA,
+        "AA-00-AA",
+        "AA00AA",
+      );
+      await prisma.$executeRawUnsafe(
+        `INSERT INTO ${workshopTable(schemaA, "appointments")}
+          (id, customer_id, vehicle_id, appointment_date, period, status, estimated_minutes, created_at, updated_at)
+         VALUES ($1, $2, $3, '2026-12-31', 'manha', 'pendente', 60, now(), now())`,
+        randomUUID(),
+        customerA,
+        vehicleA,
+      );
+
+      const appointmentsA = await prisma.$queryRawUnsafe<{ id: string }[]>(
+        `SELECT id FROM ${workshopTable(schemaA, "appointments")}`,
+      );
+      const appointmentsB = await prisma.$queryRawUnsafe<{ id: string }[]>(
+        `SELECT id FROM ${workshopTable(schemaB, "appointments")}`,
+      );
+      expect(appointmentsA).toHaveLength(1);
+      expect(appointmentsB).toHaveLength(0);
     } finally {
       await prisma.$executeRawUnsafe(`DROP SCHEMA IF EXISTS "${schemaA}" CASCADE`);
       await prisma.$executeRawUnsafe(`DROP SCHEMA IF EXISTS "${schemaB}" CASCADE`);

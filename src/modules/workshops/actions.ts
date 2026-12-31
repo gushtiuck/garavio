@@ -36,9 +36,9 @@ const settingsSchema = z.object({
 });
 
 function maxWorkshops() {
-  const raw = process.env.MAX_WORKSHOPS ?? "1";
+  const raw = process.env.MAX_WORKSHOPS ?? "10";
   const parsed = Number.parseInt(raw, 10);
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : 1;
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 10;
 }
 
 function readWorkshopForm(formData: FormData) {
@@ -141,8 +141,7 @@ export async function createWorkshopAction(formData: FormData) {
 
   if (activeCount >= maxWorkshops()) {
     return {
-      error:
-        "Nesta fase só é permitida uma oficina. O modelo já fica preparado para mais oficinas no futuro.",
+      error: "Foi atingido o limite de oficinas desta instalação.",
     };
   }
 

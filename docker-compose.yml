@@ -26,7 +26,7 @@ services:
       DATABASE_URL: postgresql://${POSTGRES_USER:-garavio}:${POSTGRES_PASSWORD:-altere-esta-palavra-passe}@db:5432/${POSTGRES_DB:-garavio}?schema=public
       AUTH_SECRET: ${AUTH_SECRET}
       AUTH_URL: ${AUTH_URL:-http://localhost:3000}
-      MAX_WORKSHOPS: ${MAX_WORKSHOPS:-1}
+      MAX_WORKSHOPS: ${MAX_WORKSHOPS:-10}
       SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL}
       SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD}
     ports:

@@ -1,0 +1,47 @@
+import { AppointmentForm } from "@/components/appointment-form";
+import { hasPermission, PERMISSIONS } from "@/lib/permissions";
+import { requireSessionContext } from "@/lib/session-context";
+import { listCustomers } from "@/modules/customers/repo";
+import { listVehicleOptions } from "@/modules/appointments/repo";
+import { listMechanics } from "@/modules/mechanics/repo";
+import { listServices } from "@/modules/catalog/repo";
+
+export const instant = false;
+
+export default async function NewAppointmentPage() {
+  const context = await requireSessionContext();
+  if (!hasPermission(context.permissions, PERMISSIONS.APPOINTMENTS_WRITE)) {
+    return (
+      <p className="rounded-2xl bg-white p-5 text-sm text-slate-600 shadow-sm">
+        Não tem permissão para criar marcações.
+      </p>
+    );
+  }
+
+  const [customers, vehicles, mechanics, services] = await Promise.all([
+    listCustomers(context),
+    listVehicleOptions(context),
+    listMechanics(context),
+    listServices(context),
+  ]);
+
+  return (
+    <section className="rounded-3xl bg-white p-5 shadow-sm">
+      <h2 className="mb-4 text-xl font-semibold">Nova marcação</h2>
+      <AppointmentForm
+        customers={customers.map((item) => ({ id: item.id, name: item.name }))}
+        vehicles={vehicles}
+        mechanics={mechanics
+          .filter((item) => item.active)
+          .map((item) => ({ id: item.id, name: item.name }))}
+        services={services
+          .filter((item) => item.active)
+          .map((item) => ({
+            id: item.id,
+            name: item.name,
+            default_duration_minutes: item.default_duration_minutes,
+          }))}
+      />
+    </section>
+  );
+}

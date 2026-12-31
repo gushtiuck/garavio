@@ -5,6 +5,10 @@ import { requireSessionContext } from "@/lib/session-context";
 export const instant = false;
 
 const LINKS = [
+  { href: "/clientes", label: "Clientes", permission: PERMISSIONS.CUSTOMERS_READ },
+  { href: "/veiculos", label: "Veículos", permission: PERMISSIONS.VEHICLES_READ },
+  { href: "/planeamento", label: "Planeamento", permission: PERMISSIONS.PLANNING_READ },
+  { href: "/tv", label: "Ecrã TV", permission: PERMISSIONS.TV_READ },
   { href: "/mecanicos", label: "Mecânicos", permission: PERMISSIONS.MECHANICS_READ },
   { href: "/servicos", label: "Serviços", permission: PERMISSIONS.CATALOG_READ },
   {
