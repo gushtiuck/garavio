@@ -23,6 +23,20 @@ function readCookie(header: string | undefined, name: string) {
   return null;
 }
 
+/** O cookie de sessão só tem o prefixo `__Secure-` em HTTPS, por isso aceita os dois. */
+export async function readSessionUserId(
+  request: Pick<IncomingMessage, "headers">,
+  secret: string | undefined,
+) {
+  for (const secureCookie of [true, false]) {
+    const token = await getToken({ req: request as never, secret, secureCookie });
+    if (token?.sub) {
+      return token.sub;
+    }
+  }
+  return null;
+}
+
 async function resolveWorkshopId(request: IncomingMessage) {
   const cookieHeader = request.headers.cookie;
   const tvToken = readCookie(cookieHeader, "garavio_tv");
@@ -35,15 +49,7 @@ async function resolveWorkshopId(request: IncomingMessage) {
     }
   }
 
-  const token = await getToken({
-    req: request as never,
-    secret: process.env.AUTH_SECRET,
-    salt:
-      process.env.NODE_ENV === "production"
-        ? "__Secure-authjs.session-token"
-        : "authjs.session-token",
-  });
-  const userId = token?.sub;
+  const userId = await readSessionUserId(request, process.env.AUTH_SECRET);
   if (!userId) {
     return null;
   }

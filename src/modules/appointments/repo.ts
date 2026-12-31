@@ -101,6 +101,26 @@ export async function listAppointmentsBetween(
   fromDate: string,
   toDate: string,
 ) {
+  return queryBoardItems(
+    context,
+    "a.appointment_date BETWEEN $1::date AND $2::date",
+    "a.appointment_date, a.period, v.plate",
+    fromDate,
+    toDate,
+  );
+}
+
+/** Viaturas concluídas e ainda não entregues, seja qual for a data da marcação. */
+export async function listAppointmentsReadyForDelivery(context: WorkshopRef) {
+  return queryBoardItems(context, "a.status = 'concluida'", "a.updated_at DESC, v.plate");
+}
+
+async function queryBoardItems(
+  context: WorkshopRef,
+  where: string,
+  orderBy: string,
+  ...values: unknown[]
+): Promise<AppointmentBoardItem[]> {
   const db = await workshopDb(context);
   const rows = await db.query<
     Omit<AppointmentBoardItem, "appointment_date" | "services"> & {
@@ -129,11 +149,10 @@ export async function listAppointmentsBetween(
      JOIN ${db.table("vehicles")} v ON v.id = a.vehicle_id
      LEFT JOIN ${db.table("mechanics")} m ON m.id = a.preferred_mechanic_id
      LEFT JOIN ${db.table("appointment_services")} s ON s.appointment_id = a.id
-     WHERE a.appointment_date BETWEEN $1::date AND $2::date
+     WHERE ${where}
      GROUP BY a.id, c.name, v.plate, v.brand, v.model, m.name
-     ORDER BY a.appointment_date, a.period, v.plate`,
-    fromDate,
-    toDate,
+     ORDER BY ${orderBy}`,
+    ...values,
   );
 
   return rows.map((row) => ({

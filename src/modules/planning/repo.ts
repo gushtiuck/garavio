@@ -247,6 +247,15 @@ export async function listAppointmentIdsForService(
   return new Set(rows.map((row) => row.appointment_id));
 }
 
+export async function listBusyMechanicIds(context: WorkshopRef) {
+  const db = await workshopDb(context);
+  const rows = await db.query<{ mechanic_id: string }>(
+    `SELECT DISTINCT mechanic_id FROM ${db.table("work_sessions")}
+     WHERE status = 'em_curso' AND mechanic_id IS NOT NULL`,
+  );
+  return new Set(rows.map((row) => row.mechanic_id));
+}
+
 export async function listCapacityMechanics(context: WorkshopRef) {
   const db = await workshopDb(context);
   const mechanics = await db.query<{ id: string; active: boolean }>(

@@ -16,18 +16,8 @@ export default async function TvPage({
   }
 
   const params = await searchParams;
-  const view = params.vista === "semana" ? "week" : "day";
+  const view = params.vista === "dia" ? "day" : "week";
   const board = await loadTvBoard(context, view, params.data);
 
-  return (
-    <TvBoard
-      workshopId={context.workshopId}
-      workshopName={board.workshopName}
-      view={board.view}
-      fromDate={board.fromDate}
-      toDate={board.toDate}
-      appointments={board.appointments}
-      capacity={board.capacity}
-    />
-  );
+  return <TvBoard workshopId={context.workshopId} board={board} />;
 }

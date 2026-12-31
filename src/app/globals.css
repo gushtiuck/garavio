@@ -21,6 +21,15 @@
   --font-mono: var(--font-geist-mono);
 }
 
+/* Monitor TV: numa televisão tudo escala com o ecrã (16px a 1024x576). */
+@custom-variant tv (@media (min-width: 900px) and (orientation: landscape));
+
+@media (min-width: 900px) and (orientation: landscape) {
+  html:has([data-tv-board]) {
+    font-size: min(1.5625vw, 2.7778vh);
+  }
+}
+
 body {
   background: var(--background);
   color: var(--foreground);
