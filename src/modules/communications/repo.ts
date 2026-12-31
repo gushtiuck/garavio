@@ -49,6 +49,7 @@ export type CommunicationMessageRecord = {
   created_at: Date;
   updated_at: Date;
   sent_at: Date | null;
+  provider_payload: string | null;
 };
 
 export type CommunicationMessageListItem = CommunicationMessageRecord & {
@@ -162,6 +163,7 @@ export async function insertMessage(
     idempotencyKey: string;
     entityType: string | null;
     entityId: string | null;
+    providerPayload?: string | null;
   },
 ) {
   const existing = await findMessageByIdempotency(context, input.idempotencyKey);
@@ -176,11 +178,12 @@ export async function insertMessage(
       `INSERT INTO ${db.table("communication_messages")} (
         id, customer_id, event_key, channel, purpose, recipient, template_id, template_name,
         subject, body, status, provider, error, attempts, max_attempts, next_attempt_at,
-        idempotency_key, entity_type, entity_id, created_by, created_at, updated_at
+        idempotency_key, entity_type, entity_id, created_by, provider_payload,
+        created_at, updated_at
       ) VALUES (
         $1,$2,$3,$4,$5,$6,$7,$8,
         $9,$10,$11,$12,$13,0,3,NULL,
-        $14,$15,$16,$17, now(), now()
+        $14,$15,$16,$17,$18, now(), now()
       )`,
       id,
       input.customerId,
@@ -199,6 +202,7 @@ export async function insertMessage(
       input.entityType,
       input.entityId,
       context.userId,
+      input.providerPayload ?? null,
     );
   } catch {
     const raced = await findMessageByIdempotency(context, input.idempotencyKey);
@@ -266,16 +270,63 @@ export async function listMessages(
   );
 }
 
-export async function listDueMessages(context: SessionContext) {
+/**
+ * Reserva as mensagens a enviar. O adiamento de next_attempt_at impede que a
+ * página, o temporizador e outro pedido enviem a mesma mensagem ao mesmo tempo.
+ */
+export async function claimDueMessages(context: SessionContext) {
   const db = await withWorkshopSchema(context);
-  return db.query<CommunicationMessageRecord>(
-    `SELECT * FROM ${db.table("communication_messages")}
-     WHERE status IN ('queued', 'retrying', 'failed', 'pendente', 'falhou')
-       AND attempts < max_attempts
-       AND (next_attempt_at IS NULL OR next_attempt_at <= now())
-     ORDER BY created_at
-     LIMIT 20`,
+  const table = db.table("communication_messages");
+  const rows = await db.query<CommunicationMessageRecord>(
+    `UPDATE ${table}
+     SET next_attempt_at = now() + interval '10 minutes', updated_at = now()
+     WHERE id IN (
+       SELECT id FROM ${table}
+       WHERE status IN ('queued', 'retrying', 'failed', 'pendente', 'falhou')
+         AND attempts < max_attempts
+         AND (next_attempt_at IS NULL OR next_attempt_at <= now())
+       ORDER BY created_at
+       LIMIT 20
+       FOR UPDATE SKIP LOCKED
+     )
+     RETURNING *`,
   );
+  return rows.sort(
+    (left, right) => left.created_at.getTime() - right.created_at.getTime(),
+  );
+}
+
+/** Reserva uma mensagem para reenvio manual. Devolve null se já estiver reservada. */
+export async function claimMessageForRetry(context: SessionContext, id: string) {
+  const db = await withWorkshopSchema(context);
+  const rows = await db.query<CommunicationMessageRecord>(
+    `UPDATE ${db.table("communication_messages")}
+     SET status = 'queued',
+         next_attempt_at = now() + interval '10 minutes',
+         updated_at = now()
+     WHERE id = $1
+       AND status IN ('failed', 'blocked', 'retrying', 'falhou', 'indisponivel')
+     RETURNING *`,
+    id,
+  );
+  return rows[0] ?? null;
+}
+
+/** Regista uma mensagem que o operador enviou no seu próprio WhatsApp. */
+export async function markMessageSentManually(
+  context: SessionContext,
+  id: string,
+) {
+  const db = await withWorkshopSchema(context);
+  const rows = await db.query<{ id: string }>(
+    `UPDATE ${db.table("communication_messages")}
+     SET status = 'sent', provider = 'manual', error = NULL,
+         next_attempt_at = NULL, sent_at = now(), updated_at = now()
+     WHERE id = $1 AND channel = 'whatsapp' AND status IN ('failed', 'blocked')
+     RETURNING id`,
+    id,
+  );
+  return rows.length > 0;
 }
 
 export async function updateMessageResult(

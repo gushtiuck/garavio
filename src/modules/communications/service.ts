@@ -14,13 +14,19 @@ import { formatIsoDatePt, periodLabel, todayInTimeZone, addDaysIso } from "@/lib
 import type { SessionContext } from "@/lib/session-context";
 import { getCustomer } from "@/modules/customers/repo";
 import { getVehicle } from "@/modules/vehicles/repo";
+import { whatsappMessageTemplate } from "@/lib/whatsapp";
 import { getNotificationProvider } from "@/modules/communications/providers";
 import {
+  getWhatsappConnection,
+  parseWhatsappTemplate,
+} from "@/modules/communications/whatsapp";
+import {
+  claimDueMessages,
+  claimMessageForRetry,
   getMessage,
   getTemplate,
   insertMessage,
   listAppointmentsForReminder,
-  listDueMessages,
   updateMessageResult,
   type CommunicationMessageRecord,
 } from "@/modules/communications/repo";
@@ -29,6 +35,18 @@ function isoDate(value: Date | string | null | undefined) {
   if (!value) return null;
   if (value instanceof Date) return value.toISOString().slice(0, 10);
   return String(value).slice(0, 10);
+}
+
+async function providerFor(
+  context: SessionContext,
+  channel: CommunicationChannel,
+) {
+  return getNotificationProvider(
+    channel,
+    channel === "whatsapp"
+      ? await getWhatsappConnection(context.workshopId)
+      : null,
+  );
 }
 
 async function dispatchMessage(
@@ -48,7 +66,7 @@ async function dispatchMessage(
     return;
   }
 
-  const provider = getNotificationProvider(message.channel);
+  const provider = await providerFor(context, message.channel);
   if (!message.recipient) {
     await updateMessageResult(context, message.id, {
       status: "failed",
@@ -80,6 +98,7 @@ async function dispatchMessage(
     recipient: message.recipient,
     subject: message.subject,
     body: message.body,
+    whatsappTemplate: parseWhatsappTemplate(message.provider_payload),
   });
   const attempts = message.attempts + 1;
 
@@ -122,7 +141,7 @@ async function dispatchMessage(
 }
 
 export async function processCommunicationQueue(context: SessionContext) {
-  const due = await listDueMessages(context);
+  const due = await claimDueMessages(context);
   for (const message of due) {
     await dispatchMessage(context, message);
   }
@@ -149,10 +168,11 @@ export async function retryCommunication(
   ) {
     throw new Error("O reenvio manual só está disponível depois de uma falha ou bloqueio.");
   }
-  await dispatchMessage(context, {
-    ...message,
-    status: "queued",
-  });
+  const claimed = await claimMessageForRetry(context, messageId);
+  if (!claimed) {
+    throw new Error("Esta comunicação já está a ser enviada.");
+  }
+  await dispatchMessage(context, claimed);
 }
 
 async function enqueueChannel(input: {
@@ -240,11 +260,21 @@ async function enqueueChannel(input: {
     subject,
     body,
     status: "queued",
-    provider: getNotificationProvider(input.channel).id,
+    provider: (await providerFor(context, input.channel)).id,
     error: null,
     idempotencyKey,
     entityType: input.entityType,
     entityId: input.entityId,
+    providerPayload:
+      input.channel === "whatsapp"
+        ? JSON.stringify(
+            whatsappMessageTemplate(
+              input.eventKey,
+              template.body,
+              input.variables,
+            ),
+          )
+        : null,
   });
 
   scheduleCommunicationDrain(context);

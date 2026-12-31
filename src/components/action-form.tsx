@@ -9,10 +9,13 @@ import { listUrl } from "@/lib/list-return";
 
 type FormAction = (
   formData: FormData,
-) => Promise<{ error?: string; ok?: boolean } | void>;
+) => Promise<{ error?: string; ok?: boolean; message?: string } | void>;
 
 /** Uma falha no pedido aparece no formulário, sem deitar abaixo a página. */
-async function runAction(action: FormAction, formData: FormData) {
+async function runAction(
+  action: FormAction,
+  formData: FormData,
+): ReturnType<FormAction> {
   try {
     return await action(formData);
   } catch (error) {
@@ -132,7 +135,7 @@ function StayingForm({
           setMessage(result.error);
           return;
         }
-        setMessage("Guardado.");
+        setMessage(result?.message ?? "Guardado.");
       }}
     >
       {children}

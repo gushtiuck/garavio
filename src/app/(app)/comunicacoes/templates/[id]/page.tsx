@@ -40,6 +40,9 @@ export default async function EditTemplatePage({
         <>
           Pode usar {"{cliente}"}, {"{matricula}"}, {"{oficina}"}, {"{data}"},{" "}
           {"{periodo}"}, {"{orcamento}"}, {"{folha}"} e {"{estado}"}.
+          {template.channel === "whatsapp"
+            ? " No envio automático, um texto alterado precisa de nova aprovação da Meta, que se pede em Definições."
+            : null}
         </>
       }
       backTo="/comunicacoes/templates"

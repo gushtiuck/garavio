@@ -34,9 +34,7 @@ export async function approvePlanningSuggestionAction(formData: FormData) {
 
   await updateWorkSchedule(context, schedule.id, {
     mechanicId: suggestion.suggested_mechanic_id ?? schedule.mechanic_id,
-    workDate: suggestion.suggested_date
-      ? String(suggestion.suggested_date).slice(0, 10)
-      : String(schedule.work_date).slice(0, 10),
+    workDate: suggestion.suggested_date ?? schedule.work_date,
     period: suggestion.suggested_period ?? schedule.period,
     title: schedule.title,
     durationMinutes:

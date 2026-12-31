@@ -80,7 +80,7 @@ describe("comunicações", () => {
       });
       expect(result.ok).toBe(false);
       expect(result.unavailable).toBe(true);
-      expect(result.error).toMatch(/fornecedor contratado/);
+      expect(result.error).toMatch(/fornecedor contratado|não está ativo/);
     }
   });
 

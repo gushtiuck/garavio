@@ -2,6 +2,7 @@
 
 import { ActionForm } from "@/components/action-form";
 import {
+  markCommunicationSentAction,
   processQueueAction,
   retryCommunicationAction,
   sendRemindersAction,
@@ -26,6 +27,33 @@ export function SendRemindersForm() {
         estejam pendentes ou confirmadas. O mesmo lembrete não é duplicado.
       </p>
     </ActionForm>
+  );
+}
+
+export function OpenWhatsappActions({
+  messageId,
+  link,
+}: {
+  messageId: string;
+  link: string;
+}) {
+  return (
+    <div className="flex flex-wrap items-start gap-2">
+      <a
+        href={link}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="rounded-xl bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white"
+      >
+        Abrir no WhatsApp
+      </a>
+      <ActionForm
+        action={markCommunicationSentAction}
+        submitLabel="Marcar como enviada"
+      >
+        <input type="hidden" name="id" value={messageId} />
+      </ActionForm>
+    </div>
   );
 }
 

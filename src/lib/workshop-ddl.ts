@@ -1,4 +1,4 @@
-export const WORKSHOP_SCHEMA_VERSION = "14";
+export const WORKSHOP_SCHEMA_VERSION = "15";
 
 export const WORKSHOP_TABLES = [
   "customers",
@@ -535,6 +535,7 @@ export function workshopOperationalStatements(schemaName: string) {
       updated_at timestamptz NOT NULL DEFAULT now(),
       sent_at timestamptz
     )`,
+    `ALTER TABLE ${s}.communication_messages ADD COLUMN IF NOT EXISTS provider_payload text`,
     `CREATE UNIQUE INDEX IF NOT EXISTS communication_messages_idempotency_uidx
       ON ${s}.communication_messages (idempotency_key)`,
     `CREATE INDEX IF NOT EXISTS communication_messages_created_idx

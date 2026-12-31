@@ -1,4 +1,10 @@
 import type { CommunicationChannel } from "@/lib/communications";
+import type { WhatsappMessageTemplate } from "@/lib/whatsapp";
+import {
+  WHATSAPP_UNAVAILABLE,
+  WhatsappCloudProvider,
+  type WhatsappConnection,
+} from "@/modules/communications/whatsapp";
 
 export type NotificationSendResult = {
   ok: boolean;
@@ -13,6 +19,7 @@ export type NotificationPayload = {
   recipient: string;
   subject: string | null;
   body: string;
+  whatsappTemplate?: WhatsappMessageTemplate | null;
 };
 
 export interface NotificationProvider {
@@ -28,8 +35,7 @@ const PREPARED_MESSAGES: Record<
   string
 > = {
   sms: "O envio por SMS está preparado, mas ainda não existe fornecedor contratado.",
-  whatsapp:
-    "O envio por WhatsApp está preparado, mas ainda não existe fornecedor contratado.",
+  whatsapp: WHATSAPP_UNAVAILABLE,
   telegram:
     "O envio por Telegram está preparado, mas ainda não existe fornecedor contratado.",
 };
@@ -141,18 +147,22 @@ export class SmtpEmailProvider implements NotificationProvider {
 
 export function getNotificationProvider(
   channel: CommunicationChannel,
+  whatsapp: WhatsappConnection | null = null,
 ): NotificationProvider {
   if (channel === "email") {
     return smtpConfigured()
       ? new SmtpEmailProvider()
       : new UnavailableNotificationProvider("email", "smtp");
   }
+  if (channel === "whatsapp" && whatsapp?.active) {
+    return new WhatsappCloudProvider(whatsapp);
+  }
   return new UnavailableNotificationProvider(channel);
 }
 
-export function listChannelAvailability() {
+export function listChannelAvailability(whatsapp: WhatsappConnection | null) {
   return (["email", "sms", "whatsapp", "telegram"] as const).map((channel) => {
-    const provider = getNotificationProvider(channel);
+    const provider = getNotificationProvider(channel, whatsapp);
     return {
       channel,
       available: provider.isAvailable(),

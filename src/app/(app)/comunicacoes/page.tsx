@@ -1,5 +1,8 @@
 import Link from "next/link";
-import { RetryCommunicationForm } from "@/components/communication-actions";
+import {
+  OpenWhatsappActions,
+  RetryCommunicationForm,
+} from "@/components/communication-actions";
 import { ListFilter } from "@/components/list-filter";
 import {
   canManuallySendCommunication,
@@ -9,9 +12,11 @@ import {
 } from "@/lib/communications";
 import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 import { requireSessionContext } from "@/lib/session-context";
+import { whatsappLink } from "@/lib/whatsapp";
 import { listChannelAvailability } from "@/modules/communications/providers";
 import { listMessages } from "@/modules/communications/repo";
 import { processCommunicationQueue } from "@/modules/communications/service";
+import { getWhatsappConnection } from "@/modules/communications/whatsapp";
 
 export const instant = false;
 
@@ -52,10 +57,14 @@ export default async function CommunicationsPage({
   }
 
   const { q } = await searchParams;
-  const [messages, channels] = await Promise.all([
+  const [messages, whatsapp] = await Promise.all([
     listMessages(context, undefined, q),
-    Promise.resolve(listChannelAvailability()),
+    getWhatsappConnection(context.workshopId),
   ]);
+  const channels = listChannelAvailability(whatsapp);
+  const availableChannels = new Set<string>(
+    channels.filter((item) => item.available).map((item) => item.channel),
+  );
 
   return (
     <div className="space-y-4">
@@ -64,9 +73,10 @@ export default async function CommunicationsPage({
           <div>
             <h2 className="text-xl font-semibold">Comunicações</h2>
             <p className="mt-2 text-sm text-slate-600">
-              Os envios são automáticos quando ocorre um evento da oficina. O
-              reenvio manual só aparece se o envio falhar ou ficar bloqueado. A
-              configuração dos canais está em Definições.
+              As mensagens são criadas quando ocorre um evento da oficina e
+              enviadas pelos canais ativos. O WhatsApp configura-se em
+              Definições e o email no servidor. SMS e Telegram ainda não têm
+              envio.
             </p>
           </div>
           {canTemplates ? (
@@ -92,8 +102,11 @@ export default async function CommunicationsPage({
           ))}
         </ul>
         <p className="mt-3 text-sm text-slate-600">
-          <Link href="/definicoes?tab=interconexao" className="font-medium underline">
-            Abrir Interconexão & Integrações
+          <Link
+            href="/definicoes?tab=interconexao#whatsapp"
+            className="font-medium underline"
+          >
+            Configurar canais em Definições
           </Link>
         </p>
       </section>
@@ -113,41 +126,61 @@ export default async function CommunicationsPage({
                 : "Ainda não há comunicações nesta oficina."}
             </li>
           ) : (
-            messages.map((message) => (
-              <li key={message.id} className="space-y-2 py-4">
-                <p className="font-medium">
-                  {communicationEventLabel(message.event_key)} ·{" "}
-                  {communicationChannelLabel(message.channel)}
-                </p>
-                <p className="text-sm text-slate-600">
-                  {message.customer_name ?? "Cliente removido"} ·{" "}
-                  {message.recipient ?? "Sem destinatário"} ·{" "}
-                  {communicationStatusLabel(message.status)} ·{" "}
-                  {formatStamp(message.created_at)}
-                </p>
-                <p className="whitespace-pre-wrap text-sm text-slate-700">
-                  {message.body}
-                </p>
-                {message.error ? (
-                  <p className="text-sm text-amber-800">{message.error}</p>
-                ) : null}
-                {message.external_id ? (
-                  <p className="text-sm text-slate-600">
-                    Identificador externo: {message.external_id}
+            messages.map((message) => {
+              const manualLink =
+                canWrite &&
+                message.channel === "whatsapp" &&
+                (message.status === "blocked" || message.status === "failed")
+                  ? whatsappLink(message.recipient, message.body)
+                  : null;
+              return (
+                <li key={message.id} className="space-y-2 py-4">
+                  <p className="font-medium">
+                    {communicationEventLabel(message.event_key)} ·{" "}
+                    {communicationChannelLabel(message.channel)}
                   </p>
-                ) : null}
-                {canWrite && canManuallySendCommunication(message.status) ? (
-                  <RetryCommunicationForm
-                    messageId={message.id}
-                    label={
-                      message.status === "blocked"
-                        ? "Enviar manualmente"
-                        : "Reenviar"
-                    }
-                  />
-                ) : null}
-              </li>
-            ))
+                  <p className="text-sm text-slate-600">
+                    {message.customer_name ?? "Cliente removido"} ·{" "}
+                    {message.recipient ?? "Sem destinatário"} ·{" "}
+                    {communicationStatusLabel(message.status)} ·{" "}
+                    {formatStamp(message.created_at)}
+                  </p>
+                  <p className="whitespace-pre-wrap text-sm text-slate-700">
+                    {message.body}
+                  </p>
+                  {message.error ? (
+                    <p className="text-sm text-amber-800">
+                      {manualLink && message.error.includes("fornecedor")
+                        ? "Ainda não foi enviada. Abra no WhatsApp e marque-a como enviada."
+                        : message.error}
+                    </p>
+                  ) : null}
+                  {message.external_id ? (
+                    <p className="text-sm text-slate-600">
+                      Identificador externo: {message.external_id}
+                    </p>
+                  ) : null}
+                  {manualLink ? (
+                    <OpenWhatsappActions
+                      messageId={message.id}
+                      link={manualLink}
+                    />
+                  ) : null}
+                  {canWrite &&
+                  availableChannels.has(message.channel) &&
+                  canManuallySendCommunication(message.status) ? (
+                    <RetryCommunicationForm
+                      messageId={message.id}
+                      label={
+                        message.status === "blocked"
+                          ? "Enviar manualmente"
+                          : "Reenviar"
+                      }
+                    />
+                  ) : null}
+                </li>
+              );
+            })
           )}
         </ul>
       </section>

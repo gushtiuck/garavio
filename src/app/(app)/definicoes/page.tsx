@@ -7,15 +7,22 @@ import {
 import { CreateWorkshopForm } from "@/components/create-workshop-form";
 import { SettingsTabs } from "@/components/settings-tabs";
 import { TvDeviceForms } from "@/components/tv-device-forms";
+import {
+  WhatsappConnectionForm,
+  WhatsappTemplatesForm,
+  WhatsappTestForm,
+} from "@/components/whatsapp-forms";
 import { SettingsForm, WorkshopForm } from "@/components/workshop-forms";
 import { API_DOCUMENTATION } from "@/lib/api-docs";
 import { parseServiceDays } from "@/lib/capacity";
+import { communicationChannelLabel } from "@/lib/communications";
 import { prisma } from "@/lib/db";
 import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 import { maskConfiguredSecret, maskTokenPrefix } from "@/lib/secrets";
 import { requireSessionContext } from "@/lib/session-context";
 import { listIntegrationErrors, listWebhookEvents } from "@/modules/billing/repo";
 import { listChannelAvailability, smtpConfigured } from "@/modules/communications/providers";
+import { getWhatsappConnection } from "@/modules/communications/whatsapp";
 import { billingWebhookConfigured } from "@/modules/integrations/webhook";
 
 export const instant = false;
@@ -79,6 +86,7 @@ export default async function SettingsPage({
         orderBy: { createdAt: "desc" },
       })
     : [];
+  const whatsapp = await getWhatsappConnection(context.workshopId);
   const [apiKeys, errors, events] = canManageIntegrations
     ? await Promise.all([
         prisma.apiKey.findMany({
@@ -173,12 +181,12 @@ export default async function SettingsPage({
                 {billingWebhookConfigured() ? "ativo" : "inativo"} · segredo{" "}
                 {maskConfiguredSecret(process.env.BILLING_WEBHOOK_SECRET)}
               </li>
-              {listChannelAvailability().map((item) => (
+              {listChannelAvailability(whatsapp).map((item) => (
                 <li
                   key={item.channel}
                   className="rounded-2xl border border-slate-200 p-3 text-sm"
                 >
-                  {item.channel}: {item.message}
+                  {communicationChannelLabel(item.channel)}: {item.message}
                 </li>
               ))}
             </ul>
@@ -192,6 +200,46 @@ export default async function SettingsPage({
               </div>
             ) : null}
           </section>
+
+          {canManageIntegrations ? (
+            <section
+              id="whatsapp"
+              className="rounded-3xl bg-white p-5 shadow-sm"
+            >
+              <h2 className="text-xl font-semibold">WhatsApp</h2>
+              <p className="mt-2 text-sm text-slate-600">
+                Só é preciso para o envio automático. Sem isto, pode abrir cada
+                mensagem no WhatsApp a partir de Comunicações. Os três dados estão
+                na{" "}
+                <a
+                  href="https://developers.facebook.com/apps"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-medium underline"
+                >
+                  aplicação da Meta
+                </a>
+                , no menu WhatsApp. Use um token permanente, porque o token
+                temporário expira. A Meta cobra pelas mensagens.
+              </p>
+              <div className="mt-4 grid gap-6 lg:grid-cols-2">
+                <WhatsappConnectionForm
+                  values={{
+                    phoneNumberId: whatsapp?.phoneNumberId ?? "",
+                    businessAccountId: whatsapp?.businessAccountId ?? "",
+                    hasToken: Boolean(whatsapp?.accessToken),
+                    active: whatsapp?.active ?? false,
+                  }}
+                />
+                {whatsapp ? (
+                  <div className="space-y-6">
+                    <WhatsappTestForm />
+                    <WhatsappTemplatesForm />
+                  </div>
+                ) : null}
+              </div>
+            </section>
+          ) : null}
 
           {canManageTv ? (
             <section className="rounded-3xl bg-white p-5 shadow-sm">

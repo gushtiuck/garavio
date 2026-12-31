@@ -120,6 +120,7 @@ model Workshop {
   auditLogs   AuditLog[]
   tvDevices   TvDevice[]
   apiKeys     ApiKey[]
+  whatsapp    WhatsappConnection?
 
   @@index([tenantId])
   @@map("workshops")
@@ -146,6 +147,20 @@ model WorkshopSettings {
   workshop Workshop @relation(fields: [workshopId], references: [id], onDelete: Cascade)
 
   @@map("workshop_settings")
+}
+
+model WhatsappConnection {
+  workshopId           String   @id @map("workshop_id") @db.Uuid
+  phoneNumberId        String   @map("phone_number_id")
+  businessAccountId    String   @map("business_account_id")
+  accessTokenEncrypted String   @map("access_token_encrypted")
+  active               Boolean  @default(false)
+  createdAt            DateTime @default(now()) @map("created_at")
+  updatedAt            DateTime @updatedAt @map("updated_at")
+
+  workshop Workshop @relation(fields: [workshopId], references: [id], onDelete: Cascade)
+
+  @@map("whatsapp_connections")
 }
 
 model AuditLog {

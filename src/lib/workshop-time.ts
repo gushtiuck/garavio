@@ -30,6 +30,13 @@ export function overlapMinutes(
   return Math.max(0, Math.min(endA, endB) - Math.max(startA, startB));
 }
 
+/** As colunas `date` chegam da base de dados como Date; String(Date) não serve. */
+export function toIsoDate(value: Date | string) {
+  return typeof value === "string"
+    ? value.slice(0, 10)
+    : value.toISOString().slice(0, 10);
+}
+
 export function weekdayFromIsoDate(isoDate: string) {
   const date = new Date(`${isoDate}T12:00:00Z`);
   const day = date.getUTCDay();

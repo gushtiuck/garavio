@@ -3,6 +3,7 @@ import type { SessionContext } from "@/lib/session-context";
 import { withWorkshopSchema } from "@/lib/workshop-db";
 import {
   addDaysIso,
+  toIsoDate,
   weekdayFromIsoDate,
   type Period,
 } from "@/lib/workshop-time";
@@ -26,6 +27,17 @@ export type PlanningSuggestion = {
   suggested_duration_minutes: number | null;
   status: string;
 };
+
+type PlanningSuggestionRow = Omit<PlanningSuggestion, "suggested_date"> & {
+  suggested_date: Date | string | null;
+};
+
+function fromRow(row: PlanningSuggestionRow): PlanningSuggestion {
+  return {
+    ...row,
+    suggested_date: row.suggested_date ? toIsoDate(row.suggested_date) : null,
+  };
+}
 
 function fingerprint(parts: Array<string | number | null>) {
   return parts.map((part) => String(part ?? "")).join("|");
@@ -265,7 +277,7 @@ export async function analyzePlanning(
 
   const suggestions: PlanningSuggestion[] = [];
   for (const draft of drafts.slice(0, 12)) {
-    const existing = await db.query<PlanningSuggestion>(
+    const existing = await db.query<PlanningSuggestionRow>(
       `SELECT * FROM ${db.table("planning_suggestions")} WHERE fingerprint = $1`,
       draft.fingerprint,
     );
@@ -303,26 +315,18 @@ export async function analyzePlanning(
         draft.suggested_mechanic_id,
         draft.suggested_duration_minutes,
       );
-      const stored = await db.query<PlanningSuggestion>(
+      const stored = await db.query<PlanningSuggestionRow>(
         `SELECT * FROM ${db.table("planning_suggestions")} WHERE fingerprint = $1`,
         draft.fingerprint,
       );
       if (stored[0]?.status === "pendente") {
-        suggestions.push({
-          ...stored[0],
-          suggested_date: stored[0].suggested_date
-            ? String(stored[0].suggested_date).slice(0, 10)
-            : null,
-        });
+        suggestions.push(fromRow(stored[0]));
       }
     } else {
       suggestions.push({
-        ...existing[0],
+        ...fromRow(existing[0]),
         title: draft.title,
         details: draft.details,
-        suggested_date: existing[0].suggested_date
-          ? String(existing[0].suggested_date).slice(0, 10)
-          : null,
       });
     }
   }
@@ -358,11 +362,11 @@ function findFreeSlot(
 
 export async function getPlanningSuggestion(context: SessionContext, id: string) {
   const db = await withWorkshopSchema(context);
-  const rows = await db.query<PlanningSuggestion>(
+  const rows = await db.query<PlanningSuggestionRow>(
     `SELECT * FROM ${db.table("planning_suggestions")} WHERE id = $1`,
     id,
   );
-  return rows[0] ?? null;
+  return rows[0] ? fromRow(rows[0]) : null;
 }
 
 export async function decidePlanningSuggestion(

@@ -13,6 +13,7 @@ import {
 } from "@/modules/communications/service";
 import {
   getTemplateById,
+  markMessageSentManually,
   updateTemplate,
 } from "@/modules/communications/repo";
 
@@ -84,6 +85,27 @@ export async function retryCommunicationAction(formData: FormData) {
     action: "communication.retry",
     entity: "communication_message",
     entityId: id,
+  });
+  refreshCommunications();
+  return { ok: true };
+}
+
+export async function markCommunicationSentAction(formData: FormData) {
+  const context = await requirePermission(PERMISSIONS.COMMUNICATIONS_WRITE);
+  const parsed = z.string().uuid().safeParse(formData.get("id"));
+  if (
+    !parsed.success ||
+    !(await markMessageSentManually(context, parsed.data))
+  ) {
+    return { error: "Esta comunicação já não está por enviar." };
+  }
+  await writeAuditLog({
+    tenantId: context.tenantId,
+    workshopId: context.workshopId,
+    userId: context.userId,
+    action: "communication.sent_manually",
+    entity: "communication_message",
+    entityId: parsed.data,
   });
   refreshCommunications();
   return { ok: true };
