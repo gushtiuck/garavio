@@ -26,7 +26,24 @@ type SettingsValues = {
   capacityOverPercent: number;
   estimateSampleSize: number;
   identificationPhotoRetentionDays: number;
+  serviceDays: number[];
+  pauseStart: string;
+  pauseEnd: string;
+  mechanicCount: number;
+  liftCount: number;
+  bayCount: number;
+  efficiencyPercent: number;
 };
+
+const WEEKDAYS = [
+  { value: 1, label: "Segunda" },
+  { value: 2, label: "Terça" },
+  { value: 3, label: "Quarta" },
+  { value: 4, label: "Quinta" },
+  { value: 5, label: "Sexta" },
+  { value: 6, label: "Sábado" },
+  { value: 7, label: "Domingo" },
+];
 
 function Field({
   label,
@@ -116,6 +133,22 @@ export function SettingsForm({ values }: { values: SettingsValues }) {
         setMessage(result.error ?? "Definições operacionais guardadas.");
       }}
     >
+      <fieldset className="space-y-2">
+        <legend className="text-sm font-medium text-slate-700">Dias de serviço</legend>
+        <div className="flex flex-wrap gap-3">
+          {WEEKDAYS.map((day) => (
+            <label key={day.value} className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                name="serviceDays"
+                value={day.value}
+                defaultChecked={values.serviceDays.includes(day.value)}
+              />
+              {day.label}
+            </label>
+          ))}
+        </div>
+      </fieldset>
       <div className="grid gap-3 sm:grid-cols-2">
         <Field
           label="Início da manhã"
@@ -140,6 +173,44 @@ export function SettingsForm({ values }: { values: SettingsValues }) {
           name="afternoonEnd"
           type="time"
           defaultValue={values.afternoonEnd}
+        />
+        <Field
+          label="Início da pausa"
+          name="pauseStart"
+          type="time"
+          defaultValue={values.pauseStart}
+        />
+        <Field
+          label="Fim da pausa"
+          name="pauseEnd"
+          type="time"
+          defaultValue={values.pauseEnd}
+        />
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <Field
+          label="N.º de mecânicos"
+          name="mechanicCount"
+          type="number"
+          defaultValue={values.mechanicCount}
+        />
+        <Field
+          label="N.º de elevadores"
+          name="liftCount"
+          type="number"
+          defaultValue={values.liftCount}
+        />
+        <Field
+          label="N.º de lugares/baias"
+          name="bayCount"
+          type="number"
+          defaultValue={values.bayCount}
+        />
+        <Field
+          label="Eficiência (%)"
+          name="efficiencyPercent"
+          type="number"
+          defaultValue={values.efficiencyPercent}
         />
       </div>
       <div className="grid gap-3 sm:grid-cols-3">
@@ -169,8 +240,9 @@ export function SettingsForm({ values }: { values: SettingsValues }) {
         defaultValue={values.identificationPhotoRetentionDays}
       />
       <p className="text-sm text-slate-600">
-        As fotografias confirmadas ficam na ficha do veículo. As não confirmadas
-        são eliminadas ao fim deste prazo.
+        O n.º de mecânicos a 0 usa a equipa ativa. A pausa reduz a janela útil
+        de cada turno. As fotografias não confirmadas são eliminadas ao fim do
+        prazo indicado.
       </p>
       <button
         type="submit"

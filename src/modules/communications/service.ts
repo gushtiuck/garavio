@@ -37,7 +37,7 @@ async function dispatchMessage(
 ) {
   if (!isCommunicationChannel(message.channel)) {
     await updateMessageResult(context, message.id, {
-      status: "falhou",
+      status: "failed",
       provider: message.provider,
       externalId: null,
       error: "Canal de comunicação inválido.",
@@ -51,7 +51,7 @@ async function dispatchMessage(
   const provider = getNotificationProvider(message.channel);
   if (!message.recipient) {
     await updateMessageResult(context, message.id, {
-      status: "falhou",
+      status: "failed",
       provider: provider.id,
       externalId: null,
       error: "O cliente não tem destinatário para este canal.",
@@ -64,7 +64,7 @@ async function dispatchMessage(
 
   if (!provider.isAvailable()) {
     await updateMessageResult(context, message.id, {
-      status: "indisponivel",
+      status: "blocked",
       provider: provider.id,
       externalId: null,
       error: provider.unavailableMessage(),
@@ -85,7 +85,7 @@ async function dispatchMessage(
 
   if (result.ok) {
     await updateMessageResult(context, message.id, {
-      status: "enviada",
+      status: "sent",
       provider: result.provider,
       externalId: result.externalId,
       error: null,
@@ -98,7 +98,7 @@ async function dispatchMessage(
 
   if (result.unavailable) {
     await updateMessageResult(context, message.id, {
-      status: "indisponivel",
+      status: "blocked",
       provider: result.provider,
       externalId: null,
       error: result.error,
@@ -111,7 +111,7 @@ async function dispatchMessage(
 
   const canRetry = attempts < (message.max_attempts || COMMUNICATION_MAX_ATTEMPTS);
   await updateMessageResult(context, message.id, {
-    status: "falhou",
+    status: canRetry ? "retrying" : "failed",
     provider: result.provider,
     externalId: result.externalId,
     error: result.error,
@@ -137,15 +137,24 @@ export async function retryCommunication(
   if (!message) {
     throw new Error("Comunicação não encontrada.");
   }
-  if (message.status === "enviada") {
+  if (message.status === "sent" || message.status === "enviada") {
     throw new Error("Esta comunicação já foi enviada.");
+  }
+  if (
+    message.status !== "failed" &&
+    message.status !== "blocked" &&
+    message.status !== "retrying" &&
+    message.status !== "falhou" &&
+    message.status !== "indisponivel"
+  ) {
+    throw new Error("O reenvio manual só está disponível depois de uma falha ou bloqueio.");
   }
   if (message.status === "ignorada") {
     throw new Error("Esta comunicação foi ignorada e não pode ser reenviada.");
   }
   await dispatchMessage(context, {
     ...message,
-    status: "pendente",
+    status: "queued",
   });
 }
 
@@ -233,7 +242,7 @@ async function enqueueChannel(input: {
     templateName: template.name,
     subject,
     body,
-    status: "pendente",
+    status: "queued",
     provider: getNotificationProvider(input.channel).id,
     error: null,
     idempotencyKey,
@@ -241,10 +250,16 @@ async function enqueueChannel(input: {
     entityId: input.entityId,
   });
 
-  if (message.status === "pendente" || message.status === "falhou") {
-    await dispatchMessage(context, message);
-  }
+  scheduleCommunicationDrain(context);
   return getMessage(context, message.id);
+}
+
+export function scheduleCommunicationDrain(context: SessionContext) {
+  setTimeout(() => {
+    void processCommunicationQueue(context).catch((error) => {
+      console.error("Falha ao processar a fila de comunicações", error);
+    });
+  }, 0);
 }
 
 export async function notifyOperationalEvent(

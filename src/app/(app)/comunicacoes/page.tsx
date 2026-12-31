@@ -1,10 +1,7 @@
 import Link from "next/link";
+import { RetryCommunicationForm } from "@/components/communication-actions";
 import {
-  ProcessQueueForm,
-  RetryCommunicationForm,
-  SendRemindersForm,
-} from "@/components/communication-actions";
-import {
+  canManuallySendCommunication,
   communicationChannelLabel,
   communicationEventLabel,
   communicationStatusLabel,
@@ -61,10 +58,9 @@ export default async function CommunicationsPage() {
           <div>
             <h2 className="text-xl font-semibold">Comunicações</h2>
             <p className="mt-2 text-sm text-slate-600">
-              O email é enviado por SMTP quando estiver configurado. SMS,
-              WhatsApp e Telegram ficam preparados, sem fornecedor contratado.
-              As preferências e o consentimento do cliente são sempre
-              respeitados.
+              Os envios são automáticos quando ocorre um evento da oficina. O
+              reenvio manual só aparece se o envio falhar ou ficar bloqueado. A
+              configuração dos canais está em Definições.
             </p>
           </div>
           {canTemplates ? (
@@ -89,20 +85,12 @@ export default async function CommunicationsPage() {
             </li>
           ))}
         </ul>
+        <p className="mt-3 text-sm text-slate-600">
+          <Link href="/definicoes?tab=interconexao" className="font-medium underline">
+            Abrir Interconexão & Integrações
+          </Link>
+        </p>
       </section>
-
-      {canWrite ? (
-        <section className="grid gap-4 md:grid-cols-2">
-          <div className="rounded-3xl bg-white p-5 shadow-sm">
-            <h3 className="mb-3 text-lg font-semibold">Fila de envio</h3>
-            <ProcessQueueForm />
-          </div>
-          <div className="rounded-3xl bg-white p-5 shadow-sm">
-            <h3 className="mb-3 text-lg font-semibold">Lembretes</h3>
-            <SendRemindersForm />
-          </div>
-        </section>
-      ) : null}
 
       <section className="rounded-3xl bg-white p-5 shadow-sm">
         <h3 className="text-lg font-semibold">Histórico</h3>
@@ -128,18 +116,22 @@ export default async function CommunicationsPage() {
                   {message.body}
                 </p>
                 {message.error ? (
-                  <p className="text-sm text-slate-600">{message.error}</p>
+                  <p className="text-sm text-amber-800">{message.error}</p>
                 ) : null}
                 {message.external_id ? (
                   <p className="text-sm text-slate-600">
                     Identificador externo: {message.external_id}
                   </p>
                 ) : null}
-                {canWrite &&
-                (message.status === "falhou" ||
-                  message.status === "indisponivel" ||
-                  message.status === "pendente") ? (
-                  <RetryCommunicationForm messageId={message.id} />
+                {canWrite && canManuallySendCommunication(message.status) ? (
+                  <RetryCommunicationForm
+                    messageId={message.id}
+                    label={
+                      message.status === "blocked"
+                        ? "Enviar manualmente"
+                        : "Reenviar"
+                    }
+                  />
                 ) : null}
               </li>
             ))

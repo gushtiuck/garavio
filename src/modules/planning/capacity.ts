@@ -1,12 +1,14 @@
 import { prisma } from "@/lib/db";
 import {
-  availableMinutesForPeriod,
-  buildCapacitySnapshot,
+  computeWorkshopPeriodCapacity,
+  parseServiceDays,
+  projectedCapacityLevel,
   type CapacitySnapshot,
+  type WorkshopCapacityConfig,
 } from "@/lib/capacity";
 import type { SessionContext } from "@/lib/session-context";
 import type { TvContext } from "@/lib/tv-context";
-import { addDaysIso, type Period } from "@/lib/workshop-time";
+import { addDaysIso, weekdayFromIsoDate, type Period } from "@/lib/workshop-time";
 import {
   listAppointmentIdsForService,
   listCapacityMechanics,
@@ -30,7 +32,23 @@ export async function getWorkshopWindows(workshopId: string) {
     },
     warnPercent: settings?.capacityWarnPercent ?? 85,
     overPercent: settings?.capacityOverPercent ?? 100,
+    serviceDays: parseServiceDays(settings?.serviceDays),
+    pauseStart: settings?.pauseStart ?? null,
+    pauseEnd: settings?.pauseEnd ?? null,
+    mechanicCount: settings?.mechanicCount ?? 0,
+    liftCount: settings?.liftCount ?? 2,
+    bayCount: settings?.bayCount ?? 4,
+    efficiencyPercent: settings?.efficiencyPercent ?? 80,
   };
+}
+
+export async function getWorkshopCapacityConfig(
+  workshopId: string,
+): Promise<WorkshopCapacityConfig & {
+  morning: { start: string; end: string };
+  afternoon: { start: string; end: string };
+}> {
+  return getWorkshopWindows(workshopId);
 }
 
 export type CapacityRangeFilters = {
@@ -78,22 +96,52 @@ export async function capacityForRange(
   return { windows, days };
 
   function snapshotFor(date: string, period: Period) {
-    const occupiedMinutes = scopedSchedules
-      .filter((item) => item.work_date === date && item.period === period)
-      .reduce((total, item) => total + item.duration_minutes, 0);
-    const availableMinutes = availableMinutesForPeriod({
+    const periodSchedules = scopedSchedules.filter(
+      (item) => item.work_date === date && item.period === period,
+    );
+    const occupiedMinutes = periodSchedules.reduce(
+      (total, item) => total + item.duration_minutes,
+      0,
+    );
+    return computeWorkshopPeriodCapacity({
       isoDate: date,
       period,
       timeZone: context.timezone,
       morning: windows.morning,
       afternoon: windows.afternoon,
       mechanics: scopedMechanics,
-    });
-    return buildCapacitySnapshot({
-      availableMinutes,
       occupiedMinutes,
-      warnPercent: windows.warnPercent,
-      overPercent: windows.overPercent,
+      occupiedJobs: periodSchedules.length,
+      config: windows,
     });
   }
+}
+
+export async function capacityBlockReason(
+  context: WorkshopRef,
+  isoDate: string,
+  period: Period,
+  extraMinutes: number,
+  extraJobs = 1,
+) {
+  const windows = await getWorkshopWindows(context.workshopId);
+  const capacity = await capacityForRange(context, isoDate, isoDate);
+  const snapshot = capacity.days[isoDate]?.[period];
+  if (!snapshot) {
+    return "Não foi possível calcular a capacidade deste período.";
+  }
+  if (!windows.serviceDays.includes(weekdayFromIsoDate(isoDate))) {
+    return "Este dia não está configurado como dia de serviço.";
+  }
+  const level = projectedCapacityLevel(
+    snapshot,
+    extraMinutes,
+    extraJobs,
+    windows.warnPercent,
+    windows.overPercent,
+  );
+  if (level === "over") {
+    return "Este período ficaria em sobrecarga de horas-homem, elevadores ou lugares da oficina.";
+  }
+  return null;
 }

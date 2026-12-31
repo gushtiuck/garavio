@@ -135,6 +135,13 @@ model WorkshopSettings {
   capacityOverPercent  Int    @default(100) @map("capacity_over_percent")
   estimateSampleSize   Int    @default(5) @map("estimate_sample_size")
   identificationPhotoRetentionDays Int @default(90) @map("identification_photo_retention_days")
+  serviceDays          String @default("1,2,3,4,5") @map("service_days")
+  pauseStart           String? @map("pause_start")
+  pauseEnd             String? @map("pause_end")
+  mechanicCount        Int    @default(0) @map("mechanic_count")
+  liftCount            Int    @default(2) @map("lift_count")
+  bayCount             Int    @default(4) @map("bay_count")
+  efficiencyPercent    Int    @default(80) @map("efficiency_percent")
 
   workshop Workshop @relation(fields: [workshopId], references: [id], onDelete: Cascade)
 

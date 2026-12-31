@@ -18,6 +18,14 @@ export function CapacityBadge({ snapshot }: { snapshot: CapacitySnapshot }) {
           ? `Excesso ${formatHours(snapshot.overtimeMinutes)}`
           : `Livre ${formatHours(snapshot.freeMinutes)}`}
       </p>
+      {snapshot.bayCount > 0 ? (
+        <p>
+          Baias {snapshot.occupiedJobs}/{snapshot.bayCount} · elevadores{" "}
+          {formatHours(snapshot.liftOccupiedMinutes)} /{" "}
+          {formatHours(snapshot.liftAvailableMinutes)}
+        </p>
+      ) : null}
+      {snapshot.warnings[0] ? <p>{snapshot.warnings[0]}</p> : null}
     </div>
   );
 }

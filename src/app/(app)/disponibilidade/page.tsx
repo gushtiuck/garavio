@@ -3,6 +3,9 @@ import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 import { requireSessionContext } from "@/lib/session-context";
 import { createAbsenceAction } from "@/modules/mechanics/actions";
 import { listAbsences, listMechanics } from "@/modules/mechanics/repo";
+import { capacityForRange } from "@/modules/planning/capacity";
+import { addDaysIso, todayInTimeZone } from "@/lib/workshop-time";
+import { CapacityBadge } from "@/components/capacity-badge";
 
 export const instant = false;
 
@@ -22,9 +25,11 @@ export default async function AvailabilityPage() {
     );
   }
 
-  const [mechanics, absences] = await Promise.all([
+  const today = todayInTimeZone(context.timezone);
+  const [mechanics, absences, capacity] = await Promise.all([
     listMechanics(context),
     listAbsences(context),
+    capacityForRange(context, today, addDaysIso(today, 6)),
   ]);
   const mechanicName = new Map(mechanics.map((item) => [item.id, item.name]));
   const canWrite = hasPermission(
@@ -38,8 +43,21 @@ export default async function AvailabilityPage() {
         <h2 className="text-xl font-semibold">Disponibilidade</h2>
         <p className="mt-2 text-sm text-slate-600">
           Os horários semanais definem-se na ficha de cada mecânico. Aqui
-          registam-se férias, faltas e indisponibilidades.
+          registam-se férias, faltas e indisponibilidades. A capacidade dos
+          próximos dias usa os dias de serviço, elevadores e baias definidos
+          na oficina.
         </p>
+        <div className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+          {Object.entries(capacity.days).map(([date, periods]) => (
+            <article key={date} className="rounded-2xl border border-slate-200 p-3">
+              <p className="text-sm font-medium">{date}</p>
+              <div className="mt-2 space-y-2">
+                <CapacityBadge snapshot={periods.manha} />
+                <CapacityBadge snapshot={periods.tarde} />
+              </div>
+            </article>
+          ))}
+        </div>
         <ul className="mt-4 divide-y divide-slate-100">
           {absences.length === 0 ? (
             <li className="py-3 text-sm text-slate-600">Sem ausências registadas.</li>

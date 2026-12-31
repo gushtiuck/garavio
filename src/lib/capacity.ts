@@ -27,7 +27,67 @@ export type CapacitySnapshot = {
   overtimeMinutes: number;
   freeMinutes: number;
   level: CapacityLevel;
+  liftAvailableMinutes: number;
+  liftOccupiedMinutes: number;
+  bayCount: number;
+  occupiedJobs: number;
+  limitingFactor: "mao_obra" | "elevadores" | "baias" | null;
+  warnings: string[];
 };
+
+export type WorkshopCapacityConfig = {
+  serviceDays: number[];
+  pauseStart: string | null;
+  pauseEnd: string | null;
+  mechanicCount: number;
+  liftCount: number;
+  bayCount: number;
+  efficiencyPercent: number;
+  warnPercent: number;
+  overPercent: number;
+};
+
+export function parseServiceDays(value: string | null | undefined) {
+  const days = (value ?? "1,2,3,4,5")
+    .split(",")
+    .map((part) => Number.parseInt(part.trim(), 10))
+    .filter((day) => day >= 1 && day <= 7);
+  return days.length > 0 ? [...new Set(days)] : [1, 2, 3, 4, 5];
+}
+
+export function serializeServiceDays(days: number[]) {
+  return [...new Set(days.filter((day) => day >= 1 && day <= 7))]
+    .sort((left, right) => left - right)
+    .join(",");
+}
+
+export function windowMinutes(
+  window: PeriodWindow,
+  pauseStart?: string | null,
+  pauseEnd?: string | null,
+) {
+  const start = parseTimeToMinutes(window.start);
+  const end = parseTimeToMinutes(window.end);
+  const raw = Math.max(0, end - start);
+  if (!pauseStart || !pauseEnd) {
+    return raw;
+  }
+  return Math.max(
+    0,
+    raw -
+      overlapMinutes(
+        start,
+        end,
+        parseTimeToMinutes(pauseStart),
+        parseTimeToMinutes(pauseEnd),
+      ),
+  );
+}
+
+function worseLevel(left: CapacityLevel, right: CapacityLevel): CapacityLevel {
+  const rank = { ok: 0, warn: 1, over: 2 };
+  return rank[left] >= rank[right] ? left : right;
+}
 
 function mechanicWindowMinutes(
   mechanic: MechanicCapacityInput,
@@ -127,7 +187,144 @@ export function buildCapacitySnapshot(input: {
     overtimeMinutes,
     freeMinutes,
     level,
+    liftAvailableMinutes: input.availableMinutes,
+    liftOccupiedMinutes: input.occupiedMinutes,
+    bayCount: 0,
+    occupiedJobs: 0,
+    limitingFactor: level === "ok" ? null : "mao_obra",
+    warnings: [],
   };
+}
+
+export function computeWorkshopPeriodCapacity(input: {
+  isoDate: string;
+  period: Period;
+  timeZone: string;
+  morning: PeriodWindow;
+  afternoon: PeriodWindow;
+  mechanics: MechanicCapacityInput[];
+  occupiedMinutes: number;
+  occupiedJobs: number;
+  config: WorkshopCapacityConfig;
+}): CapacitySnapshot {
+  const weekday = weekdayFromIsoDate(input.isoDate);
+  const window = input.period === "tarde" ? input.afternoon : input.morning;
+  const open = input.config.serviceDays.includes(weekday);
+  const usableWindow = open
+    ? windowMinutes(window, input.config.pauseStart, input.config.pauseEnd)
+    : 0;
+  const efficiency = Math.max(1, Math.min(100, input.config.efficiencyPercent)) / 100;
+  const fullWindow = windowMinutes(window);
+  const rawManHours = open
+    ? Math.round(
+        availableMinutesForPeriod({
+          isoDate: input.isoDate,
+          period: input.period,
+          timeZone: input.timeZone,
+          morning: input.morning,
+          afternoon: input.afternoon,
+          mechanics: input.mechanics,
+        }) * (fullWindow > 0 ? usableWindow / fullWindow : 0),
+      )
+    : 0;
+  const mechanicCap =
+    input.config.mechanicCount > 0
+      ? input.config.mechanicCount * usableWindow
+      : rawManHours;
+  const manHours = Math.round(Math.min(rawManHours, mechanicCap) * efficiency);
+  const liftAvailable = Math.round(
+    Math.max(0, input.config.liftCount) * usableWindow * efficiency,
+  );
+  const bayCount = Math.max(0, input.config.bayCount);
+  const man = buildCapacitySnapshot({
+    availableMinutes: manHours,
+    occupiedMinutes: input.occupiedMinutes,
+    warnPercent: input.config.warnPercent,
+    overPercent: input.config.overPercent,
+  });
+  const lifts = buildCapacitySnapshot({
+    availableMinutes: liftAvailable,
+    occupiedMinutes: input.occupiedMinutes,
+    warnPercent: input.config.warnPercent,
+    overPercent: input.config.overPercent,
+  });
+  const bayOccupiedPercent =
+    bayCount <= 0
+      ? input.occupiedJobs > 0
+        ? 100
+        : 0
+      : Math.round((input.occupiedJobs / bayCount) * 100);
+  const bayLevel: CapacityLevel =
+    bayOccupiedPercent >= input.config.overPercent
+      ? "over"
+      : bayOccupiedPercent >= input.config.warnPercent
+        ? "warn"
+        : "ok";
+  const level = worseLevel(worseLevel(man.level, lifts.level), bayLevel);
+  const warnings: string[] = [];
+  if (!open) {
+    warnings.push("Este dia não está configurado como dia de serviço.");
+  }
+  if (man.level !== "ok") {
+    warnings.push("A capacidade de horas-homem está no limite ou em sobrecarga.");
+  }
+  if (lifts.level !== "ok") {
+    warnings.push("A capacidade de elevadores está no limite ou em sobrecarga.");
+  }
+  if (bayLevel !== "ok") {
+    warnings.push("Os lugares da oficina estão no limite ou em sobrecarga.");
+  }
+  const limitingFactor =
+    level === "ok"
+      ? null
+      : bayLevel === level
+        ? "baias"
+        : lifts.level === level
+          ? "elevadores"
+          : "mao_obra";
+
+  return {
+    ...man,
+    occupancyPercent: Math.max(man.occupancyPercent, lifts.occupancyPercent, bayOccupiedPercent),
+    level,
+    liftAvailableMinutes: liftAvailable,
+    liftOccupiedMinutes: input.occupiedMinutes,
+    bayCount,
+    occupiedJobs: input.occupiedJobs,
+    limitingFactor,
+    warnings,
+  };
+}
+
+export function projectedCapacityLevel(
+  snapshot: CapacitySnapshot,
+  extraMinutes: number,
+  extraJobs: number,
+  warnPercent: number,
+  overPercent: number,
+) {
+  const man = buildCapacitySnapshot({
+    availableMinutes: snapshot.availableMinutes,
+    occupiedMinutes: snapshot.occupiedMinutes + extraMinutes,
+    warnPercent,
+    overPercent,
+  });
+  const lifts = buildCapacitySnapshot({
+    availableMinutes: snapshot.liftAvailableMinutes,
+    occupiedMinutes: snapshot.liftOccupiedMinutes + extraMinutes,
+    warnPercent,
+    overPercent,
+  });
+  const jobs = snapshot.occupiedJobs + extraJobs;
+  const bayPercent =
+    snapshot.bayCount <= 0
+      ? jobs > 0
+        ? 100
+        : 0
+      : Math.round((jobs / snapshot.bayCount) * 100);
+  const bayLevel: CapacityLevel =
+    bayPercent >= overPercent ? "over" : bayPercent >= warnPercent ? "warn" : "ok";
+  return worseLevel(worseLevel(man.level, lifts.level), bayLevel);
 }
 
 export function formatHours(minutes: number) {

@@ -1,4 +1,4 @@
-export const WORKSHOP_SCHEMA_VERSION = "13";
+export const WORKSHOP_SCHEMA_VERSION = "14";
 
 export const WORKSHOP_TABLES = [
   "customers",
@@ -543,6 +543,16 @@ export function workshopOperationalStatements(schemaName: string) {
       ON ${s}.communication_messages (status, next_attempt_at)`,
     `CREATE INDEX IF NOT EXISTS communication_messages_customer_idx
       ON ${s}.communication_messages (customer_id, created_at DESC)`,
+    `UPDATE ${s}.communication_messages
+      SET status = CASE
+        WHEN status = 'pendente' THEN 'queued'
+        WHEN status = 'enviada' THEN 'sent'
+        WHEN status = 'falhou' AND next_attempt_at IS NOT NULL THEN 'retrying'
+        WHEN status = 'falhou' THEN 'failed'
+        WHEN status = 'indisponivel' THEN 'blocked'
+        ELSE status
+      END
+      WHERE status IN ('pendente', 'enviada', 'falhou', 'indisponivel')`,
     `CREATE TABLE IF NOT EXISTS ${s}.billing_documents (
       id uuid PRIMARY KEY,
       work_order_id uuid NOT NULL REFERENCES ${s}.work_orders(id),

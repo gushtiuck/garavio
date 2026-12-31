@@ -26,6 +26,7 @@ import {
   insertWorkSchedule,
 } from "@/modules/planning/repo";
 import { notifyOperationalEvent } from "@/modules/communications/service";
+import { capacityBlockReason } from "@/modules/planning/capacity";
 
 const appointmentSchema = z.object({
   customerId: z.string().uuid("Escolha o cliente."),
@@ -146,6 +147,16 @@ export async function createAppointmentAction(formData: FormData) {
     input.estimatedMinutes > 0
       ? input.estimatedMinutes
       : services.reduce((total, service) => total + service.durationMinutes, 0);
+
+  const capacityError = await capacityBlockReason(
+    context,
+    input.appointmentDate,
+    input.period,
+    estimatedMinutes,
+  );
+  if (capacityError) {
+    return { error: capacityError };
+  }
 
   const id = await insertAppointment(context, {
     ...input,
@@ -287,6 +298,19 @@ export async function moveAppointmentAction(formData: FormData) {
   const previous = await getAppointment(context, id);
   if (!previous) {
     return { error: "Marcação não encontrada." };
+  }
+
+  const previousDate = String(previous.appointment_date).slice(0, 10);
+  if (previousDate !== appointmentDate || previous.period !== period) {
+    const capacityError = await capacityBlockReason(
+      context,
+      appointmentDate,
+      period,
+      previous.estimated_minutes,
+    );
+    if (capacityError) {
+      return { error: capacityError };
+    }
   }
 
   await moveAppointment(context, id, appointmentDate, period);

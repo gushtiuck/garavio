@@ -3,6 +3,7 @@ import { parse } from "node:url";
 import { loadEnvConfig } from "@next/env";
 import next from "next";
 import { attachRealtime } from "./src/lib/realtime-server";
+import { startCommunicationWorker } from "./src/modules/communications/worker";
 
 loadEnvConfig(process.cwd());
 
@@ -24,6 +25,7 @@ async function main() {
   });
 
   server.listen(port, hostname, () => {
+    startCommunicationWorker();
     console.log(`Garavio Manager em http://localhost:${port}`);
   });
 }

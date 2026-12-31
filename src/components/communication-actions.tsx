@@ -29,9 +29,15 @@ export function SendRemindersForm() {
   );
 }
 
-export function RetryCommunicationForm({ messageId }: { messageId: string }) {
+export function RetryCommunicationForm({
+  messageId,
+  label = "Reenviar",
+}: {
+  messageId: string;
+  label?: string;
+}) {
   return (
-    <ActionForm action={retryCommunicationAction} submitLabel="Tentar novamente">
+    <ActionForm action={retryCommunicationAction} submitLabel={label}>
       <input type="hidden" name="id" value={messageId} />
     </ActionForm>
   );

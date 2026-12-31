@@ -34,6 +34,13 @@ const settingsSchema = z.object({
   capacityOverPercent: z.coerce.number().int().min(1).max(300),
   estimateSampleSize: z.coerce.number().int().min(1).max(50),
   identificationPhotoRetentionDays: z.coerce.number().int().min(1).max(3650),
+  serviceDays: z.string().regex(/^[1-7](,[1-7])*$/, "Indique os dias de serviço."),
+  pauseStart: z.string().regex(timePattern).nullable(),
+  pauseEnd: z.string().regex(timePattern).nullable(),
+  mechanicCount: z.coerce.number().int().min(0).max(200),
+  liftCount: z.coerce.number().int().min(0).max(100),
+  bayCount: z.coerce.number().int().min(0).max(200),
+  efficiencyPercent: z.coerce.number().int().min(1).max(100),
 });
 
 function maxWorkshops() {
@@ -112,6 +119,13 @@ export async function updateWorkshopSettingsAction(formData: FormData) {
     identificationPhotoRetentionDays: formData.get(
       "identificationPhotoRetentionDays",
     ),
+    serviceDays: formData.getAll("serviceDays").join(",") || "1,2,3,4,5",
+    pauseStart: String(formData.get("pauseStart") || "") || null,
+    pauseEnd: String(formData.get("pauseEnd") || "") || null,
+    mechanicCount: formData.get("mechanicCount"),
+    liftCount: formData.get("liftCount"),
+    bayCount: formData.get("bayCount"),
+    efficiencyPercent: formData.get("efficiencyPercent"),
   });
 
   if (!parsed.success) {
@@ -131,9 +145,20 @@ export async function updateWorkshopSettingsAction(formData: FormData) {
     action: "workshop.settings_update",
     entity: "workshop_settings",
     entityId: context.workshopId,
+    metadata: {
+      serviceDays: parsed.data.serviceDays,
+      mechanicCount: parsed.data.mechanicCount,
+      liftCount: parsed.data.liftCount,
+      bayCount: parsed.data.bayCount,
+      efficiencyPercent: parsed.data.efficiencyPercent,
+    },
   });
 
   revalidatePath("/definicoes");
+  revalidatePath("/marcacoes");
+  revalidatePath("/planeamento");
+  revalidatePath("/disponibilidade");
+  revalidatePath("/painel");
   return { ok: true };
 }
 

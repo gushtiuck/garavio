@@ -248,7 +248,7 @@ export async function listDueMessages(context: SessionContext) {
   const db = await withWorkshopSchema(context);
   return db.query<CommunicationMessageRecord>(
     `SELECT * FROM ${db.table("communication_messages")}
-     WHERE status IN ('pendente', 'falhou')
+     WHERE status IN ('queued', 'retrying', 'failed', 'pendente', 'falhou')
        AND attempts < max_attempts
        AND (next_attempt_at IS NULL OR next_attempt_at <= now())
      ORDER BY created_at

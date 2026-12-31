@@ -1,13 +1,39 @@
+import { CreateApiKeyForm, RevokeApiKeyForm } from "@/components/api-key-form";
+import { ResolveIntegrationErrorForm } from "@/components/billing-actions";
+import {
+  SmtpTestForm,
+  WebhookTestForm,
+} from "@/components/connection-test-forms";
 import { CreateWorkshopForm } from "@/components/create-workshop-form";
+import { SettingsTabs } from "@/components/settings-tabs";
 import { TvDeviceForms } from "@/components/tv-device-forms";
 import { SettingsForm, WorkshopForm } from "@/components/workshop-forms";
+import { API_DOCUMENTATION } from "@/lib/api-docs";
+import { parseServiceDays } from "@/lib/capacity";
 import { prisma } from "@/lib/db";
 import { hasPermission, PERMISSIONS } from "@/lib/permissions";
+import { maskConfiguredSecret, maskTokenPrefix } from "@/lib/secrets";
 import { requireSessionContext } from "@/lib/session-context";
+import { listIntegrationErrors, listWebhookEvents } from "@/modules/billing/repo";
+import { listChannelAvailability, smtpConfigured } from "@/modules/communications/providers";
+import { billingWebhookConfigured } from "@/modules/integrations/webhook";
 
 export const instant = false;
 
-export default async function SettingsPage() {
+function formatStamp(value: Date | string | null) {
+  if (!value) return "—";
+  const date = value instanceof Date ? value : new Date(value);
+  return new Intl.DateTimeFormat("pt-PT", {
+    dateStyle: "short",
+    timeStyle: "short",
+  }).format(date);
+}
+
+export default async function SettingsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ tab?: string }>;
+}) {
   const context = await requireSessionContext();
   if (!hasPermission(context.permissions, PERMISSIONS.SETTINGS_READ)) {
     return (
@@ -16,6 +42,10 @@ export default async function SettingsPage() {
       </p>
     );
   }
+
+  const { tab } = await searchParams;
+  const currentTab =
+    tab === "capacidade" || tab === "interconexao" ? tab : "oficina";
 
   const workshop = await prisma.workshop.findFirst({
     where: { id: context.workshopId, tenantId: context.tenantId },
@@ -39,61 +69,69 @@ export default async function SettingsPage() {
     PERMISSIONS.SETTINGS_WRITE,
   );
   const canManageTv = hasPermission(context.permissions, PERMISSIONS.TV_MANAGE);
+  const canManageIntegrations = hasPermission(
+    context.permissions,
+    PERMISSIONS.INTEGRATIONS_MANAGE,
+  );
   const tvDevices = canManageTv
     ? await prisma.tvDevice.findMany({
         where: { workshopId: context.workshopId },
         orderBy: { createdAt: "desc" },
       })
     : [];
+  const [apiKeys, errors, events] = canManageIntegrations
+    ? await Promise.all([
+        prisma.apiKey.findMany({
+          where: { workshopId: context.workshopId },
+          orderBy: { createdAt: "desc" },
+        }),
+        listIntegrationErrors(context),
+        listWebhookEvents(context),
+      ])
+    : [[], [], []];
 
   return (
     <div className="space-y-4">
       <section className="rounded-3xl bg-white p-5 shadow-sm">
-        <h2 className="text-xl font-semibold">Oficina</h2>
+        <h2 className="text-xl font-semibold">Definições</h2>
         <p className="mt-1 mb-4 text-sm text-slate-600">
           Schema isolado: {workshop.schemaName}
         </p>
-        <WorkshopForm
-          canWrite={canWriteWorkshop}
-          values={{
-            name: workshop.name,
-            nif: workshop.nif ?? "",
-            address: workshop.address ?? "",
-            postalCode: workshop.postalCode ?? "",
-            city: workshop.city ?? "",
-            phone: workshop.phone ?? "",
-            email: workshop.email ?? "",
-            timezone: workshop.timezone,
-          }}
-        />
+        <SettingsTabs current={currentTab} />
       </section>
 
-      {canWriteWorkshop ? (
-        <section className="rounded-3xl bg-white p-5 shadow-sm">
-          <h2 className="mb-4 text-xl font-semibold">Nova oficina</h2>
-          <CreateWorkshopForm />
-        </section>
+      {currentTab === "oficina" ? (
+        <>
+          <section className="rounded-3xl bg-white p-5 shadow-sm">
+            <h2 className="text-xl font-semibold">Oficina</h2>
+            <div className="mt-4">
+              <WorkshopForm
+                canWrite={canWriteWorkshop}
+                values={{
+                  name: workshop.name,
+                  nif: workshop.nif ?? "",
+                  address: workshop.address ?? "",
+                  postalCode: workshop.postalCode ?? "",
+                  city: workshop.city ?? "",
+                  phone: workshop.phone ?? "",
+                  email: workshop.email ?? "",
+                  timezone: workshop.timezone,
+                }}
+              />
+            </div>
+          </section>
+          {canWriteWorkshop ? (
+            <section className="rounded-3xl bg-white p-5 shadow-sm">
+              <h2 className="mb-4 text-xl font-semibold">Nova oficina</h2>
+              <CreateWorkshopForm />
+            </section>
+          ) : null}
+        </>
       ) : null}
 
-      {canManageTv ? (
+      {currentTab === "capacidade" && canWriteSettings ? (
         <section className="rounded-3xl bg-white p-5 shadow-sm">
-          <h2 className="mb-4 text-xl font-semibold">Dispositivos TV</h2>
-          <p className="mb-4 text-sm text-slate-600">
-            Cada televisão usa um código próprio e só vê o quadro operacional.
-          </p>
-          <TvDeviceForms
-            devices={tvDevices.map((device) => ({
-              id: device.id,
-              name: device.name,
-              active: device.active,
-            }))}
-          />
-        </section>
-      ) : null}
-
-      {canWriteSettings ? (
-        <section className="rounded-3xl bg-white p-5 shadow-sm">
-          <h2 className="mb-4 text-xl font-semibold">Operação</h2>
+          <h2 className="mb-4 text-xl font-semibold">Capacidade & Horários</h2>
           <SettingsForm
             values={{
               morningStart: workshop.settings?.morningStart ?? "08:00",
@@ -105,9 +143,160 @@ export default async function SettingsPage() {
               estimateSampleSize: workshop.settings?.estimateSampleSize ?? 5,
               identificationPhotoRetentionDays:
                 workshop.settings?.identificationPhotoRetentionDays ?? 90,
+              serviceDays: parseServiceDays(workshop.settings?.serviceDays),
+              pauseStart: workshop.settings?.pauseStart ?? "",
+              pauseEnd: workshop.settings?.pauseEnd ?? "",
+              mechanicCount: workshop.settings?.mechanicCount ?? 0,
+              liftCount: workshop.settings?.liftCount ?? 2,
+              bayCount: workshop.settings?.bayCount ?? 4,
+              efficiencyPercent: workshop.settings?.efficiencyPercent ?? 80,
             }}
           />
         </section>
+      ) : null}
+
+      {currentTab === "interconexao" ? (
+        <>
+          <section className="rounded-3xl bg-white p-5 shadow-sm">
+            <h2 className="text-xl font-semibold">Interconexão & Integrações</h2>
+            <p className="mt-2 text-sm text-slate-600">
+              As credenciais ficam mascaradas. As alterações ficam registadas na
+              auditoria.
+            </p>
+            <ul className="mt-4 grid gap-2 sm:grid-cols-2">
+              <li className="rounded-2xl border border-slate-200 p-3 text-sm">
+                SMTP: {smtpConfigured() ? "configurado" : "inativo"} · palavra-passe{" "}
+                {maskConfiguredSecret(process.env.SMTP_PASSWORD)}
+              </li>
+              <li className="rounded-2xl border border-slate-200 p-3 text-sm">
+                Webhook de faturação:{" "}
+                {billingWebhookConfigured() ? "ativo" : "inativo"} · segredo{" "}
+                {maskConfiguredSecret(process.env.BILLING_WEBHOOK_SECRET)}
+              </li>
+              {listChannelAvailability().map((item) => (
+                <li
+                  key={item.channel}
+                  className="rounded-2xl border border-slate-200 p-3 text-sm"
+                >
+                  {item.channel}: {item.message}
+                </li>
+              ))}
+            </ul>
+            <p className="mt-3 text-sm text-slate-600">
+              Oficina para o cabeçalho X-Garavio-Workshop: {context.workshopId}
+            </p>
+            {canWriteSettings ? (
+              <div className="mt-4 grid gap-4 md:grid-cols-2">
+                <SmtpTestForm />
+                {canManageIntegrations ? <WebhookTestForm /> : null}
+              </div>
+            ) : null}
+          </section>
+
+          {canManageTv ? (
+            <section className="rounded-3xl bg-white p-5 shadow-sm">
+              <h2 className="mb-4 text-xl font-semibold">Dispositivos TV</h2>
+              <p className="mb-4 text-sm text-slate-600">
+                Cada televisão usa um código próprio e só vê o quadro operacional.
+              </p>
+              <TvDeviceForms
+                devices={tvDevices.map((device) => ({
+                  id: device.id,
+                  name: device.name,
+                  active: device.active,
+                }))}
+              />
+            </section>
+          ) : null}
+
+          {canManageIntegrations ? (
+            <>
+              <section className="rounded-3xl bg-white p-5 shadow-sm">
+                <h3 className="text-lg font-semibold">Documentação da API</h3>
+                <ul className="mt-3 space-y-2 text-sm text-slate-600">
+                  {API_DOCUMENTATION.endpoints.map((endpoint) => (
+                    <li key={`${endpoint.method}-${endpoint.path}`}>
+                      {endpoint.method} {endpoint.path} · {endpoint.description}
+                    </li>
+                  ))}
+                </ul>
+              </section>
+              <section className="rounded-3xl bg-white p-5 shadow-sm">
+                <h3 className="text-lg font-semibold">Chaves da API</h3>
+                <div className="mt-4">
+                  <CreateApiKeyForm />
+                </div>
+                <ul className="mt-4 divide-y divide-slate-100">
+                  {apiKeys.length === 0 ? (
+                    <li className="py-2 text-sm text-slate-600">Ainda não há chaves.</li>
+                  ) : (
+                    apiKeys.map((apiKey) => (
+                      <li
+                        key={apiKey.id}
+                        className="flex items-center justify-between gap-3 py-3 text-sm"
+                      >
+                        <div>
+                          <p className="font-medium">{apiKey.name}</p>
+                          <p className="text-slate-600">
+                            {maskTokenPrefix(apiKey.tokenPrefix)} ·{" "}
+                            {apiKey.active ? "ativa" : "revogada"} ·{" "}
+                            {formatStamp(apiKey.createdAt)}
+                          </p>
+                        </div>
+                        {apiKey.active ? (
+                          <RevokeApiKeyForm apiKeyId={apiKey.id} />
+                        ) : null}
+                      </li>
+                    ))
+                  )}
+                </ul>
+              </section>
+              <section className="rounded-3xl bg-white p-5 shadow-sm">
+                <h3 className="text-lg font-semibold">Erros de integração</h3>
+                <ul className="mt-3 divide-y divide-slate-100">
+                  {errors.length === 0 ? (
+                    <li className="py-2 text-sm text-slate-600">Sem erros registados.</li>
+                  ) : (
+                    errors.map((error) => (
+                      <li key={error.id} className="space-y-2 py-3 text-sm">
+                        <p className="font-medium">
+                          {error.source} · {formatStamp(error.created_at)}
+                        </p>
+                        <p className="text-slate-600">{error.message}</p>
+                        {!error.resolved_at ? (
+                          <ResolveIntegrationErrorForm errorId={error.id} />
+                        ) : (
+                          <p className="text-slate-600">Resolvido</p>
+                        )}
+                      </li>
+                    ))
+                  )}
+                </ul>
+              </section>
+              <section className="rounded-3xl bg-white p-5 shadow-sm">
+                <h3 className="text-lg font-semibold">Webhooks recebidos</h3>
+                <ul className="mt-3 divide-y divide-slate-100">
+                  {events.length === 0 ? (
+                    <li className="py-2 text-sm text-slate-600">
+                      Ainda não foram recebidos webhooks.
+                    </li>
+                  ) : (
+                    events.map((event) => (
+                      <li key={event.id} className="py-3 text-sm">
+                        <p className="font-medium">
+                          {event.event_type} · {event.status}
+                        </p>
+                        <p className="text-slate-600">
+                          {event.event_id} · {formatStamp(event.created_at)}
+                        </p>
+                      </li>
+                    ))
+                  )}
+                </ul>
+              </section>
+            </>
+          ) : null}
+        </>
       ) : null}
     </div>
   );

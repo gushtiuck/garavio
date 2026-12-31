@@ -17,6 +17,7 @@ import {
   insertWorkSchedule,
   updateWorkSchedule,
 } from "@/modules/planning/repo";
+import { capacityBlockReason } from "@/modules/planning/capacity";
 
 const scheduleSchema = z.object({
   appointmentId: z.string().uuid().nullable(),
@@ -71,6 +72,16 @@ export async function createWorkScheduleAction(formData: FormData) {
     if (!appointment) {
       return { error: "Marcação não encontrada." };
     }
+  }
+
+  const capacityError = await capacityBlockReason(
+    context,
+    parsed.data.workDate,
+    parsed.data.period,
+    parsed.data.durationMinutes,
+  );
+  if (capacityError) {
+    return { error: capacityError };
   }
 
   const id = await insertWorkSchedule(context, parsed.data);
@@ -138,6 +149,19 @@ export async function moveWorkScheduleAction(formData: FormData) {
   }
   if (!/^\d{4}-\d{2}-\d{2}$/.test(workDate) || !isPeriod(period)) {
     return { error: "Destino do planeamento inválido." };
+  }
+
+  const previousDate = String(previous.work_date).slice(0, 10);
+  if (previousDate !== workDate || previous.period !== period) {
+    const capacityError = await capacityBlockReason(
+      context,
+      workDate,
+      period,
+      previous.duration_minutes,
+    );
+    if (capacityError) {
+      return { error: capacityError };
+    }
   }
 
   await updateWorkSchedule(context, id, {

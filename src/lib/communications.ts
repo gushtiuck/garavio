@@ -23,12 +23,17 @@ export const COMMUNICATION_EVENTS = [
 ] as const;
 
 export const COMMUNICATION_STATUSES = [
-  { value: "pendente", label: "Pendente" },
-  { value: "enviada", label: "Enviada" },
-  { value: "falhou", label: "Falhou" },
-  { value: "indisponivel", label: "Indisponível" },
+  { value: "queued", label: "Em fila" },
+  { value: "retrying", label: "A repetir" },
+  { value: "sent", label: "Enviada" },
+  { value: "failed", label: "Falhou" },
+  { value: "blocked", label: "Bloqueada" },
   { value: "ignorada", label: "Ignorada" },
 ] as const;
+
+export function canManuallySendCommunication(status: string) {
+  return status === "failed" || status === "blocked" || status === "retrying";
+}
 
 export type CommunicationChannel = (typeof COMMUNICATION_CHANNELS)[number]["value"];
 export type CommunicationPurpose = (typeof COMMUNICATION_PURPOSES)[number]["value"];

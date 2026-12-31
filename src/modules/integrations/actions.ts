@@ -12,6 +12,7 @@ import { hashDeviceToken } from "@/lib/token-hash";
 
 function refreshIntegrations() {
   revalidatePath("/integracoes");
+  revalidatePath("/definicoes");
 }
 
 export async function createApiKeyAction(formData: FormData) {
