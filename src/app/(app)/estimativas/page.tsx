@@ -1,0 +1,98 @@
+import { EstimateLookup } from "@/components/estimate-lookup";
+import { formatEuros } from "@/lib/money";
+import { hasPermission, PERMISSIONS } from "@/lib/permissions";
+import { requireSessionContext } from "@/lib/session-context";
+import { listVehicleOptions } from "@/modules/appointments/repo";
+import { listServices } from "@/modules/catalog/repo";
+import { listRecentEstimates } from "@/modules/estimates/repo";
+
+export const instant = false;
+
+function formatStamp(value: Date | string) {
+  const date = value instanceof Date ? value : new Date(value);
+  return new Intl.DateTimeFormat("pt-PT", {
+    dateStyle: "short",
+    timeStyle: "short",
+  }).format(date);
+}
+
+export default async function EstimatesPage() {
+  const context = await requireSessionContext();
+  if (!hasPermission(context.permissions, PERMISSIONS.ESTIMATES_READ)) {
+    return (
+      <p className="rounded-2xl bg-white p-5 text-sm text-slate-600 shadow-sm">
+        Não tem permissão para consultar estimativas.
+      </p>
+    );
+  }
+
+  const [services, vehicles, history] = await Promise.all([
+    listServices(context),
+    listVehicleOptions(context),
+    listRecentEstimates(context),
+  ]);
+
+  return (
+    <div className="space-y-4">
+      <section className="rounded-3xl bg-white p-5 shadow-sm">
+        <h2 className="text-xl font-semibold">Estimativas</h2>
+        <p className="mt-1 text-sm text-slate-600">
+          O tempo e o preço são sugeridos a partir de folhas concluídas. Os valores
+          sugeridos podem ser alterados pelo operador e o catálogo não é atualizado
+          automaticamente.
+        </p>
+        <div className="mt-4">
+          <EstimateLookup
+            services={services
+              .filter((item) => item.active)
+              .map((item) => ({ id: item.id, name: item.name }))}
+            vehicles={vehicles}
+          />
+        </div>
+      </section>
+
+      <section className="rounded-3xl bg-white p-5 shadow-sm">
+        <h3 className="text-lg font-semibold">Histórico de sugestões de tempo</h3>
+        <ul className="mt-3 divide-y divide-slate-100">
+          {history.timeRows.length === 0 ? (
+            <li className="py-2 text-sm text-slate-600">Ainda não há sugestões gravadas.</li>
+          ) : (
+            history.timeRows.map((row) => (
+              <li key={row.id} className="py-2 text-sm text-slate-600">
+                {formatStamp(row.created_at)} · {row.service_name ?? "Serviço"} ·{" "}
+                {row.plate ?? "Veículo"} · sugerido {row.suggested_minutes} min
+                {row.chosen_minutes != null ? ` · escolhido ${row.chosen_minutes} min` : ""}
+                {row.actual_minutes != null ? ` · real ${row.actual_minutes} min` : ""}
+                {row.provisional ? " · provisória" : ""}
+              </li>
+            ))
+          )}
+        </ul>
+      </section>
+
+      <section className="rounded-3xl bg-white p-5 shadow-sm">
+        <h3 className="text-lg font-semibold">Histórico de sugestões de preço</h3>
+        <ul className="mt-3 divide-y divide-slate-100">
+          {history.priceRows.length === 0 ? (
+            <li className="py-2 text-sm text-slate-600">Ainda não há sugestões gravadas.</li>
+          ) : (
+            history.priceRows.map((row) => (
+              <li key={row.id} className="py-2 text-sm text-slate-600">
+                {formatStamp(row.created_at)} · {row.service_name ?? "Serviço"} ·{" "}
+                {row.plate ?? "Veículo"} · sugerido{" "}
+                {formatEuros(row.suggested_labor_cents + row.suggested_parts_cents)}
+                {row.chosen_labor_cents != null
+                  ? ` · escolhido ${formatEuros(row.chosen_labor_cents + (row.chosen_parts_cents ?? 0))}`
+                  : ""}
+                {row.charged_labor_cents != null
+                  ? ` · cobrado ${formatEuros(row.charged_labor_cents + (row.charged_parts_cents ?? 0))}`
+                  : ""}
+                {row.provisional ? " · provisória" : ""}
+              </li>
+            ))
+          )}
+        </ul>
+      </section>
+    </div>
+  );
+}

@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { ActionForm, Field, TextArea } from "@/components/action-form";
+import { formatEuros } from "@/lib/money";
 import { createQuoteAction, updateQuoteAction } from "@/modules/quotes/actions";
 
 type Option = { id: string; name: string };
@@ -39,6 +40,7 @@ type LineState = {
   parts: string;
   discount: string;
   vatRate: string;
+  suggestion: string;
 };
 
 function centsToInput(cents: number) {
@@ -57,6 +59,7 @@ function emptyLine(): LineState {
     parts: "0.00",
     discount: "0.00",
     vatRate: "23",
+    suggestion: "",
   };
 }
 
@@ -112,6 +115,7 @@ export function QuoteForm({
           parts: centsToInput(line.parts_cents),
           discount: centsToInput(line.discount_cents),
           vatRate: String(Number(line.vat_rate)),
+          suggestion: "",
         }))
       : [emptyLine()],
   );
@@ -139,10 +143,10 @@ export function QuoteForm({
     );
   }
 
-  function applyService(key: string, serviceId: string) {
+  async function applySuggestion(key: string, serviceId: string, selectedVehicleId: string) {
     const service = services.find((item) => item.id === serviceId);
     if (!service) {
-      updateLine(key, { serviceId: "" });
+      updateLine(key, { serviceId: "", suggestion: "" });
       return;
     }
     updateLine(key, {
@@ -151,7 +155,32 @@ export function QuoteForm({
       estimatedMinutes: String(service.default_duration_minutes),
       labor: centsToInput(service.default_price_cents),
       vatRate: String(service.vat_rate),
+      suggestion: "A obter sugestão...",
     });
+    try {
+      const params = new URLSearchParams({ serviceId });
+      if (selectedVehicleId) {
+        params.set("vehicleId", selectedVehicleId);
+      }
+      const response = await fetch(`/api/estimativas?${params.toString()}`);
+      const data = await response.json();
+      if (!response.ok) {
+        updateLine(key, { suggestion: "A usar os valores do catálogo. Pode ajustar manualmente." });
+        return;
+      }
+      updateLine(key, {
+        estimatedMinutes: String(data.time.suggestedMinutes),
+        labor: centsToInput(data.price.suggestedLaborCents),
+        parts: centsToInput(data.price.suggestedPartsCents),
+        suggestion: `Sugestão: ${data.time.suggestedMinutes} min (${data.time.hierarchyLabel}, ${data.time.reliabilityLabel}) · mão de obra ${formatEuros(data.price.suggestedLaborCents)} · peças ${formatEuros(data.price.suggestedPartsCents)}. Pode alterar estes valores.`,
+      });
+    } catch {
+      updateLine(key, { suggestion: "A usar os valores do catálogo. Pode ajustar manualmente." });
+    }
+  }
+
+  function applyService(key: string, serviceId: string) {
+    void applySuggestion(key, serviceId, vehicleId);
   }
 
   return (
@@ -186,7 +215,15 @@ export function QuoteForm({
           name="vehicleId"
           required
           value={vehicleId}
-          onChange={(event) => setVehicleId(event.target.value)}
+          onChange={(event) => {
+            const nextVehicleId = event.target.value;
+            setVehicleId(nextVehicleId);
+            for (const line of lineState) {
+              if (line.serviceId) {
+                void applySuggestion(line.key, line.serviceId, nextVehicleId);
+              }
+            }
+          }}
           className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5"
         >
           <option value="">Escolher veículo</option>
@@ -364,6 +401,9 @@ export function QuoteForm({
                 />
               </label>
             </div>
+            {line.suggestion ? (
+              <p className="text-xs text-slate-500">{line.suggestion}</p>
+            ) : null}
             {lineState.length > 1 ? (
               <button
                 type="button"

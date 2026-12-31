@@ -53,6 +53,12 @@ export function AppointmentForm({
   services: ServiceOption[];
 }) {
   const [customerId, setCustomerId] = useState(appointment?.customer_id ?? "");
+  const [vehicleId, setVehicleId] = useState(appointment?.vehicle_id ?? "");
+  const [serviceIds, setServiceIds] = useState(selectedServiceIds ?? []);
+  const [estimatedMinutes, setEstimatedMinutes] = useState(
+    String(appointment?.estimated_minutes ?? 0),
+  );
+  const [suggestion, setSuggestion] = useState("");
   const visibleVehicles = useMemo(
     () =>
       vehicles.filter(
@@ -60,6 +66,37 @@ export function AppointmentForm({
       ),
     [customerId, vehicles],
   );
+
+  async function refreshSuggestion(nextVehicleId: string, nextServiceIds: string[]) {
+    if (nextServiceIds.length === 0) {
+      return;
+    }
+    const minutes: number[] = [];
+    for (const serviceId of nextServiceIds) {
+      const fallback =
+        services.find((service) => service.id === serviceId)?.default_duration_minutes ?? 0;
+      try {
+        const params = new URLSearchParams({ serviceId });
+        if (nextVehicleId) {
+          params.set("vehicleId", nextVehicleId);
+        }
+        const response = await fetch(`/api/estimativas?${params.toString()}`);
+        if (!response.ok) {
+          minutes.push(fallback);
+          continue;
+        }
+        const data = await response.json();
+        minutes.push(Number(data.time.suggestedMinutes) || fallback);
+      } catch {
+        minutes.push(fallback);
+      }
+    }
+    const total = minutes.reduce((sum, value) => sum + value, 0);
+    setEstimatedMinutes(String(total));
+    setSuggestion(
+      `Tempo sugerido ${total} min a partir das estimativas. Pode alterar este valor.`,
+    );
+  }
 
   return (
     <ActionForm
@@ -73,7 +110,10 @@ export function AppointmentForm({
           name="customerId"
           required
           value={customerId}
-          onChange={(event) => setCustomerId(event.target.value)}
+          onChange={(event) => {
+            setCustomerId(event.target.value);
+            setVehicleId("");
+          }}
           className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5"
         >
           <option value="">Escolher cliente</option>
@@ -90,7 +130,12 @@ export function AppointmentForm({
           name="vehicleId"
           required
           key={customerId || "sem-cliente"}
-          defaultValue={appointment?.vehicle_id ?? ""}
+          value={vehicleId}
+          onChange={(event) => {
+            const nextVehicleId = event.target.value;
+            setVehicleId(nextVehicleId);
+            void refreshSuggestion(nextVehicleId, serviceIds);
+          }}
           className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5"
         >
           <option value="">Escolher veículo</option>
@@ -180,18 +225,30 @@ export function AppointmentForm({
               type="checkbox"
               name="serviceIds"
               value={service.id}
-              defaultChecked={selectedServiceIds?.includes(service.id)}
+              checked={serviceIds.includes(service.id)}
+              onChange={(event) => {
+                const next = event.target.checked
+                  ? [...serviceIds, service.id]
+                  : serviceIds.filter((id) => id !== service.id);
+                setServiceIds(next);
+                void refreshSuggestion(vehicleId, next);
+              }}
             />
             {service.name} · {service.default_duration_minutes} min
           </label>
         ))}
       </fieldset>
-      <Field
-        label="Tempo estimado (minutos)"
-        name="estimatedMinutes"
-        type="number"
-        defaultValue={appointment?.estimated_minutes ?? 0}
-      />
+      <label className="block text-sm font-medium text-slate-700">
+        Tempo estimado (minutos)
+        <input
+          name="estimatedMinutes"
+          type="number"
+          value={estimatedMinutes}
+          onChange={(event) => setEstimatedMinutes(event.target.value)}
+          className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5"
+        />
+      </label>
+      {suggestion ? <p className="text-xs text-slate-500">{suggestion}</p> : null}
       <TextArea label="Observações" name="notes" defaultValue={appointment?.notes} />
     </ActionForm>
   );
