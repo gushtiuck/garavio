@@ -233,6 +233,20 @@ export async function cancelWorkSchedulesForAppointment(
   );
 }
 
+export async function listAppointmentIdsForService(
+  context: WorkshopRef,
+  serviceId: string,
+) {
+  const db = await workshopDb(context);
+  const rows = await db.query<{ appointment_id: string }>(
+    `SELECT DISTINCT appointment_id
+     FROM ${db.table("appointment_services")}
+     WHERE service_id = $1`,
+    serviceId,
+  );
+  return new Set(rows.map((row) => row.appointment_id));
+}
+
 export async function listCapacityMechanics(context: WorkshopRef) {
   const db = await workshopDb(context);
   const mechanics = await db.query<{ id: string; active: boolean }>(

@@ -58,7 +58,7 @@ export default async function DashboardPage({
       mechanicId,
       serviceId,
     }),
-    capacityForRange(context, range.from, range.to),
+    capacityForRange(context, range.from, range.to, { mechanicId, serviceId }),
     listMechanics(context),
     listServices(context),
   ]);

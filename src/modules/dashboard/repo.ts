@@ -125,6 +125,10 @@ export async function loadDashboardMetrics(
              WHERE ws.work_date BETWEEN $1::date AND $2::date
                AND ws.status <> 'cancelado'
                AND ($3::uuid IS NULL OR ws.mechanic_id = $3::uuid)
+               AND ($4::uuid IS NULL OR EXISTS (
+                 SELECT 1 FROM ${appointmentServices} s
+                 WHERE s.appointment_id = ws.appointment_id AND s.service_id = $4::uuid
+               ))
            ), 0)::text AS planned,
            COALESCE((
              SELECT SUM(svc.actual_minutes)

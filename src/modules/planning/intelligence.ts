@@ -74,6 +74,13 @@ export async function analyzePlanning(
 
   const findings: { kind: string; title: string; details: string }[] = [];
   const drafts: Omit<PlanningSuggestion, "id" | "status">[] = [];
+  const findingOrder: Record<string, number> = {
+    sobrecarga: 0,
+    atraso: 1,
+    disponibilidade: 2,
+    capacidade: 3,
+  };
+  const periodLabel = (period: string) => (period === "tarde" ? "tarde" : "manhã");
 
   for (const [date, periods] of Object.entries(capacity.days)) {
     if (date < fromDate || date > toDate) {
@@ -155,7 +162,7 @@ export async function analyzePlanning(
             schedule.period,
           ]),
           kind: "reatribuir",
-          title: `Reatribuir ${schedule.plate}`,
+          title: `Reatribuir ${schedule.plate} de ${schedule.work_date} (${periodLabel(schedule.period)})`,
           details: `Passar o trabalho interno de ${schedule.mechanic_name ?? "mecânico"} para outro mecânico disponível. A marcação do cliente não é alterada.`,
           schedule_id: schedule.id,
           work_order_id: null,
@@ -192,7 +199,7 @@ export async function analyzePlanning(
         destination.period,
       ]),
       kind: "mover",
-      title: `Mover ${schedule.plate} para ${destination.date}`,
+      title: `Mover ${schedule.plate} de ${schedule.work_date} (${periodLabel(schedule.period)}) para ${destination.date}`,
       details: `O período atual está sobrecarregado. A sugestão muda só o planeamento interno para ${destination.period === "tarde" ? "a tarde" : "a manhã"}.`,
       schedule_id: schedule.id,
       work_order_id: null,
@@ -245,7 +252,7 @@ export async function analyzePlanning(
     drafts.push({
       fingerprint: fingerprint(["duracao", schedule.id, historical]),
       kind: "duracao",
-      title: `Ajustar duração de ${schedule.plate}`,
+      title: `Ajustar duração de ${schedule.plate} em ${schedule.work_date} (${periodLabel(schedule.period)})`,
       details: `O histórico sugere ${historical} min e o planeamento interno tem ${schedule.duration_minutes} min. A marcação do cliente mantém-se.`,
       schedule_id: schedule.id,
       work_order_id: null,
@@ -264,6 +271,16 @@ export async function analyzePlanning(
     );
     if (existing[0]?.status === "rejeitada" || existing[0]?.status === "aprovada") {
       continue;
+    }
+    if (existing[0]?.status === "pendente") {
+      await db.execute(
+        `UPDATE ${db.table("planning_suggestions")}
+         SET title = $2, details = $3
+         WHERE id = $1 AND status = 'pendente'`,
+        existing[0].id,
+        draft.title,
+        draft.details,
+      );
     }
     if (!existing[0]) {
       const id = randomUUID();
@@ -301,12 +318,19 @@ export async function analyzePlanning(
     } else {
       suggestions.push({
         ...existing[0],
+        title: draft.title,
+        details: draft.details,
         suggested_date: existing[0].suggested_date
           ? String(existing[0].suggested_date).slice(0, 10)
           : null,
       });
     }
   }
+
+  findings.sort(
+    (left, right) =>
+      (findingOrder[left.kind] ?? 9) - (findingOrder[right.kind] ?? 9),
+  );
 
   return { findings, suggestions };
 }
