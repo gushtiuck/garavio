@@ -2,6 +2,12 @@ import Link from "next/link";
 import { CustomerForm } from "@/components/customer-form";
 import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 import { requireSessionContext } from "@/lib/session-context";
+import {
+  communicationChannelLabel,
+  communicationEventLabel,
+  communicationStatusLabel,
+} from "@/lib/communications";
+import { listMessages } from "@/modules/communications/repo";
 import { getCustomer, listCustomerVehicles } from "@/modules/customers/repo";
 
 export const instant = false;
@@ -32,6 +38,13 @@ export default async function CustomerDetailPage({
 
   const vehicles = await listCustomerVehicles(context, customer.id);
   const canWrite = hasPermission(context.permissions, PERMISSIONS.CUSTOMERS_WRITE);
+  const canCommunications = hasPermission(
+    context.permissions,
+    PERMISSIONS.COMMUNICATIONS_READ,
+  );
+  const communications = canCommunications
+    ? await listMessages(context, customer.id)
+    : [];
 
   return (
     <div className="space-y-4">
@@ -65,6 +78,31 @@ export default async function CustomerDetailPage({
           )}
         </ul>
       </section>
+      {canCommunications ? (
+        <section className="rounded-3xl bg-white p-5 shadow-sm">
+          <h3 className="text-lg font-semibold">Comunicações</h3>
+          <ul className="mt-3 divide-y divide-slate-100">
+            {communications.length === 0 ? (
+              <li className="py-3 text-sm text-slate-600">
+                Ainda não há comunicações com este cliente.
+              </li>
+            ) : (
+              communications.map((message) => (
+                <li key={message.id} className="py-3">
+                  <p className="font-medium">
+                    {communicationEventLabel(message.event_key)} ·{" "}
+                    {communicationChannelLabel(message.channel)}
+                  </p>
+                  <p className="text-sm text-slate-600">
+                    {communicationStatusLabel(message.status)}
+                    {message.recipient ? ` · ${message.recipient}` : ""}
+                  </p>
+                </li>
+              ))
+            )}
+          </ul>
+        </section>
+      ) : null}
     </div>
   );
 }

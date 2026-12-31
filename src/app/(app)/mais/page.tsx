@@ -12,6 +12,7 @@ const LINKS = [
   { href: "/rececao", label: "Receção", permission: PERMISSIONS.WORK_ORDERS_WRITE },
   { href: "/veiculos", label: "Veículos", permission: PERMISSIONS.VEHICLES_READ },
   { href: "/identificacao", label: "Identificação", permission: PERMISSIONS.IDENTIFICATION_READ },
+  { href: "/comunicacoes", label: "Comunicações", permission: PERMISSIONS.COMMUNICATIONS_READ },
   { href: "/planeamento", label: "Planeamento", permission: PERMISSIONS.PLANNING_READ },
   { href: "/tv", label: "Ecrã TV", permission: PERMISSIONS.TV_READ },
   { href: "/mecanicos", label: "Mecânicos", permission: PERMISSIONS.MECHANICS_READ },

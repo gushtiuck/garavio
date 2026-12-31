@@ -1,4 +1,4 @@
-export const WORKSHOP_SCHEMA_VERSION = "10";
+export const WORKSHOP_SCHEMA_VERSION = "11";
 
 export const WORKSHOP_TABLES = [
   "customers",
@@ -29,6 +29,8 @@ export const WORKSHOP_TABLES = [
   "vehicle_identifications",
   "vehicle_recognition_results",
   "vehicle_data_lookups",
+  "communication_templates",
+  "communication_messages",
 ] as const;
 
 export function workshopOperationalStatements(schemaName: string) {
@@ -487,5 +489,53 @@ export function workshopOperationalStatements(schemaName: string) {
     )`,
     `CREATE INDEX IF NOT EXISTS vehicle_data_lookups_query_idx
       ON ${s}.vehicle_data_lookups (query_kind, query_normalized, created_at DESC)`,
+    `CREATE TABLE IF NOT EXISTS ${s}.communication_templates (
+      id uuid PRIMARY KEY,
+      event_key text NOT NULL,
+      channel text NOT NULL,
+      purpose text NOT NULL DEFAULT 'operacional',
+      name text NOT NULL,
+      subject text,
+      body text NOT NULL,
+      active boolean NOT NULL DEFAULT true,
+      created_at timestamptz NOT NULL DEFAULT now(),
+      updated_at timestamptz NOT NULL DEFAULT now()
+    )`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS communication_templates_event_channel_uidx
+      ON ${s}.communication_templates (event_key, channel, purpose)`,
+    `CREATE TABLE IF NOT EXISTS ${s}.communication_messages (
+      id uuid PRIMARY KEY,
+      customer_id uuid REFERENCES ${s}.customers(id) ON DELETE SET NULL,
+      event_key text NOT NULL,
+      channel text NOT NULL,
+      purpose text NOT NULL DEFAULT 'operacional',
+      recipient text,
+      template_id uuid REFERENCES ${s}.communication_templates(id) ON DELETE SET NULL,
+      template_name text,
+      subject text,
+      body text NOT NULL,
+      status text NOT NULL,
+      provider text NOT NULL,
+      external_id text,
+      error text,
+      attempts integer NOT NULL DEFAULT 0,
+      max_attempts integer NOT NULL DEFAULT 3,
+      next_attempt_at timestamptz,
+      idempotency_key text NOT NULL,
+      entity_type text,
+      entity_id uuid,
+      created_by uuid,
+      created_at timestamptz NOT NULL DEFAULT now(),
+      updated_at timestamptz NOT NULL DEFAULT now(),
+      sent_at timestamptz
+    )`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS communication_messages_idempotency_uidx
+      ON ${s}.communication_messages (idempotency_key)`,
+    `CREATE INDEX IF NOT EXISTS communication_messages_created_idx
+      ON ${s}.communication_messages (created_at DESC)`,
+    `CREATE INDEX IF NOT EXISTS communication_messages_status_idx
+      ON ${s}.communication_messages (status, next_attempt_at)`,
+    `CREATE INDEX IF NOT EXISTS communication_messages_customer_idx
+      ON ${s}.communication_messages (customer_id, created_at DESC)`,
   ];
 }

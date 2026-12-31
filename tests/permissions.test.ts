@@ -95,4 +95,25 @@ describe("permissões", () => {
       hasPermission(ROLE_PERMISSIONS.TV, PERMISSIONS.IDENTIFICATION_READ),
     ).toBe(false);
   });
+
+  it("dá comunicações à receção e templates só à gestão", () => {
+    expect(
+      hasPermission(ROLE_PERMISSIONS.RECECIONISTA, PERMISSIONS.COMMUNICATIONS_WRITE),
+    ).toBe(true);
+    expect(
+      hasPermission(
+        ROLE_PERMISSIONS.RECECIONISTA,
+        PERMISSIONS.COMMUNICATIONS_TEMPLATES,
+      ),
+    ).toBe(false);
+    expect(
+      hasPermission(ROLE_PERMISSIONS.GESTOR, PERMISSIONS.COMMUNICATIONS_TEMPLATES),
+    ).toBe(true);
+    expect(
+      hasPermission(ROLE_PERMISSIONS.MECANICO, PERMISSIONS.COMMUNICATIONS_READ),
+    ).toBe(false);
+    expect(
+      hasPermission(ROLE_PERMISSIONS.TV, PERMISSIONS.COMMUNICATIONS_READ),
+    ).toBe(false);
+  });
 });

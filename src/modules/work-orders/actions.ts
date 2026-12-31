@@ -36,6 +36,7 @@ import {
   updateWorkOrderServiceStatus,
   updateWorkOrderStatus,
 } from "@/modules/work-orders/repo";
+import { notifyOperationalEvent } from "@/modules/communications/service";
 
 const receptionSchema = z.object({
   customerId: z.string().uuid("Escolha o cliente."),
@@ -254,7 +255,18 @@ export async function startWorkSessionAction(formData: FormData) {
     status: "em_execucao",
     mechanicId,
   });
+  const startedNow = workOrder.status !== "em_execucao";
   await updateWorkOrderStatus(context, workOrder.id, "em_execucao");
+  if (startedNow) {
+    await notifyOperationalEvent(context, {
+      eventKey: "reparacao_iniciada",
+      customerId: workOrder.customer_id,
+      vehicleId: workOrder.vehicle_id,
+      entityType: "work_order",
+      entityId: workOrder.id,
+      workOrderNumber: workOrder.number,
+    });
+  }
   await insertWorkOrderEvent(context, workOrder.id, "folha.iniciar", service.description);
   await audit(context, "work_order.start", workOrder.id);
   refreshWorkOrders(workOrder.id);
@@ -347,8 +359,25 @@ export async function completeWorkOrderAction(formData: FormData) {
     })),
   });
   await insertWorkOrderEvent(context, id, "folha.concluir", workOrder.number);
+  await notifyOperationalEvent(context, {
+    eventKey: "reparacao_concluida",
+    customerId: workOrder.customer_id,
+    vehicleId: workOrder.vehicle_id,
+    entityType: "work_order",
+    entityId: id,
+    workOrderNumber: workOrder.number,
+  });
+  await notifyOperationalEvent(context, {
+    eventKey: "veiculo_pronto",
+    customerId: workOrder.customer_id,
+    vehicleId: workOrder.vehicle_id,
+    entityType: "work_order",
+    entityId: id,
+    workOrderNumber: workOrder.number,
+  });
   await audit(context, "work_order.complete", id);
   refreshWorkOrders(id);
+  revalidatePath("/comunicacoes");
   return { ok: true };
 }
 

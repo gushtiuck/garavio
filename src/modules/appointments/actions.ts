@@ -25,6 +25,7 @@ import {
   cancelWorkSchedulesForAppointment,
   insertWorkSchedule,
 } from "@/modules/planning/repo";
+import { notifyOperationalEvent } from "@/modules/communications/service";
 
 const appointmentSchema = z.object({
   customerId: z.string().uuid("Escolha o cliente."),
@@ -172,6 +173,26 @@ export async function createAppointmentAction(formData: FormData) {
     entity: "appointment",
     entityId: id,
   });
+  await notifyOperationalEvent(context, {
+    eventKey: "marcacao_criada",
+    customerId: input.customerId,
+    vehicleId: input.vehicleId,
+    entityType: "appointment",
+    entityId: id,
+    appointmentDate: input.appointmentDate,
+    period: input.period,
+  });
+  if (input.status === "confirmada") {
+    await notifyOperationalEvent(context, {
+      eventKey: "marcacao_confirmada",
+      customerId: input.customerId,
+      vehicleId: input.vehicleId,
+      entityType: "appointment",
+      entityId: id,
+      appointmentDate: input.appointmentDate,
+      period: input.period,
+    });
+  }
   publishWorkshopChange(context.workshopId);
   refreshBoards();
   redirect(`/marcacoes/${id}`);
@@ -206,6 +227,39 @@ export async function updateAppointmentAction(formData: FormData) {
   await updateAppointment(context, id, { ...input, estimatedMinutes, services });
   if (input.status === "cancelada") {
     await cancelWorkSchedulesForAppointment(context, id);
+  }
+  if (input.status === "confirmada" && previous.status !== "confirmada") {
+    await notifyOperationalEvent(context, {
+      eventKey: "marcacao_confirmada",
+      customerId: input.customerId,
+      vehicleId: input.vehicleId,
+      entityType: "appointment",
+      entityId: id,
+      appointmentDate: input.appointmentDate,
+      period: input.period,
+    });
+  }
+  if (input.status === "concluida" && previous.status !== "concluida") {
+    await notifyOperationalEvent(context, {
+      eventKey: "veiculo_pronto",
+      customerId: input.customerId,
+      vehicleId: input.vehicleId,
+      entityType: "appointment",
+      entityId: id,
+      appointmentDate: input.appointmentDate,
+      period: input.period,
+    });
+  }
+  if (input.status === "entregue" && previous.status !== "entregue") {
+    await notifyOperationalEvent(context, {
+      eventKey: "veiculo_entregue",
+      customerId: input.customerId,
+      vehicleId: input.vehicleId,
+      entityType: "appointment",
+      entityId: id,
+      appointmentDate: input.appointmentDate,
+      period: input.period,
+    });
   }
 
   await writeAuditLog({
@@ -265,6 +319,40 @@ export async function changeAppointmentStatusAction(formData: FormData) {
   await updateAppointmentStatus(context, id, status);
   if (status === "cancelada") {
     await cancelWorkSchedulesForAppointment(context, id);
+  }
+  const appointmentDate = String(previous.appointment_date).slice(0, 10);
+  if (status === "confirmada" && previous.status !== "confirmada") {
+    await notifyOperationalEvent(context, {
+      eventKey: "marcacao_confirmada",
+      customerId: previous.customer_id,
+      vehicleId: previous.vehicle_id,
+      entityType: "appointment",
+      entityId: id,
+      appointmentDate,
+      period: previous.period,
+    });
+  }
+  if (status === "concluida" && previous.status !== "concluida") {
+    await notifyOperationalEvent(context, {
+      eventKey: "veiculo_pronto",
+      customerId: previous.customer_id,
+      vehicleId: previous.vehicle_id,
+      entityType: "appointment",
+      entityId: id,
+      appointmentDate,
+      period: previous.period,
+    });
+  }
+  if (status === "entregue" && previous.status !== "entregue") {
+    await notifyOperationalEvent(context, {
+      eventKey: "veiculo_entregue",
+      customerId: previous.customer_id,
+      vehicleId: previous.vehicle_id,
+      entityType: "appointment",
+      entityId: id,
+      appointmentDate,
+      period: previous.period,
+    });
   }
   await writeAuditLog({
     tenantId: context.tenantId,

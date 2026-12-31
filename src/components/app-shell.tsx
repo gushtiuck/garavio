@@ -4,6 +4,7 @@ import {
   Car,
   Camera,
   ClipboardList,
+  MessageSquare,
   FileText,
   LayoutDashboard,
   Menu,
@@ -79,6 +80,13 @@ const NAV_ITEMS = [
     label: "Identificação",
     icon: Camera,
     permission: PERMISSIONS.IDENTIFICATION_READ,
+    mobile: false,
+  },
+  {
+    href: "/comunicacoes",
+    label: "Comunicações",
+    icon: MessageSquare,
+    permission: PERMISSIONS.COMMUNICATIONS_READ,
     mobile: false,
   },
   {

@@ -1,6 +1,6 @@
 # Garavio Manager
 
-Aplicação web self-hosted para gestão de oficinas automóveis. Esta versão inclui as fundações, os dados principais, as marcações, os orçamentos, as folhas de obra, as estimativas inteligentes de tempo e preço, e a identificação de veículos por fotografia.
+Aplicação web self-hosted para gestão de oficinas automóveis. Esta versão inclui as fundações, os dados principais, as marcações, os orçamentos, as folhas de obra, as estimativas inteligentes de tempo e preço, a identificação de veículos por fotografia e as comunicações com clientes.
 
 ## Requisitos
 
@@ -64,6 +64,17 @@ Regras desta fase:
 
 Se o OCR local falhar, o fluxo continua com leitura assistida: o operador vê a fotografia, introduz ou corrige a matrícula e confirma.
 
+## Comunicações
+
+A Fase 8 gere templates, histórico, fila, novas tentativas e idempotência. Os eventos operacionais usam as preferências e o consentimento do cliente.
+
+- o email é enviado por SMTP quando `SMTP_HOST` e `SMTP_FROM` estão definidos;
+- SMS, WhatsApp e Telegram estão preparados na arquitetura, mas não enviam enquanto não houver fornecedor contratado;
+- sem consentimento ou sem canal preferido, a comunicação fica registada como ignorada;
+- o mesmo evento não é enviado duas vezes para o mesmo canal e entidade.
+
+Os templates aceitam `{cliente}`, `{matricula}`, `{oficina}`, `{data}`, `{periodo}`, `{orcamento}`, `{folha}` e `{estado}`.
+
 ## Backups
 
 Cópia da base de dados:
@@ -88,4 +99,4 @@ npm test
 
 ## Fases seguintes
 
-As estimativas usam a mediana de folhas concluídas e nunca atualizam o catálogo automaticamente. O operador pode sempre ajustar o tempo e o preço sugeridos. A confirmação digital da receção também fica para mais tarde. O envio por email ou WhatsApp ainda não está implementado: marcar como enviado só altera o estado. A consulta externa de matrícula ou VIN fica inativa até existir fornecedor aprovado. O calendário e o ecrã `/tv` atualizam por WebSocket, com atualização periódica se a ligação falhar.
+As estimativas usam a mediana de folhas concluídas e nunca atualizam o catálogo automaticamente. O operador pode sempre ajustar o tempo e o preço sugeridos. A confirmação digital da receção também fica para mais tarde. O email depende da configuração SMTP. SMS, WhatsApp e Telegram ficam preparados até existir fornecedor contratado. A consulta externa de matrícula ou VIN fica inativa até existir fornecedor aprovado. O calendário e o ecrã `/tv` atualizam por WebSocket, com atualização periódica se a ligação falhar.

@@ -28,6 +28,7 @@ import {
   updateQuoteStatus,
 } from "@/modules/quotes/repo";
 import { persistQuoteEstimates } from "@/modules/estimates/engine";
+import { notifyOperationalEvent } from "@/modules/communications/service";
 
 const headerSchema = z.object({
   customerId: z.string().uuid("Escolha o cliente."),
@@ -279,7 +280,28 @@ async function changeStatus(
     entity: "quote",
     entityId: id,
   });
+  if (nextStatus === "enviado") {
+    await notifyOperationalEvent(context, {
+      eventKey: "orcamento_disponivel",
+      customerId: quote.customer_id,
+      vehicleId: quote.vehicle_id,
+      entityType: "quote",
+      entityId: id,
+      quoteNumber: quote.number,
+    });
+  }
+  if (nextStatus === "aprovado") {
+    await notifyOperationalEvent(context, {
+      eventKey: "orcamento_aprovado",
+      customerId: quote.customer_id,
+      vehicleId: quote.vehicle_id,
+      entityType: "quote",
+      entityId: id,
+      quoteNumber: quote.number,
+    });
+  }
   refreshQuotes(id);
+  revalidatePath("/comunicacoes");
   return { ok: true };
 }
 

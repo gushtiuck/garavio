@@ -49,8 +49,9 @@ export function QuoteStatusActions({
         <ActionForm action={sendQuoteAction} submitLabel="Marcar como enviado">
           <input type="hidden" name="id" value={quoteId} />
           <p className="text-sm text-slate-600">
-            O envio por email ou WhatsApp fica para a fase de comunicações. Esta
-            ação apenas altera o estado do orçamento.
+            Esta ação altera o estado do orçamento e prepara a comunicação
+            operacional pelos canais preferidos do cliente. O email só sai se o
+            SMTP estiver configurado.
           </p>
         </ActionForm>
       ) : null}

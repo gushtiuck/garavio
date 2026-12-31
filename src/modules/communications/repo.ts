@@ -1,0 +1,317 @@
+import { randomUUID } from "node:crypto";
+import {
+  COMMUNICATION_CHANNELS,
+  DEFAULT_COMMUNICATION_TEMPLATES,
+  type CommunicationChannel,
+  type CommunicationEvent,
+} from "@/lib/communications";
+import type { SessionContext } from "@/lib/session-context";
+import { withWorkshopSchema } from "@/lib/workshop-db";
+
+export type CommunicationTemplateRecord = {
+  id: string;
+  event_key: string;
+  channel: string;
+  purpose: string;
+  name: string;
+  subject: string | null;
+  body: string;
+  active: boolean;
+  created_at: Date;
+  updated_at: Date;
+};
+
+export type CommunicationMessageRecord = {
+  id: string;
+  customer_id: string | null;
+  event_key: string;
+  channel: string;
+  purpose: string;
+  recipient: string | null;
+  template_id: string | null;
+  template_name: string | null;
+  subject: string | null;
+  body: string;
+  status: string;
+  provider: string;
+  external_id: string | null;
+  error: string | null;
+  attempts: number;
+  max_attempts: number;
+  next_attempt_at: Date | null;
+  idempotency_key: string;
+  entity_type: string | null;
+  entity_id: string | null;
+  created_by: string | null;
+  created_at: Date;
+  updated_at: Date;
+  sent_at: Date | null;
+};
+
+export type CommunicationMessageListItem = CommunicationMessageRecord & {
+  customer_name: string | null;
+};
+
+export async function ensureDefaultTemplates(context: SessionContext) {
+  const db = await withWorkshopSchema(context);
+  for (const template of DEFAULT_COMMUNICATION_TEMPLATES) {
+    for (const channel of COMMUNICATION_CHANNELS) {
+      await db.execute(
+        `INSERT INTO ${db.table("communication_templates")}
+          (id, event_key, channel, purpose, name, subject, body, active, created_at, updated_at)
+         VALUES ($1,$2,$3,'operacional',$4,$5,$6,true, now(), now())
+         ON CONFLICT (event_key, channel, purpose) DO NOTHING`,
+        randomUUID(),
+        template.eventKey,
+        channel.value,
+        template.name,
+        channel.value === "email" ? template.subject : null,
+        template.body,
+      );
+    }
+  }
+}
+
+export async function listTemplates(context: SessionContext) {
+  await ensureDefaultTemplates(context);
+  const db = await withWorkshopSchema(context);
+  return db.query<CommunicationTemplateRecord>(
+    `SELECT * FROM ${db.table("communication_templates")}
+     ORDER BY event_key, channel`,
+  );
+}
+
+export async function getTemplate(
+  context: SessionContext,
+  eventKey: string,
+  channel: string,
+  purpose = "operacional",
+) {
+  await ensureDefaultTemplates(context);
+  const db = await withWorkshopSchema(context);
+  const rows = await db.query<CommunicationTemplateRecord>(
+    `SELECT * FROM ${db.table("communication_templates")}
+     WHERE event_key = $1 AND channel = $2 AND purpose = $3
+     LIMIT 1`,
+    eventKey,
+    channel,
+    purpose,
+  );
+  return rows[0] ?? null;
+}
+
+export async function getTemplateById(context: SessionContext, id: string) {
+  const db = await withWorkshopSchema(context);
+  const rows = await db.query<CommunicationTemplateRecord>(
+    `SELECT * FROM ${db.table("communication_templates")} WHERE id = $1`,
+    id,
+  );
+  return rows[0] ?? null;
+}
+
+export async function updateTemplate(
+  context: SessionContext,
+  id: string,
+  input: { name: string; subject: string | null; body: string; active: boolean },
+) {
+  const db = await withWorkshopSchema(context);
+  await db.execute(
+    `UPDATE ${db.table("communication_templates")}
+     SET name = $2, subject = $3, body = $4, active = $5, updated_at = now()
+     WHERE id = $1`,
+    id,
+    input.name,
+    input.subject,
+    input.body,
+    input.active,
+  );
+}
+
+export async function findMessageByIdempotency(
+  context: SessionContext,
+  idempotencyKey: string,
+) {
+  const db = await withWorkshopSchema(context);
+  const rows = await db.query<CommunicationMessageRecord>(
+    `SELECT * FROM ${db.table("communication_messages")}
+     WHERE idempotency_key = $1
+     LIMIT 1`,
+    idempotencyKey,
+  );
+  return rows[0] ?? null;
+}
+
+export async function insertMessage(
+  context: SessionContext,
+  input: {
+    customerId: string | null;
+    eventKey: string;
+    channel: string;
+    purpose: string;
+    recipient: string | null;
+    templateId: string | null;
+    templateName: string | null;
+    subject: string | null;
+    body: string;
+    status: string;
+    provider: string;
+    error: string | null;
+    idempotencyKey: string;
+    entityType: string | null;
+    entityId: string | null;
+  },
+) {
+  const existing = await findMessageByIdempotency(context, input.idempotencyKey);
+  if (existing) {
+    return existing;
+  }
+
+  const db = await withWorkshopSchema(context);
+  const id = randomUUID();
+  try {
+    await db.execute(
+      `INSERT INTO ${db.table("communication_messages")} (
+        id, customer_id, event_key, channel, purpose, recipient, template_id, template_name,
+        subject, body, status, provider, error, attempts, max_attempts, next_attempt_at,
+        idempotency_key, entity_type, entity_id, created_by, created_at, updated_at
+      ) VALUES (
+        $1,$2,$3,$4,$5,$6,$7,$8,
+        $9,$10,$11,$12,$13,0,3,NULL,
+        $14,$15,$16,$17, now(), now()
+      )`,
+      id,
+      input.customerId,
+      input.eventKey,
+      input.channel,
+      input.purpose,
+      input.recipient,
+      input.templateId,
+      input.templateName,
+      input.subject,
+      input.body,
+      input.status,
+      input.provider,
+      input.error,
+      input.idempotencyKey,
+      input.entityType,
+      input.entityId,
+      context.userId,
+    );
+  } catch {
+    const raced = await findMessageByIdempotency(context, input.idempotencyKey);
+    if (raced) return raced;
+    throw new Error("Não foi possível registar a comunicação.");
+  }
+
+  const created = await getMessage(context, id);
+  if (!created) {
+    throw new Error("Não foi possível ler a comunicação registada.");
+  }
+  return created;
+}
+
+export async function getMessage(context: SessionContext, id: string) {
+  const db = await withWorkshopSchema(context);
+  const rows = await db.query<CommunicationMessageRecord>(
+    `SELECT * FROM ${db.table("communication_messages")} WHERE id = $1`,
+    id,
+  );
+  return rows[0] ?? null;
+}
+
+export async function listMessages(
+  context: SessionContext,
+  customerId?: string,
+) {
+  const db = await withWorkshopSchema(context);
+  if (customerId) {
+    return db.query<CommunicationMessageListItem>(
+      `SELECT m.*, c.name AS customer_name
+       FROM ${db.table("communication_messages")} m
+       LEFT JOIN ${db.table("customers")} c ON c.id = m.customer_id
+       WHERE m.customer_id = $1
+       ORDER BY m.created_at DESC
+       LIMIT 50`,
+      customerId,
+    );
+  }
+  return db.query<CommunicationMessageListItem>(
+    `SELECT m.*, c.name AS customer_name
+     FROM ${db.table("communication_messages")} m
+     LEFT JOIN ${db.table("customers")} c ON c.id = m.customer_id
+     ORDER BY m.created_at DESC
+     LIMIT 100`,
+  );
+}
+
+export async function listDueMessages(context: SessionContext) {
+  const db = await withWorkshopSchema(context);
+  return db.query<CommunicationMessageRecord>(
+    `SELECT * FROM ${db.table("communication_messages")}
+     WHERE status IN ('pendente', 'falhou')
+       AND attempts < max_attempts
+       AND (next_attempt_at IS NULL OR next_attempt_at <= now())
+     ORDER BY created_at
+     LIMIT 20`,
+  );
+}
+
+export async function updateMessageResult(
+  context: SessionContext,
+  id: string,
+  input: {
+    status: string;
+    provider: string;
+    externalId: string | null;
+    error: string | null;
+    attempts: number;
+    nextAttemptAt: Date | null;
+    sentAt: Date | null;
+  },
+) {
+  const db = await withWorkshopSchema(context);
+  await db.execute(
+    `UPDATE ${db.table("communication_messages")}
+     SET status = $2,
+         provider = $3,
+         external_id = $4,
+         error = $5,
+         attempts = $6,
+         next_attempt_at = $7,
+         sent_at = $8,
+         updated_at = now()
+     WHERE id = $1`,
+    id,
+    input.status,
+    input.provider,
+    input.externalId,
+    input.error,
+    input.attempts,
+    input.nextAttemptAt,
+    input.sentAt,
+  );
+}
+
+export async function listAppointmentsForReminder(
+  context: SessionContext,
+  appointmentDate: string,
+) {
+  const db = await withWorkshopSchema(context);
+  return db.query<{
+    id: string;
+    customer_id: string;
+    vehicle_id: string;
+    appointment_date: Date | string;
+    period: string;
+    status: string;
+  }>(
+    `SELECT id, customer_id, vehicle_id, appointment_date, period, status
+     FROM ${db.table("appointments")}
+     WHERE appointment_date = $1
+       AND status IN ('pendente', 'confirmada')
+     ORDER BY period, created_at`,
+    appointmentDate,
+  );
+}
+
+export type { CommunicationChannel, CommunicationEvent };
