@@ -47,6 +47,17 @@ export async function getMechanic(context: SessionContext, id: string) {
   return rows[0] ?? null;
 }
 
+export async function findMechanicByUserId(context: SessionContext, userId: string) {
+  const db = await withWorkshopSchema(context);
+  const rows = await db.query<MechanicRecord>(
+    `SELECT * FROM ${db.table("mechanics")}
+     WHERE user_id = $1 AND active = true
+     LIMIT 1`,
+    userId,
+  );
+  return rows[0] ?? null;
+}
+
 export async function insertMechanic(
   context: SessionContext,
   input: {

@@ -45,6 +45,27 @@ const NAV_ITEMS = [
     mobile: false,
   },
   {
+    href: "/estimativas",
+    label: "Estimativas",
+    icon: FileText,
+    permission: PERMISSIONS.ESTIMATES_READ,
+    mobile: false,
+  },
+  {
+    href: "/folhas",
+    label: "Folhas",
+    icon: ClipboardList,
+    permission: PERMISSIONS.WORK_ORDERS_READ,
+    mobile: false,
+  },
+  {
+    href: "/rececao",
+    label: "Receção",
+    icon: Car,
+    permission: PERMISSIONS.WORK_ORDERS_WRITE,
+    mobile: false,
+  },
+  {
     href: "/veiculos",
     label: "Veículos",
     icon: Car,

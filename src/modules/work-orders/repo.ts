@@ -1,0 +1,615 @@
+import { randomUUID } from "node:crypto";
+import type { SessionContext } from "@/lib/session-context";
+import { calculateQuoteLine } from "@/lib/quotes";
+import { withWorkshopSchema } from "@/lib/workshop-db";
+import { nextDocumentNumber } from "@/modules/quotes/repo";
+
+export type WorkOrderRecord = {
+  id: string;
+  number: string;
+  quote_id: string | null;
+  appointment_id: string | null;
+  customer_id: string;
+  vehicle_id: string;
+  mechanic_id: string | null;
+  status: string;
+  notes: string | null;
+  damage_notes: string | null;
+  plate_confirmed: boolean;
+  mileage_in: number | null;
+  received_at: Date | string | null;
+  promised_at: Date | string | null;
+  completed_at: Date | string | null;
+  labor_cents: number;
+  parts_cents: number;
+  discount_cents: number;
+  net_cents: number;
+  vat_cents: number;
+  total_cents: number;
+  created_at: Date;
+  updated_at: Date;
+};
+
+export type WorkOrderListItem = WorkOrderRecord & {
+  customer_name: string;
+  plate: string;
+};
+
+export type WorkOrderServiceRecord = {
+  id: string;
+  work_order_id: string;
+  service_id: string | null;
+  description: string;
+  quantity: string | number;
+  estimated_minutes: number;
+  approved_minutes: number;
+  actual_minutes: number;
+  actual_seconds: number;
+  estimate_excluded: boolean;
+  labor_cents: number;
+  final_labor_cents: number | null;
+  parts_description: string | null;
+  parts_cents: number;
+  final_parts_cents: number | null;
+  discount_cents: number;
+  vat_rate: string | number;
+  net_cents: number;
+  vat_cents: number;
+  total_cents: number;
+  mechanic_id: string | null;
+  status: string;
+  sort_order: number;
+};
+
+export type WorkOrderPartRecord = {
+  id: string;
+  work_order_id: string;
+  description: string;
+  quantity: string | number;
+  unit_cents: number;
+  vat_rate: string | number;
+  net_cents: number;
+  vat_cents: number;
+  total_cents: number;
+};
+
+export type WorkOrderPhotoRecord = {
+  id: string;
+  work_order_id: string;
+  kind: string;
+  storage_key: string;
+  mime_type: string;
+  created_at: Date;
+};
+
+export type WorkOrderDamageRecord = {
+  id: string;
+  work_order_id: string;
+  description: string;
+  photo_id: string | null;
+  created_at: Date;
+};
+
+export type WorkOrderEventRecord = {
+  id: string;
+  work_order_id: string;
+  user_id: string | null;
+  action: string;
+  details: string | null;
+  created_at: Date;
+};
+
+export type WorkSessionRecord = {
+  id: string;
+  work_order_service_id: string;
+  mechanic_id: string;
+  started_at: Date | string;
+  ended_at: Date | string | null;
+  duration_seconds: number | null;
+  status: string;
+  mechanic_name?: string;
+};
+
+export async function listWorkOrders(context: SessionContext) {
+  const db = await withWorkshopSchema(context);
+  return db.query<WorkOrderListItem>(
+    `SELECT w.*, c.name AS customer_name, v.plate
+     FROM ${db.table("work_orders")} w
+     JOIN ${db.table("customers")} c ON c.id = w.customer_id
+     JOIN ${db.table("vehicles")} v ON v.id = w.vehicle_id
+     ORDER BY w.created_at DESC
+     LIMIT 200`,
+  );
+}
+
+export async function listOpenWorkOrders(context: SessionContext) {
+  const db = await withWorkshopSchema(context);
+  return db.query<WorkOrderListItem>(
+    `SELECT w.*, c.name AS customer_name, v.plate
+     FROM ${db.table("work_orders")} w
+     JOIN ${db.table("customers")} c ON c.id = w.customer_id
+     JOIN ${db.table("vehicles")} v ON v.id = w.vehicle_id
+     WHERE w.status <> 'concluida'
+     ORDER BY w.created_at DESC`,
+  );
+}
+
+export async function getWorkOrder(context: SessionContext, id: string) {
+  const db = await withWorkshopSchema(context);
+  const rows = await db.query<WorkOrderRecord>(
+    `SELECT * FROM ${db.table("work_orders")} WHERE id = $1`,
+    id,
+  );
+  return rows[0] ?? null;
+}
+
+export async function listWorkOrderServices(context: SessionContext, workOrderId: string) {
+  const db = await withWorkshopSchema(context);
+  return db.query<WorkOrderServiceRecord>(
+    `SELECT * FROM ${db.table("work_order_services")}
+     WHERE work_order_id = $1
+     ORDER BY sort_order, description`,
+    workOrderId,
+  );
+}
+
+export async function getWorkOrderService(context: SessionContext, id: string) {
+  const db = await withWorkshopSchema(context);
+  const rows = await db.query<WorkOrderServiceRecord>(
+    `SELECT * FROM ${db.table("work_order_services")} WHERE id = $1`,
+    id,
+  );
+  return rows[0] ?? null;
+}
+
+export async function listWorkOrderParts(context: SessionContext, workOrderId: string) {
+  const db = await withWorkshopSchema(context);
+  return db.query<WorkOrderPartRecord>(
+    `SELECT * FROM ${db.table("work_order_parts")}
+     WHERE work_order_id = $1
+     ORDER BY created_at`,
+    workOrderId,
+  );
+}
+
+export async function listWorkOrderPhotos(context: SessionContext, workOrderId: string) {
+  const db = await withWorkshopSchema(context);
+  return db.query<WorkOrderPhotoRecord>(
+    `SELECT * FROM ${db.table("work_order_photos")}
+     WHERE work_order_id = $1
+     ORDER BY created_at`,
+    workOrderId,
+  );
+}
+
+export async function getWorkOrderPhoto(context: SessionContext, id: string) {
+  const db = await withWorkshopSchema(context);
+  const rows = await db.query<WorkOrderPhotoRecord>(
+    `SELECT * FROM ${db.table("work_order_photos")} WHERE id = $1`,
+    id,
+  );
+  return rows[0] ?? null;
+}
+
+export async function listWorkOrderDamages(context: SessionContext, workOrderId: string) {
+  const db = await withWorkshopSchema(context);
+  return db.query<WorkOrderDamageRecord>(
+    `SELECT * FROM ${db.table("work_order_damages")}
+     WHERE work_order_id = $1
+     ORDER BY created_at`,
+    workOrderId,
+  );
+}
+
+export async function listWorkOrderEvents(context: SessionContext, workOrderId: string) {
+  const db = await withWorkshopSchema(context);
+  return db.query<WorkOrderEventRecord>(
+    `SELECT * FROM ${db.table("work_order_events")}
+     WHERE work_order_id = $1
+     ORDER BY created_at DESC
+     LIMIT 100`,
+    workOrderId,
+  );
+}
+
+export async function listWorkSessions(context: SessionContext, workOrderId: string) {
+  const db = await withWorkshopSchema(context);
+  return db.query<WorkSessionRecord>(
+    `SELECT s.*, m.name AS mechanic_name
+     FROM ${db.table("work_sessions")} s
+     JOIN ${db.table("work_order_services")} svc ON svc.id = s.work_order_service_id
+     JOIN ${db.table("mechanics")} m ON m.id = s.mechanic_id
+     WHERE svc.work_order_id = $1
+     ORDER BY s.started_at`,
+    workOrderId,
+  );
+}
+
+export async function findOpenSessionForMechanic(
+  context: SessionContext,
+  mechanicId: string,
+) {
+  const db = await withWorkshopSchema(context);
+  const rows = await db.query<WorkSessionRecord>(
+    `SELECT * FROM ${db.table("work_sessions")}
+     WHERE mechanic_id = $1 AND status = 'em_curso'
+     LIMIT 1`,
+    mechanicId,
+  );
+  return rows[0] ?? null;
+}
+
+export async function findOpenSessionForService(
+  context: SessionContext,
+  serviceId: string,
+) {
+  const db = await withWorkshopSchema(context);
+  const rows = await db.query<WorkSessionRecord>(
+    `SELECT * FROM ${db.table("work_sessions")}
+     WHERE work_order_service_id = $1 AND status = 'em_curso'
+     LIMIT 1`,
+    serviceId,
+  );
+  return rows[0] ?? null;
+}
+
+export async function insertWorkOrderEvent(
+  context: SessionContext,
+  workOrderId: string,
+  action: string,
+  details: string | null,
+) {
+  const db = await withWorkshopSchema(context);
+  await db.execute(
+    `INSERT INTO ${db.table("work_order_events")}
+      (id, work_order_id, user_id, action, details, created_at)
+     VALUES ($1,$2,$3,$4,$5,now())`,
+    randomUUID(),
+    workOrderId,
+    context.userId,
+    action,
+    details,
+  );
+}
+
+export async function insertWorkOrder(
+  context: SessionContext,
+  input: {
+    customerId: string;
+    vehicleId: string;
+    appointmentId: string | null;
+    quoteId: string | null;
+    notes: string | null;
+    services: Array<{
+      serviceId: string | null;
+      description: string;
+      quantity: number;
+      estimatedMinutes: number;
+      laborCents: number;
+      partsDescription: string | null;
+      partsCents: number;
+      discountCents: number;
+      vatRate: number;
+    }>;
+  },
+) {
+  const db = await withWorkshopSchema(context);
+  const id = randomUUID();
+  const number = await nextDocumentNumber(context, "work_order", "FO");
+  const lines = input.services.map((service) =>
+    calculateQuoteLine({
+      serviceId: service.serviceId,
+      description: service.description,
+      quantity: service.quantity,
+      estimatedMinutes: service.estimatedMinutes,
+      laborCents: service.laborCents,
+      partsDescription: service.partsDescription,
+      partsCents: service.partsCents,
+      discountCents: service.discountCents,
+      vatRate: service.vatRate,
+    }),
+  );
+  const totals = lines.reduce(
+    (sum, line) => ({
+      laborCents: sum.laborCents + Math.round(line.laborCents * line.quantity),
+      partsCents: sum.partsCents + Math.round(line.partsCents * line.quantity),
+      discountCents: sum.discountCents + line.discountCents,
+      netCents: sum.netCents + line.netCents,
+      vatCents: sum.vatCents + line.vatCents,
+      totalCents: sum.totalCents + line.totalCents,
+    }),
+    {
+      laborCents: 0,
+      partsCents: 0,
+      discountCents: 0,
+      netCents: 0,
+      vatCents: 0,
+      totalCents: 0,
+    },
+  );
+
+  await db.execute(
+    `INSERT INTO ${db.table("work_orders")}
+      (id, number, quote_id, appointment_id, customer_id, vehicle_id, status, notes,
+       labor_cents, parts_cents, discount_cents, net_cents, vat_cents, total_cents, created_at, updated_at)
+     VALUES ($1,$2,$3,$4,$5,$6,'aberta',$7,$8,$9,$10,$11,$12,$13,now(),now())`,
+    id,
+    number,
+    input.quoteId,
+    input.appointmentId,
+    input.customerId,
+    input.vehicleId,
+    input.notes,
+    totals.laborCents,
+    totals.partsCents,
+    totals.discountCents,
+    totals.netCents,
+    totals.vatCents,
+    totals.totalCents,
+  );
+
+  for (const [index, line] of lines.entries()) {
+    await db.execute(
+      `INSERT INTO ${db.table("work_order_services")}
+        (id, work_order_id, service_id, description, quantity, estimated_minutes, approved_minutes,
+         actual_minutes, labor_cents, final_labor_cents, parts_description, parts_cents, final_parts_cents,
+         discount_cents, vat_rate, net_cents, vat_cents, total_cents, status, sort_order)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,0,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,'pendente',$18)`,
+      randomUUID(),
+      id,
+      line.serviceId,
+      line.description,
+      line.quantity,
+      line.estimatedMinutes,
+      line.estimatedMinutes,
+      line.laborCents,
+      line.laborCents,
+      line.partsDescription,
+      line.partsCents,
+      line.partsCents,
+      line.discountCents,
+      line.vatRate,
+      line.netCents,
+      line.vatCents,
+      line.totalCents,
+      index,
+    );
+  }
+
+  await insertWorkOrderEvent(context, id, "folha.criar", number);
+  return { id, number };
+}
+
+export async function updateWorkOrderReception(
+  context: SessionContext,
+  id: string,
+  input: {
+    appointmentId: string | null;
+    mechanicId: string | null;
+    mileageIn: number;
+    receivedAt: string;
+    promisedAt: string | null;
+    plateConfirmed: boolean;
+    damageNotes: string | null;
+    notes: string | null;
+  },
+) {
+  const db = await withWorkshopSchema(context);
+  await db.execute(
+    `UPDATE ${db.table("work_orders")}
+     SET appointment_id = $2,
+         mechanic_id = $3,
+         mileage_in = $4,
+         received_at = $5::timestamptz,
+         promised_at = $6::timestamptz,
+         plate_confirmed = $7,
+         damage_notes = $8,
+         notes = $9,
+         status = CASE WHEN status = 'aberta' THEN 'recebida' ELSE status END,
+         updated_at = now()
+     WHERE id = $1`,
+    id,
+    input.appointmentId,
+    input.mechanicId,
+    input.mileageIn,
+    input.receivedAt,
+    input.promisedAt,
+    input.plateConfirmed,
+    input.damageNotes,
+    input.notes,
+  );
+}
+
+export async function updateWorkOrderStatus(
+  context: SessionContext,
+  id: string,
+  status: string,
+  completedAt: string | null = null,
+) {
+  const db = await withWorkshopSchema(context);
+  await db.execute(
+    `UPDATE ${db.table("work_orders")}
+     SET status = $2,
+         completed_at = COALESCE($3::timestamptz, completed_at),
+         updated_at = now()
+     WHERE id = $1`,
+    id,
+    status,
+    completedAt,
+  );
+}
+
+export async function updateWorkOrderServiceStatus(
+  context: SessionContext,
+  id: string,
+  input: {
+    status: string;
+    mechanicId?: string | null;
+    actualMinutes?: number;
+    actualSeconds?: number;
+  },
+) {
+  const db = await withWorkshopSchema(context);
+  await db.execute(
+    `UPDATE ${db.table("work_order_services")}
+     SET status = $2,
+         mechanic_id = COALESCE($3, mechanic_id),
+         actual_minutes = COALESCE($4, actual_minutes),
+         actual_seconds = COALESCE($5, actual_seconds)
+     WHERE id = $1`,
+    id,
+    input.status,
+    input.mechanicId ?? null,
+    input.actualMinutes ?? null,
+    input.actualSeconds ?? null,
+  );
+}
+
+export async function insertWorkSession(
+  context: SessionContext,
+  input: { serviceId: string; mechanicId: string },
+) {
+  const db = await withWorkshopSchema(context);
+  const id = randomUUID();
+  await db.execute(
+    `INSERT INTO ${db.table("work_sessions")}
+      (id, work_order_service_id, mechanic_id, started_at, status)
+     VALUES ($1,$2,$3,now(),'em_curso')`,
+    id,
+    input.serviceId,
+    input.mechanicId,
+  );
+  return id;
+}
+
+export async function closeWorkSession(
+  context: SessionContext,
+  sessionId: string,
+  status: string,
+) {
+  const db = await withWorkshopSchema(context);
+  await db.execute(
+    `UPDATE ${db.table("work_sessions")}
+     SET ended_at = now(),
+         duration_seconds = GREATEST(0, ROUND(EXTRACT(EPOCH FROM (now() - started_at)))::integer),
+         status = $2
+     WHERE id = $1`,
+    sessionId,
+    status,
+  );
+}
+
+export async function insertWorkOrderPart(
+  context: SessionContext,
+  input: {
+    workOrderId: string;
+    description: string;
+    quantity: number;
+    unitCents: number;
+    vatRate: number;
+    netCents: number;
+    vatCents: number;
+    totalCents: number;
+  },
+) {
+  const db = await withWorkshopSchema(context);
+  const id = randomUUID();
+  await db.execute(
+    `INSERT INTO ${db.table("work_order_parts")}
+      (id, work_order_id, description, quantity, unit_cents, vat_rate, net_cents, vat_cents, total_cents, created_at)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,now())`,
+    id,
+    input.workOrderId,
+    input.description,
+    input.quantity,
+    input.unitCents,
+    input.vatRate,
+    input.netCents,
+    input.vatCents,
+    input.totalCents,
+  );
+  return id;
+}
+
+export async function insertWorkOrderPhoto(
+  context: SessionContext,
+  input: {
+    id: string;
+    workOrderId: string;
+    kind: string;
+    storageKey: string;
+    mimeType: string;
+  },
+) {
+  const db = await withWorkshopSchema(context);
+  await db.execute(
+    `INSERT INTO ${db.table("work_order_photos")}
+      (id, work_order_id, kind, storage_key, mime_type, created_at)
+     VALUES ($1,$2,$3,$4,$5,now())`,
+    input.id,
+    input.workOrderId,
+    input.kind,
+    input.storageKey,
+    input.mimeType,
+  );
+}
+
+export async function insertWorkOrderDamage(
+  context: SessionContext,
+  input: { workOrderId: string; description: string; photoId: string | null },
+) {
+  const db = await withWorkshopSchema(context);
+  const id = randomUUID();
+  await db.execute(
+    `INSERT INTO ${db.table("work_order_damages")}
+      (id, work_order_id, description, photo_id, created_at)
+     VALUES ($1,$2,$3,$4,now())`,
+    id,
+    input.workOrderId,
+    input.description,
+    input.photoId,
+  );
+  return id;
+}
+
+export async function recalculateWorkOrderTotals(
+  context: SessionContext,
+  workOrderId: string,
+) {
+  const db = await withWorkshopSchema(context);
+  const services = await listWorkOrderServices(context, workOrderId);
+  const parts = await listWorkOrderParts(context, workOrderId);
+  const laborCents = services.reduce(
+    (sum, line) => sum + Math.round((line.final_labor_cents ?? line.labor_cents) * Number(line.quantity)),
+    0,
+  );
+  const serviceParts = services.reduce(
+    (sum, line) => sum + Math.round((line.final_parts_cents ?? line.parts_cents) * Number(line.quantity)),
+    0,
+  );
+  const extraParts = parts.reduce((sum, part) => sum + part.net_cents, 0);
+  const discountCents = services.reduce((sum, line) => sum + line.discount_cents, 0);
+  const netCents =
+    services.reduce((sum, line) => sum + line.net_cents, 0) + extraParts;
+  const vatCents =
+    services.reduce((sum, line) => sum + line.vat_cents, 0) +
+    parts.reduce((sum, part) => sum + part.vat_cents, 0);
+  await db.execute(
+    `UPDATE ${db.table("work_orders")}
+     SET labor_cents = $2,
+         parts_cents = $3,
+         discount_cents = $4,
+         net_cents = $5,
+         vat_cents = $6,
+         total_cents = $7,
+         updated_at = now()
+     WHERE id = $1`,
+    workOrderId,
+    laborCents,
+    serviceParts + extraParts,
+    discountCents,
+    netCents,
+    vatCents,
+    netCents + vatCents,
+  );
+}

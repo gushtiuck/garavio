@@ -15,12 +15,14 @@ export function QuoteStatusActions({
   canWrite,
   canApprove,
   workOrderNumber,
+  workOrderId,
 }: {
   quoteId: string;
   status: string;
   canWrite: boolean;
   canApprove: boolean;
   workOrderNumber: string | null;
+  workOrderId: string | null;
 }) {
   return (
     <div className="space-y-3">
@@ -70,10 +72,13 @@ export function QuoteStatusActions({
           <input type="hidden" name="id" value={quoteId} />
         </ActionForm>
       ) : null}
-      {workOrderNumber ? (
+      {workOrderNumber && workOrderId ? (
         <p className="text-sm text-slate-600">
-          Folha de obra gerada: {workOrderNumber}. A receção e as sessões de
-          trabalho ficam para a fase seguinte.
+          Folha de obra gerada:{" "}
+          <a href={`/folhas/${workOrderId}`} className="font-medium">
+            {workOrderNumber}
+          </a>
+          . A receção do veículo faz-se nessa ficha ou em Receção.
         </p>
       ) : null}
     </div>

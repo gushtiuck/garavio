@@ -1,0 +1,421 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { z } from "zod";
+import { writeAuditLog } from "@/lib/audit";
+import { eurosToCents } from "@/lib/money";
+import { normalizePlate } from "@/lib/plate";
+import { PERMISSIONS } from "@/lib/permissions";
+import { calculateQuoteLine } from "@/lib/quotes";
+import { isWorkOrderOpen, sessionDurationSeconds } from "@/lib/work-orders";
+import { requirePermission } from "@/lib/session-context";
+import { emptyToNull } from "@/lib/workshop-db";
+import { currentOwnerId, getAppointment } from "@/modules/appointments/repo";
+import { getService } from "@/modules/catalog/repo";
+import { getCustomer } from "@/modules/customers/repo";
+import { findMechanicByUserId, getMechanic } from "@/modules/mechanics/repo";
+import { getVehicle, recordVehicleMileage } from "@/modules/vehicles/repo";
+import { minutesFromSeconds } from "@/lib/estimates";
+import { recordWorkOrderActuals } from "@/modules/estimates/engine";
+import {
+  closeWorkSession,
+  findOpenSessionForMechanic,
+  findOpenSessionForService,
+  getWorkOrder,
+  getWorkOrderService,
+  insertWorkOrder,
+  insertWorkOrderDamage,
+  insertWorkOrderEvent,
+  insertWorkOrderPart,
+  insertWorkSession,
+  listWorkOrderServices,
+  listWorkSessions,
+  recalculateWorkOrderTotals,
+  updateWorkOrderReception,
+  updateWorkOrderServiceStatus,
+  updateWorkOrderStatus,
+} from "@/modules/work-orders/repo";
+
+const receptionSchema = z.object({
+  customerId: z.string().uuid("Escolha o cliente."),
+  vehicleId: z.string().uuid("Escolha o veículo."),
+  workOrderId: z.string().uuid().nullable(),
+  appointmentId: z.string().uuid().nullable(),
+  mechanicId: z.string().uuid().nullable(),
+  plateConfirmation: z.string().min(1, "Confirme a matrícula."),
+  mileageIn: z.coerce.number().int().min(0, "Indique a quilometragem."),
+  receivedAt: z.string().min(1, "Indique a data e hora de entrada."),
+  promisedAt: z.string().nullable(),
+  damageNotes: z.string().nullable(),
+  notes: z.string().nullable(),
+});
+
+function refreshWorkOrders(id?: string) {
+  revalidatePath("/folhas");
+  revalidatePath("/rececao");
+  revalidatePath("/painel");
+  if (id) {
+    revalidatePath(`/folhas/${id}`);
+  }
+}
+
+async function audit(
+  context: Awaited<ReturnType<typeof requirePermission>>,
+  action: string,
+  entityId: string,
+) {
+  await writeAuditLog({
+    tenantId: context.tenantId,
+    workshopId: context.workshopId,
+    userId: context.userId,
+    action,
+    entity: "work_order",
+    entityId,
+  });
+}
+
+export async function receiveVehicleAction(formData: FormData) {
+  const context = await requirePermission(PERMISSIONS.WORK_ORDERS_WRITE);
+  const parsed = receptionSchema.safeParse({
+    customerId: formData.get("customerId"),
+    vehicleId: formData.get("vehicleId"),
+    workOrderId: emptyToNull(formData.get("workOrderId")),
+    appointmentId: emptyToNull(formData.get("appointmentId")),
+    mechanicId: emptyToNull(formData.get("mechanicId")),
+    plateConfirmation: String(formData.get("plateConfirmation") ?? ""),
+    mileageIn: formData.get("mileageIn"),
+    receivedAt: formData.get("receivedAt"),
+    promisedAt: emptyToNull(formData.get("promisedAt")),
+    damageNotes: emptyToNull(formData.get("damageNotes")),
+    notes: emptyToNull(formData.get("notes")),
+  });
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? "Dados inválidos." };
+  }
+
+  const [customer, vehicle, ownerId, appointment, mechanic] = await Promise.all([
+    getCustomer(context, parsed.data.customerId),
+    getVehicle(context, parsed.data.vehicleId),
+    currentOwnerId(context, parsed.data.vehicleId),
+    parsed.data.appointmentId
+      ? getAppointment(context, parsed.data.appointmentId)
+      : Promise.resolve(null),
+    parsed.data.mechanicId
+      ? getMechanic(context, parsed.data.mechanicId)
+      : Promise.resolve(null),
+  ]);
+
+  if (!customer) return { error: "Cliente não encontrado." };
+  if (!vehicle) return { error: "Veículo não encontrado." };
+  if (ownerId && ownerId !== customer.id) {
+    return { error: "O veículo não pertence ao cliente selecionado." };
+  }
+  if (normalizePlate(parsed.data.plateConfirmation) !== vehicle.plate_normalized) {
+    return { error: "A matrícula confirmada não coincide com a do veículo." };
+  }
+  if (parsed.data.appointmentId && !appointment) {
+    return { error: "Marcação não encontrada." };
+  }
+  if (
+    appointment &&
+    (appointment.customer_id !== customer.id || appointment.vehicle_id !== vehicle.id)
+  ) {
+    return { error: "A marcação não corresponde ao cliente e ao veículo." };
+  }
+  if (parsed.data.mechanicId && !mechanic) {
+    return { error: "Mecânico não encontrado." };
+  }
+
+  let workOrderId = parsed.data.workOrderId;
+  if (workOrderId) {
+    const existing = await getWorkOrder(context, workOrderId);
+    if (!existing) return { error: "Folha de obra não encontrada." };
+    if (!isWorkOrderOpen(existing.status)) {
+      return { error: "Esta folha de obra já está concluída." };
+    }
+    if (existing.customer_id !== customer.id || existing.vehicle_id !== vehicle.id) {
+      return { error: "A folha de obra não corresponde ao cliente e ao veículo." };
+    }
+  } else {
+    const serviceIds = formData.getAll("serviceIds").map(String).filter(Boolean);
+    const services = [];
+    for (const serviceId of serviceIds) {
+      const service = await getService(context, serviceId);
+      if (!service) {
+        return { error: "Um dos serviços pedidos já não existe." };
+      }
+      services.push({
+        serviceId: service.id,
+        description: service.name,
+        quantity: 1,
+        estimatedMinutes: service.default_duration_minutes,
+        laborCents: service.default_price_cents,
+        partsDescription: null,
+        partsCents: 0,
+        discountCents: 0,
+        vatRate: Number(service.vat_rate),
+      });
+    }
+    if (services.length === 0) {
+      return { error: "Escolha pelo menos um serviço ou uma folha já aberta." };
+    }
+    const created = await insertWorkOrder(context, {
+      customerId: customer.id,
+      vehicleId: vehicle.id,
+      appointmentId: parsed.data.appointmentId,
+      quoteId: null,
+      notes: parsed.data.notes,
+      services,
+    });
+    workOrderId = created.id;
+  }
+
+  await recordVehicleMileage(context, vehicle.id, parsed.data.mileageIn);
+  await updateWorkOrderReception(context, workOrderId, {
+    appointmentId: parsed.data.appointmentId,
+    mechanicId: parsed.data.mechanicId,
+    mileageIn: parsed.data.mileageIn,
+    receivedAt: parsed.data.receivedAt,
+    promisedAt: parsed.data.promisedAt,
+    plateConfirmed: true,
+    damageNotes: parsed.data.damageNotes,
+    notes: parsed.data.notes,
+  });
+  await insertWorkOrderEvent(
+    context,
+    workOrderId,
+    "folha.receber",
+    `Entrada com ${parsed.data.mileageIn} km`,
+  );
+  await audit(context, "work_order.receive", workOrderId);
+  refreshWorkOrders(workOrderId);
+  redirect(`/folhas/${workOrderId}`);
+}
+
+async function resolveMechanicId(
+  context: Awaited<ReturnType<typeof requirePermission>>,
+  requestedId: string | null,
+) {
+  if (requestedId) {
+    const mechanic = await getMechanic(context, requestedId);
+    return mechanic?.id ?? null;
+  }
+  const linked = await findMechanicByUserId(context, context.userId);
+  return linked?.id ?? null;
+}
+
+async function refreshServiceMinutes(
+  context: Awaited<ReturnType<typeof requirePermission>>,
+  serviceId: string,
+) {
+  const sessions = (await listWorkSessions(context, (await getWorkOrderService(context, serviceId))!.work_order_id))
+    .filter((session) => session.work_order_service_id === serviceId && session.ended_at);
+  const seconds = sessions.reduce(
+    (sum, session) =>
+      sum + (session.duration_seconds ?? sessionDurationSeconds(session.started_at, session.ended_at)),
+    0,
+  );
+  return { seconds, minutes: minutesFromSeconds(seconds) };
+}
+
+export async function startWorkSessionAction(formData: FormData) {
+  const context = await requirePermission(PERMISSIONS.WORK_ORDERS_EXECUTE);
+  const serviceId = String(formData.get("serviceId") ?? "");
+  const service = await getWorkOrderService(context, serviceId);
+  if (!service) return { error: "Serviço da folha não encontrado." };
+  const workOrder = await getWorkOrder(context, service.work_order_id);
+  if (!workOrder || !isWorkOrderOpen(workOrder.status)) {
+    return { error: "A folha de obra já não permite iniciar trabalho." };
+  }
+  if (workOrder.status === "aberta") {
+    return { error: "Receba o veículo antes de iniciar o trabalho." };
+  }
+  if (service.status === "concluido") {
+    return { error: "Este serviço já está concluído." };
+  }
+
+  const mechanicId = await resolveMechanicId(
+    context,
+    emptyToNull(formData.get("mechanicId")),
+  );
+  if (!mechanicId) {
+    return { error: "Escolha o mecânico que vai executar o serviço." };
+  }
+  if (await findOpenSessionForMechanic(context, mechanicId)) {
+    return { error: "Este mecânico já tem uma sessão em curso." };
+  }
+  if (await findOpenSessionForService(context, service.id)) {
+    return { error: "Este serviço já tem uma sessão em curso." };
+  }
+
+  await insertWorkSession(context, { serviceId: service.id, mechanicId });
+  await updateWorkOrderServiceStatus(context, service.id, {
+    status: "em_execucao",
+    mechanicId,
+  });
+  await updateWorkOrderStatus(context, workOrder.id, "em_execucao");
+  await insertWorkOrderEvent(context, workOrder.id, "folha.iniciar", service.description);
+  await audit(context, "work_order.start", workOrder.id);
+  refreshWorkOrders(workOrder.id);
+  return { ok: true };
+}
+
+export async function pauseWorkSessionAction(formData: FormData) {
+  const context = await requirePermission(PERMISSIONS.WORK_ORDERS_EXECUTE);
+  const serviceId = String(formData.get("serviceId") ?? "");
+  const service = await getWorkOrderService(context, serviceId);
+  if (!service) return { error: "Serviço da folha não encontrado." };
+  const session = await findOpenSessionForService(context, service.id);
+  if (!session) return { error: "Não há sessão em curso neste serviço." };
+
+  await closeWorkSession(context, session.id, "pausada");
+  const actual = await refreshServiceMinutes(context, service.id);
+  await updateWorkOrderServiceStatus(context, service.id, {
+    status: "pausado",
+    actualMinutes: actual.minutes,
+    actualSeconds: actual.seconds,
+  });
+
+  const siblings = await listWorkOrderServices(context, service.work_order_id);
+  const stillRunning = siblings.some(
+    (item) => item.id !== service.id && item.status === "em_execucao",
+  );
+  if (!stillRunning) {
+    await updateWorkOrderStatus(context, service.work_order_id, "pausada");
+  }
+  await insertWorkOrderEvent(context, service.work_order_id, "folha.pausar", service.description);
+  await audit(context, "work_order.pause", service.work_order_id);
+  refreshWorkOrders(service.work_order_id);
+  return { ok: true };
+}
+
+export async function completeWorkServiceAction(formData: FormData) {
+  const context = await requirePermission(PERMISSIONS.WORK_ORDERS_EXECUTE);
+  const serviceId = String(formData.get("serviceId") ?? "");
+  const service = await getWorkOrderService(context, serviceId);
+  if (!service) return { error: "Serviço da folha não encontrado." };
+  const session = await findOpenSessionForService(context, service.id);
+  if (session) {
+    await closeWorkSession(context, session.id, "concluida");
+  }
+  const actual = await refreshServiceMinutes(context, service.id);
+  await updateWorkOrderServiceStatus(context, service.id, {
+    status: "concluido",
+    actualMinutes: actual.minutes,
+    actualSeconds: actual.seconds,
+  });
+  await insertWorkOrderEvent(context, service.work_order_id, "folha.servico.concluir", service.description);
+  await audit(context, "work_order.service.complete", service.work_order_id);
+  refreshWorkOrders(service.work_order_id);
+  return { ok: true };
+}
+
+export async function completeWorkOrderAction(formData: FormData) {
+  const context = await requirePermission(PERMISSIONS.WORK_ORDERS_WRITE);
+  const id = String(formData.get("id") ?? "");
+  const workOrder = await getWorkOrder(context, id);
+  if (!workOrder) return { error: "Folha de obra não encontrada." };
+  if (!isWorkOrderOpen(workOrder.status)) {
+    return { error: "Esta folha de obra já está concluída." };
+  }
+  const services = await listWorkOrderServices(context, id);
+  if (services.some((service) => service.status !== "concluido")) {
+    return { error: "Conclua todos os serviços antes de fechar a folha." };
+  }
+  const sessions = await listWorkSessions(context, id);
+  if (sessions.some((session) => session.status === "em_curso")) {
+    return { error: "Ainda há sessões de trabalho em curso." };
+  }
+  for (const service of services) {
+    const actual = await refreshServiceMinutes(context, service.id);
+    await updateWorkOrderServiceStatus(context, service.id, {
+      status: "concluido",
+      actualMinutes: actual.minutes,
+      actualSeconds: actual.seconds,
+    });
+  }
+  const completedServices = await listWorkOrderServices(context, id);
+  await updateWorkOrderStatus(context, id, "concluida", new Date().toISOString());
+  await recordWorkOrderActuals(context, {
+    quoteId: workOrder.quote_id,
+    services: completedServices.map((service) => ({
+      serviceId: service.service_id,
+      actualMinutes: service.actual_minutes,
+      laborCents: service.final_labor_cents ?? service.labor_cents,
+      partsCents: service.final_parts_cents ?? service.parts_cents,
+    })),
+  });
+  await insertWorkOrderEvent(context, id, "folha.concluir", workOrder.number);
+  await audit(context, "work_order.complete", id);
+  refreshWorkOrders(id);
+  return { ok: true };
+}
+
+export async function addWorkOrderPartAction(formData: FormData) {
+  const context = await requirePermission(PERMISSIONS.WORK_ORDERS_WRITE);
+  const workOrderId = String(formData.get("workOrderId") ?? "");
+  const workOrder = await getWorkOrder(context, workOrderId);
+  if (!workOrder || !isWorkOrderOpen(workOrder.status)) {
+    return { error: "A folha de obra já não permite acrescentar peças." };
+  }
+  const description = String(formData.get("description") ?? "").trim();
+  if (!description) return { error: "Indique a peça." };
+
+  try {
+    const quantity = Number.parseFloat(String(formData.get("quantity") ?? "1").replace(",", "."));
+    const vatRate = Number.parseFloat(String(formData.get("vatRate") ?? "23").replace(",", "."));
+    const unitCents = eurosToCents(String(formData.get("unitPrice") ?? "0"));
+    if (!Number.isFinite(quantity) || quantity <= 0) {
+      return { error: "A quantidade da peça é inválida." };
+    }
+    const line = calculateQuoteLine({
+      serviceId: null,
+      description,
+      quantity,
+      estimatedMinutes: 0,
+      laborCents: 0,
+      partsDescription: description,
+      partsCents: unitCents,
+      discountCents: 0,
+      vatRate,
+    });
+    await insertWorkOrderPart(context, {
+      workOrderId,
+      description,
+      quantity,
+      unitCents,
+      vatRate,
+      netCents: line.netCents,
+      vatCents: line.vatCents,
+      totalCents: line.totalCents,
+    });
+    await recalculateWorkOrderTotals(context, workOrderId);
+    await insertWorkOrderEvent(context, workOrderId, "folha.peca", description);
+    await audit(context, "work_order.part.add", workOrderId);
+    refreshWorkOrders(workOrderId);
+    return { ok: true };
+  } catch {
+    return { error: "O preço da peça é inválido." };
+  }
+}
+
+export async function addWorkOrderDamageAction(formData: FormData) {
+  const context = await requirePermission(PERMISSIONS.WORK_ORDERS_WRITE);
+  const workOrderId = String(formData.get("workOrderId") ?? "");
+  const workOrder = await getWorkOrder(context, workOrderId);
+  if (!workOrder || !isWorkOrderOpen(workOrder.status)) {
+    return { error: "A folha de obra já não permite registar danos." };
+  }
+  const description = String(formData.get("description") ?? "").trim();
+  if (!description) return { error: "Descreva o dano." };
+  await insertWorkOrderDamage(context, {
+    workOrderId,
+    description,
+    photoId: emptyToNull(formData.get("photoId")),
+  });
+  await insertWorkOrderEvent(context, workOrderId, "folha.dano", description);
+  await audit(context, "work_order.damage.add", workOrderId);
+  refreshWorkOrders(workOrderId);
+  return { ok: true };
+}

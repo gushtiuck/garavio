@@ -1,4 +1,4 @@
-export const WORKSHOP_SCHEMA_VERSION = "4";
+export const WORKSHOP_SCHEMA_VERSION = "7";
 
 export const WORKSHOP_TABLES = [
   "customers",
@@ -18,6 +18,13 @@ export const WORKSHOP_TABLES = [
   "quote_lines",
   "work_orders",
   "work_order_services",
+  "work_order_parts",
+  "work_order_photos",
+  "work_order_damages",
+  "work_order_events",
+  "work_sessions",
+  "service_time_estimates",
+  "service_price_estimates",
 ] as const;
 
 export function workshopOperationalStatements(schemaName: string) {
@@ -236,10 +243,18 @@ export function workshopOperationalStatements(schemaName: string) {
       id uuid PRIMARY KEY,
       number text NOT NULL,
       quote_id uuid REFERENCES ${s}.quotes(id),
+      appointment_id uuid REFERENCES ${s}.appointments(id) ON DELETE SET NULL,
       customer_id uuid NOT NULL REFERENCES ${s}.customers(id),
       vehicle_id uuid NOT NULL REFERENCES ${s}.vehicles(id),
+      mechanic_id uuid REFERENCES ${s}.mechanics(id),
       status text NOT NULL DEFAULT 'aberta',
       notes text,
+      damage_notes text,
+      plate_confirmed boolean NOT NULL DEFAULT false,
+      mileage_in integer,
+      received_at timestamptz,
+      promised_at timestamptz,
+      completed_at timestamptz,
       labor_cents integer NOT NULL DEFAULT 0,
       parts_cents integer NOT NULL DEFAULT 0,
       discount_cents integer NOT NULL DEFAULT 0,
@@ -252,6 +267,14 @@ export function workshopOperationalStatements(schemaName: string) {
     `CREATE UNIQUE INDEX IF NOT EXISTS work_orders_number_uidx ON ${s}.work_orders (number)`,
     `CREATE UNIQUE INDEX IF NOT EXISTS work_orders_quote_uidx
       ON ${s}.work_orders (quote_id) WHERE quote_id IS NOT NULL`,
+    `ALTER TABLE ${s}.work_orders ADD COLUMN IF NOT EXISTS appointment_id uuid REFERENCES ${s}.appointments(id) ON DELETE SET NULL`,
+    `ALTER TABLE ${s}.work_orders ADD COLUMN IF NOT EXISTS mechanic_id uuid REFERENCES ${s}.mechanics(id)`,
+    `ALTER TABLE ${s}.work_orders ADD COLUMN IF NOT EXISTS damage_notes text`,
+    `ALTER TABLE ${s}.work_orders ADD COLUMN IF NOT EXISTS plate_confirmed boolean NOT NULL DEFAULT false`,
+    `ALTER TABLE ${s}.work_orders ADD COLUMN IF NOT EXISTS mileage_in integer`,
+    `ALTER TABLE ${s}.work_orders ADD COLUMN IF NOT EXISTS received_at timestamptz`,
+    `ALTER TABLE ${s}.work_orders ADD COLUMN IF NOT EXISTS promised_at timestamptz`,
+    `ALTER TABLE ${s}.work_orders ADD COLUMN IF NOT EXISTS completed_at timestamptz`,
     `CREATE TABLE IF NOT EXISTS ${s}.work_order_services (
       id uuid PRIMARY KEY,
       work_order_id uuid NOT NULL REFERENCES ${s}.work_orders(id) ON DELETE CASCADE,
@@ -259,15 +282,124 @@ export function workshopOperationalStatements(schemaName: string) {
       description text NOT NULL,
       quantity numeric(10,2) NOT NULL DEFAULT 1,
       estimated_minutes integer NOT NULL DEFAULT 0,
+      approved_minutes integer NOT NULL DEFAULT 0,
+      actual_minutes integer NOT NULL DEFAULT 0,
       labor_cents integer NOT NULL DEFAULT 0,
+      final_labor_cents integer,
       parts_description text,
       parts_cents integer NOT NULL DEFAULT 0,
+      final_parts_cents integer,
       discount_cents integer NOT NULL DEFAULT 0,
       vat_rate numeric(5,2) NOT NULL DEFAULT 23.00,
       net_cents integer NOT NULL DEFAULT 0,
       vat_cents integer NOT NULL DEFAULT 0,
       total_cents integer NOT NULL DEFAULT 0,
+      mechanic_id uuid REFERENCES ${s}.mechanics(id),
+      status text NOT NULL DEFAULT 'pendente',
       sort_order integer NOT NULL DEFAULT 0
     )`,
+    `ALTER TABLE ${s}.work_order_services ADD COLUMN IF NOT EXISTS approved_minutes integer NOT NULL DEFAULT 0`,
+    `ALTER TABLE ${s}.work_order_services ADD COLUMN IF NOT EXISTS actual_minutes integer NOT NULL DEFAULT 0`,
+    `ALTER TABLE ${s}.work_order_services ADD COLUMN IF NOT EXISTS final_labor_cents integer`,
+    `ALTER TABLE ${s}.work_order_services ADD COLUMN IF NOT EXISTS final_parts_cents integer`,
+    `ALTER TABLE ${s}.work_order_services ADD COLUMN IF NOT EXISTS mechanic_id uuid REFERENCES ${s}.mechanics(id)`,
+    `ALTER TABLE ${s}.work_order_services ADD COLUMN IF NOT EXISTS status text NOT NULL DEFAULT 'pendente'`,
+    `UPDATE ${s}.work_order_services
+      SET approved_minutes = estimated_minutes
+      WHERE approved_minutes = 0 AND estimated_minutes > 0`,
+    `CREATE TABLE IF NOT EXISTS ${s}.work_order_parts (
+      id uuid PRIMARY KEY,
+      work_order_id uuid NOT NULL REFERENCES ${s}.work_orders(id) ON DELETE CASCADE,
+      description text NOT NULL,
+      quantity numeric(10,2) NOT NULL DEFAULT 1,
+      unit_cents integer NOT NULL DEFAULT 0,
+      vat_rate numeric(5,2) NOT NULL DEFAULT 23.00,
+      net_cents integer NOT NULL DEFAULT 0,
+      vat_cents integer NOT NULL DEFAULT 0,
+      total_cents integer NOT NULL DEFAULT 0,
+      created_at timestamptz NOT NULL DEFAULT now()
+    )`,
+    `CREATE INDEX IF NOT EXISTS work_order_parts_order_idx ON ${s}.work_order_parts (work_order_id)`,
+    `CREATE TABLE IF NOT EXISTS ${s}.work_order_photos (
+      id uuid PRIMARY KEY,
+      work_order_id uuid NOT NULL REFERENCES ${s}.work_orders(id) ON DELETE CASCADE,
+      kind text NOT NULL,
+      storage_key text NOT NULL,
+      mime_type text NOT NULL,
+      created_at timestamptz NOT NULL DEFAULT now()
+    )`,
+    `CREATE INDEX IF NOT EXISTS work_order_photos_order_idx ON ${s}.work_order_photos (work_order_id)`,
+    `CREATE TABLE IF NOT EXISTS ${s}.work_order_damages (
+      id uuid PRIMARY KEY,
+      work_order_id uuid NOT NULL REFERENCES ${s}.work_orders(id) ON DELETE CASCADE,
+      description text NOT NULL,
+      photo_id uuid REFERENCES ${s}.work_order_photos(id) ON DELETE SET NULL,
+      created_at timestamptz NOT NULL DEFAULT now()
+    )`,
+    `CREATE TABLE IF NOT EXISTS ${s}.work_order_events (
+      id uuid PRIMARY KEY,
+      work_order_id uuid NOT NULL REFERENCES ${s}.work_orders(id) ON DELETE CASCADE,
+      user_id uuid,
+      action text NOT NULL,
+      details text,
+      created_at timestamptz NOT NULL DEFAULT now()
+    )`,
+    `CREATE INDEX IF NOT EXISTS work_order_events_order_idx ON ${s}.work_order_events (work_order_id, created_at)`,
+    `CREATE TABLE IF NOT EXISTS ${s}.work_sessions (
+      id uuid PRIMARY KEY,
+      work_order_service_id uuid NOT NULL REFERENCES ${s}.work_order_services(id) ON DELETE CASCADE,
+      mechanic_id uuid NOT NULL REFERENCES ${s}.mechanics(id),
+      started_at timestamptz NOT NULL,
+      ended_at timestamptz,
+      duration_seconds integer,
+      status text NOT NULL DEFAULT 'em_curso'
+    )`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS work_sessions_open_mechanic_uidx
+      ON ${s}.work_sessions (mechanic_id) WHERE status = 'em_curso'`,
+    `CREATE INDEX IF NOT EXISTS work_sessions_service_idx ON ${s}.work_sessions (work_order_service_id)`,
+    `ALTER TABLE ${s}.work_order_services ADD COLUMN IF NOT EXISTS actual_seconds integer NOT NULL DEFAULT 0`,
+    `ALTER TABLE ${s}.work_order_services ADD COLUMN IF NOT EXISTS estimate_excluded boolean NOT NULL DEFAULT false`,
+    `CREATE TABLE IF NOT EXISTS ${s}.service_time_estimates (
+      id uuid PRIMARY KEY,
+      service_id uuid REFERENCES ${s}.service_catalog(id),
+      vehicle_id uuid REFERENCES ${s}.vehicles(id),
+      quote_id uuid REFERENCES ${s}.quotes(id) ON DELETE SET NULL,
+      work_order_service_id uuid REFERENCES ${s}.work_order_services(id) ON DELETE SET NULL,
+      suggested_minutes integer NOT NULL,
+      chosen_minutes integer,
+      actual_minutes integer,
+      sample_count integer NOT NULL DEFAULT 0,
+      hierarchy_level text NOT NULL,
+      reliability text NOT NULL,
+      provisional boolean NOT NULL DEFAULT true,
+      algorithm_version text NOT NULL,
+      history_json text NOT NULL,
+      created_at timestamptz NOT NULL DEFAULT now()
+    )`,
+    `CREATE INDEX IF NOT EXISTS service_time_estimates_service_idx
+      ON ${s}.service_time_estimates (service_id, created_at)`,
+    `CREATE TABLE IF NOT EXISTS ${s}.service_price_estimates (
+      id uuid PRIMARY KEY,
+      service_id uuid REFERENCES ${s}.service_catalog(id),
+      vehicle_id uuid REFERENCES ${s}.vehicles(id),
+      quote_id uuid REFERENCES ${s}.quotes(id) ON DELETE SET NULL,
+      work_order_service_id uuid REFERENCES ${s}.work_order_services(id) ON DELETE SET NULL,
+      suggested_labor_cents integer NOT NULL,
+      suggested_parts_cents integer NOT NULL,
+      suggested_net_cents integer NOT NULL,
+      chosen_labor_cents integer,
+      chosen_parts_cents integer,
+      charged_labor_cents integer,
+      charged_parts_cents integer,
+      sample_count integer NOT NULL DEFAULT 0,
+      hierarchy_level text NOT NULL,
+      reliability text NOT NULL,
+      provisional boolean NOT NULL DEFAULT true,
+      algorithm_version text NOT NULL,
+      history_json text NOT NULL,
+      created_at timestamptz NOT NULL DEFAULT now()
+    )`,
+    `CREATE INDEX IF NOT EXISTS service_price_estimates_service_idx
+      ON ${s}.service_price_estimates (service_id, created_at)`,
   ];
 }

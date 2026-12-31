@@ -1,6 +1,6 @@
 # Garavio Manager
 
-Aplicação web self-hosted para gestão de oficinas automóveis. Esta versão inclui as fundações, os dados principais, as marcações e os orçamentos: linhas, IVA, snapshots, PDF, aprovação e conversão numa folha de obra mínima.
+Aplicação web self-hosted para gestão de oficinas automóveis. Esta versão inclui as fundações, os dados principais, as marcações, os orçamentos, as folhas de obra e as estimativas inteligentes de tempo e preço.
 
 ## Requisitos
 
@@ -44,7 +44,7 @@ A aplicação fica em `http://localhost:3000`. O seed só deve ser executado na 
 
 ## Isolamento
 
-A identidade, os papéis e o registo de oficinas vivem no schema `public`. Cada oficina recebe um schema PostgreSQL próprio, com o nome `ws_` seguido do UUID sem hífenes. Clientes, veículos, mecânicos, catálogo, disponibilidade, marcações, planeamento e orçamentos ficam nesse schema. A partir da Fase 3 uma instalação pode ter várias oficinas, limitadas por `MAX_WORKSHOPS`.
+A identidade, os papéis e o registo de oficinas vivem no schema `public`. Cada oficina recebe um schema PostgreSQL próprio, com o nome `ws_` seguido do UUID sem hífenes. Clientes, veículos, mecânicos, catálogo, disponibilidade, marcações, planeamento, orçamentos, folhas de obra e estimativas ficam nesse schema. A partir da Fase 3 uma instalação pode ter várias oficinas, limitadas por `MAX_WORKSHOPS`.
 
 ## Backups
 
@@ -60,7 +60,7 @@ Restauro:
 docker compose exec -T db psql -U garavio garavio < backup-garavio.sql
 ```
 
-Guarde também o volume `garavio_files`, reservado para fotografias e documentos nas fases seguintes.
+Guarde também o volume `garavio_files`. As fotografias da receção ficam nesse volume, fora da pasta pública, e só são servidas depois de autenticação. Em desenvolvimento local os ficheiros ficam em `FILES_DIR`, por omissão `./storage`.
 
 ## Testes
 
@@ -70,4 +70,4 @@ npm test
 
 ## Fases seguintes
 
-A receção, as sessões de trabalho e as folhas de obra completas ficam para a fase seguinte. A conversão de um orçamento aprovado cria apenas a folha mínima com os valores congelados. O envio por email ou WhatsApp ainda não está implementado: marcar como enviado só altera o estado. A identificação por fotografia e as consultas externas de matrícula ou VIN também ficam para fases posteriores. O calendário e o ecrã `/tv` atualizam por WebSocket, com atualização periódica se a ligação falhar.
+As estimativas usam a mediana de folhas concluídas e nunca atualizam o catálogo automaticamente. O operador pode sempre ajustar o tempo e o preço sugeridos. A confirmação digital da receção também fica para mais tarde. O envio por email ou WhatsApp ainda não está implementado: marcar como enviado só altera o estado. A identificação por fotografia e as consultas externas de matrícula ou VIN também ficam para fases posteriores. O calendário e o ecrã `/tv` atualizam por WebSocket, com atualização periódica se a ligação falhar.

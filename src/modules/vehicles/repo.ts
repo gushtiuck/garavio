@@ -251,6 +251,40 @@ export async function updateVehicle(
   }
 }
 
+export async function recordVehicleMileage(
+  context: SessionContext,
+  vehicleId: string,
+  mileage: number,
+) {
+  const db = await withWorkshopSchema(context);
+  const previous = await getVehicle(context, vehicleId);
+  if (!previous) {
+    throw new Error("Veículo não encontrado.");
+  }
+  if (previous.mileage === mileage) {
+    return;
+  }
+  const now = new Date();
+  await db.execute(
+    `UPDATE ${db.table("vehicles")}
+     SET mileage = $2, updated_at = $3
+     WHERE id = $1`,
+    vehicleId,
+    mileage,
+    now,
+  );
+  await db.execute(
+    `INSERT INTO ${db.table("vehicle_mileage_history")}
+      (id, vehicle_id, mileage, recorded_at, notes)
+     VALUES ($1,$2,$3,$4,$5)`,
+    randomUUID(),
+    vehicleId,
+    mileage,
+    now,
+    "Receção",
+  );
+}
+
 export async function changeVehicleOwner(
   context: SessionContext,
   vehicleId: string,

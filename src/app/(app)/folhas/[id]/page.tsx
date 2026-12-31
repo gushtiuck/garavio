@@ -1,0 +1,303 @@
+import { ActionForm, Field, TextArea } from "@/components/action-form";
+import { WorkOrderPhotoForm } from "@/components/work-order-photo-form";
+import { WorkSessionActions } from "@/components/work-session-actions";
+import { formatEuros } from "@/lib/money";
+import { hasPermission, PERMISSIONS } from "@/lib/permissions";
+import { requireSessionContext } from "@/lib/session-context";
+import {
+  formatDuration,
+  isWorkOrderOpen,
+  photoKindLabel,
+  sessionDurationSeconds,
+  stayDurationSeconds,
+  unionDurationSeconds,
+  workOrderServiceStatusLabel,
+  workOrderStatusLabel,
+} from "@/lib/work-orders";
+import { getCustomer } from "@/modules/customers/repo";
+import { listMechanics } from "@/modules/mechanics/repo";
+import { getVehicle } from "@/modules/vehicles/repo";
+import {
+  addWorkOrderDamageAction,
+  addWorkOrderPartAction,
+  completeWorkOrderAction,
+} from "@/modules/work-orders/actions";
+import { excludeEstimateSampleAction } from "@/modules/estimates/actions";
+import {
+  getWorkOrder,
+  listWorkOrderDamages,
+  listWorkOrderEvents,
+  listWorkOrderParts,
+  listWorkOrderPhotos,
+  listWorkOrderServices,
+  listWorkSessions,
+} from "@/modules/work-orders/repo";
+
+export const instant = false;
+
+function formatStamp(value: Date | string | null) {
+  if (!value) return "—";
+  const date = value instanceof Date ? value : new Date(value);
+  return new Intl.DateTimeFormat("pt-PT", {
+    dateStyle: "short",
+    timeStyle: "short",
+  }).format(date);
+}
+
+export default async function WorkOrderDetailPage({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
+  const context = await requireSessionContext();
+  if (!hasPermission(context.permissions, PERMISSIONS.WORK_ORDERS_READ)) {
+    return (
+      <p className="rounded-2xl bg-white p-5 text-sm text-slate-600 shadow-sm">
+        Não tem permissão para consultar folhas de obra.
+      </p>
+    );
+  }
+
+  const { id } = await params;
+  const workOrder = await getWorkOrder(context, id);
+  if (!workOrder) {
+    return (
+      <p className="rounded-2xl bg-white p-5 text-sm text-slate-600 shadow-sm">
+        Folha de obra não encontrada.
+      </p>
+    );
+  }
+
+  const [customer, vehicle, services, parts, photos, damages, sessions, events, mechanics] =
+    await Promise.all([
+      getCustomer(context, workOrder.customer_id),
+      getVehicle(context, workOrder.vehicle_id),
+      listWorkOrderServices(context, workOrder.id),
+      listWorkOrderParts(context, workOrder.id),
+      listWorkOrderPhotos(context, workOrder.id),
+      listWorkOrderDamages(context, workOrder.id),
+      listWorkSessions(context, workOrder.id),
+      listWorkOrderEvents(context, workOrder.id),
+      listMechanics(context),
+    ]);
+
+  const canWrite = hasPermission(context.permissions, PERMISSIONS.WORK_ORDERS_WRITE);
+  const canExecute = hasPermission(
+    context.permissions,
+    PERMISSIONS.WORK_ORDERS_EXECUTE,
+  );
+  const open = isWorkOrderOpen(workOrder.status);
+  const staySeconds = stayDurationSeconds(workOrder.received_at, workOrder.completed_at);
+  const executionSeconds = unionDurationSeconds(
+    sessions.map((session) => ({
+      startedAt: session.started_at,
+      endedAt: session.ended_at,
+    })),
+  );
+  const manHoursSeconds = sessions.reduce(
+    (sum, session) =>
+      sum +
+      (session.duration_seconds ??
+        sessionDurationSeconds(session.started_at, session.ended_at)),
+    0,
+  );
+  const waitSeconds = Math.max(0, staySeconds - executionSeconds);
+  const mechanicOptions = mechanics
+    .filter((item) => item.active)
+    .map((item) => ({ id: item.id, name: item.name }));
+
+  return (
+    <div className="space-y-4">
+      <section className="rounded-3xl bg-white p-5 shadow-sm">
+        <h2 className="text-xl font-semibold">{workOrder.number}</h2>
+        <p className="mt-1 text-sm text-slate-600">
+          {workOrderStatusLabel(workOrder.status)} · {customer?.name ?? "Cliente"} ·{" "}
+          {vehicle?.plate ?? "Veículo"}
+        </p>
+        <p className="mt-1 text-sm text-slate-600">
+          Entrada {formatStamp(workOrder.received_at)} · prevista{" "}
+          {formatStamp(workOrder.promised_at)} · conclusão{" "}
+          {formatStamp(workOrder.completed_at)}
+        </p>
+        <p className="mt-1 text-sm text-slate-600">
+          Quilometragem {workOrder.mileage_in ?? "—"} km ·{" "}
+          {formatEuros(workOrder.total_cents)}
+        </p>
+        {workOrder.damage_notes ? (
+          <p className="mt-2 text-sm text-slate-600">{workOrder.damage_notes}</p>
+        ) : null}
+        {canWrite && open ? (
+          <div className="mt-4">
+            <ActionForm action={completeWorkOrderAction} submitLabel="Concluir folha de obra">
+              <input type="hidden" name="id" value={workOrder.id} />
+            </ActionForm>
+          </div>
+        ) : null}
+      </section>
+
+      <section className="rounded-3xl bg-white p-5 shadow-sm">
+        <h3 className="text-lg font-semibold">Tempos</h3>
+        <ul className="mt-3 grid gap-2 text-sm text-slate-700 sm:grid-cols-2">
+          <li>Permanência: {formatDuration(staySeconds)}</li>
+          <li>Execução: {formatDuration(executionSeconds)}</li>
+          <li>Espera: {formatDuration(waitSeconds)}</li>
+          <li>Horas-homem: {formatDuration(manHoursSeconds)}</li>
+        </ul>
+      </section>
+
+      <section className="rounded-3xl bg-white p-5 shadow-sm">
+        <h3 className="text-lg font-semibold">Serviços</h3>
+        <div className="mt-3 space-y-4">
+          {services.map((service) => (
+            <article key={service.id} className="rounded-2xl border border-slate-200 p-3">
+              <p className="font-medium">{service.description}</p>
+              <p className="text-sm text-slate-600">
+                {workOrderServiceStatusLabel(service.status)} · estimado{" "}
+                {service.estimated_minutes} min · aprovado {service.approved_minutes} min ·
+                real{" "}
+                {formatDuration(
+                  sessions
+                    .filter((session) => session.work_order_service_id === service.id)
+                    .reduce(
+                      (sum, session) =>
+                        sum +
+                        (session.duration_seconds ??
+                          sessionDurationSeconds(session.started_at, session.ended_at)),
+                      0,
+                    ),
+                )}{" "}
+                · previsto {formatEuros(service.labor_cents)} · final{" "}
+                {formatEuros(service.final_labor_cents ?? service.labor_cents)}
+              </p>
+              {workOrder.status === "concluida" && canWrite ? (
+                <div className="mt-3">
+                  <ActionForm
+                    action={excludeEstimateSampleAction}
+                    submitLabel={
+                      service.estimate_excluded
+                        ? "Voltar a incluir nas estimativas"
+                        : "Sinalizar como excepcional"
+                    }
+                  >
+                    <input type="hidden" name="serviceId" value={service.id} />
+                    <input
+                      type="hidden"
+                      name="excluded"
+                      value={service.estimate_excluded ? "false" : "true"}
+                    />
+                    <p className="text-sm text-slate-600">
+                      {service.estimate_excluded
+                        ? "Este serviço está sinalizado e não entra nas estatísticas."
+                        : "O histórico mantém-se. A sinalização só retira esta execução das médias seguintes."}
+                    </p>
+                  </ActionForm>
+                </div>
+              ) : null}
+              {service.estimate_excluded ? (
+                <p className="mt-2 text-sm text-amber-700">
+                  Execução excepcional, excluída das estimativas.
+                </p>
+              ) : null}
+              {canExecute && open ? (
+                <WorkSessionActions
+                  serviceId={service.id}
+                  status={service.status}
+                  mechanics={mechanicOptions}
+                  defaultMechanicId={service.mechanic_id ?? workOrder.mechanic_id}
+                />
+              ) : null}
+            </article>
+          ))}
+        </div>
+      </section>
+
+      <section className="rounded-3xl bg-white p-5 shadow-sm">
+        <h3 className="text-lg font-semibold">Peças</h3>
+        <ul className="mt-3 divide-y divide-slate-100">
+          {parts.length === 0 ? (
+            <li className="py-2 text-sm text-slate-600">Ainda não há peças extra.</li>
+          ) : (
+            parts.map((part) => (
+              <li key={part.id} className="py-2 text-sm">
+                {part.description} · {Number(part.quantity)} · {formatEuros(part.total_cents)}
+              </li>
+            ))
+          )}
+        </ul>
+        {canWrite && open ? (
+          <div className="mt-4">
+            <ActionForm action={addWorkOrderPartAction} submitLabel="Adicionar peça">
+              <input type="hidden" name="workOrderId" value={workOrder.id} />
+              <Field label="Descrição" name="description" required />
+              <div className="grid gap-3 sm:grid-cols-3">
+                <Field label="Quantidade" name="quantity" defaultValue="1" />
+                <Field label="Preço unitário (€)" name="unitPrice" required />
+                <Field label="IVA (%)" name="vatRate" defaultValue="23" />
+              </div>
+            </ActionForm>
+          </div>
+        ) : null}
+      </section>
+
+      <section className="rounded-3xl bg-white p-5 shadow-sm">
+        <h3 className="text-lg font-semibold">Fotografias</h3>
+        <div className="mt-3 grid gap-3 sm:grid-cols-2">
+          {photos.map((photo) => (
+            <figure key={photo.id} className="overflow-hidden rounded-2xl border border-slate-200">
+              {/* Authenticated workshop photos are served by a private route. */}
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={`/api/folhas/${workOrder.id}/fotos/${photo.id}`}
+                alt={photoKindLabel(photo.kind)}
+                className="h-40 w-full object-cover"
+              />
+              <figcaption className="px-3 py-2 text-sm text-slate-600">
+                {photoKindLabel(photo.kind)}
+              </figcaption>
+            </figure>
+          ))}
+        </div>
+        {canWrite && open ? (
+          <div className="mt-4">
+            <WorkOrderPhotoForm workOrderId={workOrder.id} />
+          </div>
+        ) : null}
+      </section>
+
+      <section className="rounded-3xl bg-white p-5 shadow-sm">
+        <h3 className="text-lg font-semibold">Danos</h3>
+        <ul className="mt-3 divide-y divide-slate-100">
+          {damages.length === 0 ? (
+            <li className="py-2 text-sm text-slate-600">Sem danos registados.</li>
+          ) : (
+            damages.map((damage) => (
+              <li key={damage.id} className="py-2 text-sm">
+                {damage.description}
+              </li>
+            ))
+          )}
+        </ul>
+        {canWrite && open ? (
+          <div className="mt-4">
+            <ActionForm action={addWorkOrderDamageAction} submitLabel="Registar dano">
+              <input type="hidden" name="workOrderId" value={workOrder.id} />
+              <TextArea label="Descrição" name="description" />
+            </ActionForm>
+          </div>
+        ) : null}
+      </section>
+
+      <section className="rounded-3xl bg-white p-5 shadow-sm">
+        <h3 className="text-lg font-semibold">Histórico</h3>
+        <ul className="mt-3 divide-y divide-slate-100">
+          {events.map((event) => (
+            <li key={event.id} className="py-2 text-sm text-slate-600">
+              {formatStamp(event.created_at)} · {event.action}
+              {event.details ? ` · ${event.details}` : ""}
+            </li>
+          ))}
+        </ul>
+      </section>
+    </div>
+  );
+}

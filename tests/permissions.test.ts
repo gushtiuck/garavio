@@ -50,4 +50,34 @@ describe("permissões", () => {
       hasPermission(ROLE_PERMISSIONS.TV, PERMISSIONS.QUOTES_READ),
     ).toBe(false);
   });
+
+  it("separa receção e execução das folhas de obra", () => {
+    expect(
+      hasPermission(ROLE_PERMISSIONS.RECECIONISTA, PERMISSIONS.WORK_ORDERS_WRITE),
+    ).toBe(true);
+    expect(
+      hasPermission(ROLE_PERMISSIONS.RECECIONISTA, PERMISSIONS.WORK_ORDERS_EXECUTE),
+    ).toBe(false);
+    expect(
+      hasPermission(ROLE_PERMISSIONS.MECANICO, PERMISSIONS.WORK_ORDERS_EXECUTE),
+    ).toBe(true);
+    expect(
+      hasPermission(ROLE_PERMISSIONS.MECANICO, PERMISSIONS.WORK_ORDERS_WRITE),
+    ).toBe(false);
+  });
+
+  it("dá leitura de estimativas aos papéis operacionais e não à TV", () => {
+    expect(
+      hasPermission(ROLE_PERMISSIONS.GESTOR, PERMISSIONS.ESTIMATES_READ),
+    ).toBe(true);
+    expect(
+      hasPermission(ROLE_PERMISSIONS.RECECIONISTA, PERMISSIONS.ESTIMATES_READ),
+    ).toBe(true);
+    expect(
+      hasPermission(ROLE_PERMISSIONS.MECANICO, PERMISSIONS.ESTIMATES_READ),
+    ).toBe(true);
+    expect(
+      hasPermission(ROLE_PERMISSIONS.TV, PERMISSIONS.ESTIMATES_READ),
+    ).toBe(false);
+  });
 });
