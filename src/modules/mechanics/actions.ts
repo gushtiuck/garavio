@@ -1,0 +1,181 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { z } from "zod";
+import { writeAuditLog } from "@/lib/audit";
+import { PERMISSIONS } from "@/lib/permissions";
+import { requirePermission } from "@/lib/session-context";
+import { emptyToNull } from "@/lib/workshop-db";
+import {
+  getMechanic,
+  insertAbsence,
+  insertMechanic,
+  replaceAvailability,
+  updateMechanic,
+} from "@/modules/mechanics/repo";
+
+const timePattern = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+export async function createMechanicAction(formData: FormData) {
+  const context = await requirePermission(PERMISSIONS.MECHANICS_WRITE);
+  const parsed = z
+    .object({
+      name: z.string().trim().min(2, "Indique o nome do mecânico."),
+      phone: z.string().nullable(),
+      email: z.string().email("Email inválido.").nullable(),
+      notes: z.string().nullable(),
+    })
+    .safeParse({
+      name: formData.get("name"),
+      phone: emptyToNull(formData.get("phone")),
+      email: emptyToNull(formData.get("email")),
+      notes: emptyToNull(formData.get("notes")),
+    });
+
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? "Dados inválidos." };
+  }
+
+  const id = await insertMechanic(context, { ...parsed.data, userId: null });
+  await writeAuditLog({
+    tenantId: context.tenantId,
+    workshopId: context.workshopId,
+    userId: context.userId,
+    action: "mechanic.create",
+    entity: "mechanic",
+    entityId: id,
+  });
+  revalidatePath("/mecanicos");
+  redirect(`/mecanicos/${id}`);
+}
+
+export async function updateMechanicAction(formData: FormData) {
+  const context = await requirePermission(PERMISSIONS.MECHANICS_WRITE);
+  const id = String(formData.get("id") ?? "");
+  const mechanic = await getMechanic(context, id);
+  if (!mechanic) {
+    return { error: "Mecânico não encontrado." };
+  }
+
+  const parsed = z
+    .object({
+      name: z.string().trim().min(2, "Indique o nome do mecânico."),
+      phone: z.string().nullable(),
+      email: z.string().email("Email inválido.").nullable(),
+      notes: z.string().nullable(),
+    })
+    .safeParse({
+      name: formData.get("name"),
+      phone: emptyToNull(formData.get("phone")),
+      email: emptyToNull(formData.get("email")),
+      notes: emptyToNull(formData.get("notes")),
+    });
+
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? "Dados inválidos." };
+  }
+
+  await updateMechanic(context, id, {
+    ...parsed.data,
+    active: formData.get("active") === "on",
+  });
+  await writeAuditLog({
+    tenantId: context.tenantId,
+    workshopId: context.workshopId,
+    userId: context.userId,
+    action: "mechanic.update",
+    entity: "mechanic",
+    entityId: id,
+  });
+  revalidatePath("/mecanicos");
+  revalidatePath(`/mecanicos/${id}`);
+  return { ok: true };
+}
+
+export async function saveAvailabilityAction(formData: FormData) {
+  const context = await requirePermission(PERMISSIONS.AVAILABILITY_WRITE);
+  const mechanicId = String(formData.get("mechanicId") ?? "");
+  const mechanic = await getMechanic(context, mechanicId);
+  if (!mechanic) {
+    return { error: "Mecânico não encontrado." };
+  }
+
+  const slots = [];
+  for (let weekday = 1; weekday <= 7; weekday += 1) {
+    const startTime = emptyToNull(formData.get(`start_${weekday}`));
+    const endTime = emptyToNull(formData.get(`end_${weekday}`));
+    if (!startTime && !endTime) {
+      continue;
+    }
+    if (!startTime || !endTime || !timePattern.test(startTime) || !timePattern.test(endTime)) {
+      return { error: "Indique um horário válido para cada dia preenchido." };
+    }
+    slots.push({ weekday, startTime, endTime });
+  }
+
+  await replaceAvailability(context, mechanicId, slots);
+  await writeAuditLog({
+    tenantId: context.tenantId,
+    workshopId: context.workshopId,
+    userId: context.userId,
+    action: "mechanic.availability_update",
+    entity: "mechanic",
+    entityId: mechanicId,
+  });
+  revalidatePath("/disponibilidade");
+  revalidatePath(`/mecanicos/${mechanicId}`);
+  return { ok: true };
+}
+
+export async function createAbsenceAction(formData: FormData) {
+  const context = await requirePermission(PERMISSIONS.AVAILABILITY_WRITE);
+  const parsed = z
+    .object({
+      mechanicId: z.string().uuid("Escolha o mecânico."),
+      kind: z.enum(["ferias", "falta", "indisponibilidade"]),
+      startsAt: z.string().min(1, "Indique o início."),
+      endsAt: z.string().min(1, "Indique o fim."),
+      notes: z.string().nullable(),
+    })
+    .safeParse({
+      mechanicId: formData.get("mechanicId"),
+      kind: formData.get("kind"),
+      startsAt: formData.get("startsAt"),
+      endsAt: formData.get("endsAt"),
+      notes: emptyToNull(formData.get("notes")),
+    });
+
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? "Dados inválidos." };
+  }
+
+  const mechanic = await getMechanic(context, parsed.data.mechanicId);
+  if (!mechanic) {
+    return { error: "Mecânico não encontrado." };
+  }
+
+  const startsAt = new Date(parsed.data.startsAt);
+  const endsAt = new Date(parsed.data.endsAt);
+  if (!(startsAt < endsAt)) {
+    return { error: "O fim da ausência deve ser posterior ao início." };
+  }
+
+  const id = await insertAbsence(context, {
+    mechanicId: parsed.data.mechanicId,
+    kind: parsed.data.kind,
+    startsAt,
+    endsAt,
+    notes: parsed.data.notes,
+  });
+  await writeAuditLog({
+    tenantId: context.tenantId,
+    workshopId: context.workshopId,
+    userId: context.userId,
+    action: "mechanic.absence_create",
+    entity: "mechanic_absence",
+    entityId: id,
+  });
+  revalidatePath("/disponibilidade");
+  return { ok: true };
+}
