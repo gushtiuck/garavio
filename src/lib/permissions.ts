@@ -23,6 +23,9 @@ export const PERMISSIONS = {
   CAPACITY_READ: "capacity.read",
   TV_READ: "tv.read",
   TV_MANAGE: "tv.manage",
+  QUOTES_READ: "quotes.read",
+  QUOTES_WRITE: "quotes.write",
+  QUOTES_APPROVE: "quotes.approve",
 } as const;
 
 export type PermissionCode = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];
@@ -54,6 +57,9 @@ export const ROLE_PERMISSIONS: Record<string, PermissionCode[]> = {
     PERMISSIONS.CAPACITY_READ,
     PERMISSIONS.TV_READ,
     PERMISSIONS.TV_MANAGE,
+    PERMISSIONS.QUOTES_READ,
+    PERMISSIONS.QUOTES_WRITE,
+    PERMISSIONS.QUOTES_APPROVE,
   ],
   RECECIONISTA: [
     PERMISSIONS.DASHBOARD_READ,
@@ -70,6 +76,9 @@ export const ROLE_PERMISSIONS: Record<string, PermissionCode[]> = {
     PERMISSIONS.PLANNING_READ,
     PERMISSIONS.CAPACITY_READ,
     PERMISSIONS.TV_READ,
+    PERMISSIONS.QUOTES_READ,
+    PERMISSIONS.QUOTES_WRITE,
+    PERMISSIONS.QUOTES_APPROVE,
   ],
   MECANICO: [
     PERMISSIONS.DASHBOARD_READ,
@@ -79,6 +88,7 @@ export const ROLE_PERMISSIONS: Record<string, PermissionCode[]> = {
     PERMISSIONS.APPOINTMENTS_READ,
     PERMISSIONS.PLANNING_READ,
     PERMISSIONS.CAPACITY_READ,
+    PERMISSIONS.QUOTES_READ,
   ],
   TV: [PERMISSIONS.TV_READ],
 };

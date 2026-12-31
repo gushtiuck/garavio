@@ -1,6 +1,6 @@
 # Garavio Manager
 
-Aplicação web self-hosted para gestão de oficinas automóveis. Esta versão inclui as fundações, os dados principais e as marcações: calendário manhã/tarde, planeamento interno, capacidade e vista TV.
+Aplicação web self-hosted para gestão de oficinas automóveis. Esta versão inclui as fundações, os dados principais, as marcações e os orçamentos: linhas, IVA, snapshots, PDF, aprovação e conversão numa folha de obra mínima.
 
 ## Requisitos
 
@@ -44,7 +44,7 @@ A aplicação fica em `http://localhost:3000`. O seed só deve ser executado na 
 
 ## Isolamento
 
-A identidade, os papéis e o registo de oficinas vivem no schema `public`. Cada oficina recebe um schema PostgreSQL próprio, com o nome `ws_` seguido do UUID sem hífenes. Clientes, veículos, mecânicos, catálogo, disponibilidade, marcações e planeamento ficam nesse schema. A partir desta fase uma instalação pode ter várias oficinas, limitadas por `MAX_WORKSHOPS`.
+A identidade, os papéis e o registo de oficinas vivem no schema `public`. Cada oficina recebe um schema PostgreSQL próprio, com o nome `ws_` seguido do UUID sem hífenes. Clientes, veículos, mecânicos, catálogo, disponibilidade, marcações, planeamento e orçamentos ficam nesse schema. A partir da Fase 3 uma instalação pode ter várias oficinas, limitadas por `MAX_WORKSHOPS`.
 
 ## Backups
 
@@ -70,4 +70,4 @@ npm test
 
 ## Fases seguintes
 
-Orçamentos e folhas de obra ainda não fazem parte desta versão. A identificação por fotografia e as consultas externas de matrícula ou VIN também ficam para fases posteriores. O calendário e o ecrã `/tv` atualizam por WebSocket, com atualização periódica se a ligação falhar.
+A receção, as sessões de trabalho e as folhas de obra completas ficam para a fase seguinte. A conversão de um orçamento aprovado cria apenas a folha mínima com os valores congelados. O envio por email ou WhatsApp ainda não está implementado: marcar como enviado só altera o estado. A identificação por fotografia e as consultas externas de matrícula ou VIN também ficam para fases posteriores. O calendário e o ecrã `/tv` atualizam por WebSocket, com atualização periódica se a ligação falhar.

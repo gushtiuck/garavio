@@ -1,4 +1,4 @@
-export const WORKSHOP_SCHEMA_VERSION = "3";
+export const WORKSHOP_SCHEMA_VERSION = "4";
 
 export const WORKSHOP_TABLES = [
   "customers",
@@ -13,6 +13,11 @@ export const WORKSHOP_TABLES = [
   "appointments",
   "appointment_services",
   "work_schedules",
+  "document_counters",
+  "quotes",
+  "quote_lines",
+  "work_orders",
+  "work_order_services",
 ] as const;
 
 export function workshopOperationalStatements(schemaName: string) {
@@ -184,5 +189,85 @@ export function workshopOperationalStatements(schemaName: string) {
       ON ${s}.work_schedules (work_date, period)`,
     `CREATE INDEX IF NOT EXISTS work_schedules_appointment_idx
       ON ${s}.work_schedules (appointment_id)`,
+    `CREATE TABLE IF NOT EXISTS ${s}.document_counters (
+      name text PRIMARY KEY,
+      value integer NOT NULL
+    )`,
+    `CREATE TABLE IF NOT EXISTS ${s}.quotes (
+      id uuid PRIMARY KEY,
+      number text NOT NULL,
+      customer_id uuid NOT NULL REFERENCES ${s}.customers(id),
+      vehicle_id uuid NOT NULL REFERENCES ${s}.vehicles(id),
+      appointment_id uuid REFERENCES ${s}.appointments(id) ON DELETE SET NULL,
+      quote_date date NOT NULL,
+      valid_until date NOT NULL,
+      status text NOT NULL DEFAULT 'rascunho',
+      notes text,
+      labor_cents integer NOT NULL DEFAULT 0,
+      parts_cents integer NOT NULL DEFAULT 0,
+      discount_cents integer NOT NULL DEFAULT 0,
+      net_cents integer NOT NULL DEFAULT 0,
+      vat_cents integer NOT NULL DEFAULT 0,
+      total_cents integer NOT NULL DEFAULT 0,
+      created_at timestamptz NOT NULL DEFAULT now(),
+      updated_at timestamptz NOT NULL DEFAULT now()
+    )`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS quotes_number_uidx ON ${s}.quotes (number)`,
+    `CREATE INDEX IF NOT EXISTS quotes_customer_idx ON ${s}.quotes (customer_id)`,
+    `CREATE TABLE IF NOT EXISTS ${s}.quote_lines (
+      id uuid PRIMARY KEY,
+      quote_id uuid NOT NULL REFERENCES ${s}.quotes(id) ON DELETE CASCADE,
+      service_id uuid REFERENCES ${s}.service_catalog(id),
+      description text NOT NULL,
+      quantity numeric(10,2) NOT NULL DEFAULT 1,
+      estimated_minutes integer NOT NULL DEFAULT 0,
+      labor_cents integer NOT NULL DEFAULT 0,
+      parts_description text,
+      parts_cents integer NOT NULL DEFAULT 0,
+      discount_cents integer NOT NULL DEFAULT 0,
+      vat_rate numeric(5,2) NOT NULL DEFAULT 23.00,
+      net_cents integer NOT NULL DEFAULT 0,
+      vat_cents integer NOT NULL DEFAULT 0,
+      total_cents integer NOT NULL DEFAULT 0,
+      sort_order integer NOT NULL DEFAULT 0
+    )`,
+    `CREATE INDEX IF NOT EXISTS quote_lines_quote_idx ON ${s}.quote_lines (quote_id)`,
+    `CREATE TABLE IF NOT EXISTS ${s}.work_orders (
+      id uuid PRIMARY KEY,
+      number text NOT NULL,
+      quote_id uuid REFERENCES ${s}.quotes(id),
+      customer_id uuid NOT NULL REFERENCES ${s}.customers(id),
+      vehicle_id uuid NOT NULL REFERENCES ${s}.vehicles(id),
+      status text NOT NULL DEFAULT 'aberta',
+      notes text,
+      labor_cents integer NOT NULL DEFAULT 0,
+      parts_cents integer NOT NULL DEFAULT 0,
+      discount_cents integer NOT NULL DEFAULT 0,
+      net_cents integer NOT NULL DEFAULT 0,
+      vat_cents integer NOT NULL DEFAULT 0,
+      total_cents integer NOT NULL DEFAULT 0,
+      created_at timestamptz NOT NULL DEFAULT now(),
+      updated_at timestamptz NOT NULL DEFAULT now()
+    )`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS work_orders_number_uidx ON ${s}.work_orders (number)`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS work_orders_quote_uidx
+      ON ${s}.work_orders (quote_id) WHERE quote_id IS NOT NULL`,
+    `CREATE TABLE IF NOT EXISTS ${s}.work_order_services (
+      id uuid PRIMARY KEY,
+      work_order_id uuid NOT NULL REFERENCES ${s}.work_orders(id) ON DELETE CASCADE,
+      service_id uuid REFERENCES ${s}.service_catalog(id),
+      description text NOT NULL,
+      quantity numeric(10,2) NOT NULL DEFAULT 1,
+      estimated_minutes integer NOT NULL DEFAULT 0,
+      labor_cents integer NOT NULL DEFAULT 0,
+      parts_description text,
+      parts_cents integer NOT NULL DEFAULT 0,
+      discount_cents integer NOT NULL DEFAULT 0,
+      vat_rate numeric(5,2) NOT NULL DEFAULT 23.00,
+      net_cents integer NOT NULL DEFAULT 0,
+      vat_cents integer NOT NULL DEFAULT 0,
+      total_cents integer NOT NULL DEFAULT 0,
+      sort_order integer NOT NULL DEFAULT 0
+    )`,
   ];
 }

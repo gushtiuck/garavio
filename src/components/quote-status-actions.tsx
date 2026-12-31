@@ -1,0 +1,81 @@
+"use client";
+
+import { ActionForm } from "@/components/action-form";
+import {
+  approveQuoteAction,
+  convertQuoteAction,
+  duplicateQuoteAction,
+  rejectQuoteAction,
+  sendQuoteAction,
+} from "@/modules/quotes/actions";
+
+export function QuoteStatusActions({
+  quoteId,
+  status,
+  canWrite,
+  canApprove,
+  workOrderNumber,
+}: {
+  quoteId: string;
+  status: string;
+  canWrite: boolean;
+  canApprove: boolean;
+  workOrderNumber: string | null;
+}) {
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap gap-2">
+        <a
+          href={`/api/orcamentos/${quoteId}/pdf`}
+          className="rounded-xl border border-slate-300 px-3 py-2 text-sm font-medium"
+        >
+          Descarregar PDF
+        </a>
+        {canWrite ? (
+          <form action={duplicateQuoteAction}>
+            <input type="hidden" name="id" value={quoteId} />
+            <button
+              type="submit"
+              className="rounded-xl border border-slate-300 px-3 py-2 text-sm font-medium"
+            >
+              Duplicar
+            </button>
+          </form>
+        ) : null}
+      </div>
+      {canWrite && status === "rascunho" ? (
+        <ActionForm action={sendQuoteAction} submitLabel="Marcar como enviado">
+          <input type="hidden" name="id" value={quoteId} />
+          <p className="text-sm text-slate-600">
+            O envio por email ou WhatsApp fica para a fase de comunicações. Esta
+            ação apenas altera o estado do orçamento.
+          </p>
+        </ActionForm>
+      ) : null}
+      {canApprove && (status === "rascunho" || status === "enviado") ? (
+        <div className="grid gap-3 sm:grid-cols-2">
+          <ActionForm action={approveQuoteAction} submitLabel="Aprovar">
+            <input type="hidden" name="id" value={quoteId} />
+          </ActionForm>
+          <ActionForm action={rejectQuoteAction} submitLabel="Rejeitar">
+            <input type="hidden" name="id" value={quoteId} />
+          </ActionForm>
+        </div>
+      ) : null}
+      {canApprove && status === "aprovado" && !workOrderNumber ? (
+        <ActionForm
+          action={convertQuoteAction}
+          submitLabel="Converter em folha de obra"
+        >
+          <input type="hidden" name="id" value={quoteId} />
+        </ActionForm>
+      ) : null}
+      {workOrderNumber ? (
+        <p className="text-sm text-slate-600">
+          Folha de obra gerada: {workOrderNumber}. A receção e as sessões de
+          trabalho ficam para a fase seguinte.
+        </p>
+      ) : null}
+    </div>
+  );
+}

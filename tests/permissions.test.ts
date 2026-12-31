@@ -34,5 +34,20 @@ describe("permissões", () => {
     expect(
       hasPermission(ROLE_PERMISSIONS.RECECIONISTA, PERMISSIONS.CATALOG_WRITE),
     ).toBe(false);
+    expect(
+      hasPermission(ROLE_PERMISSIONS.RECECIONISTA, PERMISSIONS.QUOTES_APPROVE),
+    ).toBe(true);
+  });
+
+  it("dá ao mecânico leitura de orçamentos sem aprovação", () => {
+    expect(
+      hasPermission(ROLE_PERMISSIONS.MECANICO, PERMISSIONS.QUOTES_READ),
+    ).toBe(true);
+    expect(
+      hasPermission(ROLE_PERMISSIONS.MECANICO, PERMISSIONS.QUOTES_WRITE),
+    ).toBe(false);
+    expect(
+      hasPermission(ROLE_PERMISSIONS.TV, PERMISSIONS.QUOTES_READ),
+    ).toBe(false);
   });
 });

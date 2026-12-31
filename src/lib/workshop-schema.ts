@@ -1,5 +1,6 @@
 import {
   WORKSHOP_SCHEMA_VERSION,
+  WORKSHOP_TABLES,
   workshopOperationalStatements,
 } from "./workshop-ddl";
 
@@ -60,7 +61,16 @@ async function applyWorkshopSchema(
     `SELECT value FROM "${schemaName}".schema_meta WHERE key = 'schema_version'`,
   );
   if (versionRows[0]?.value === WORKSHOP_SCHEMA_VERSION) {
-    return;
+    const tableRows = await db.$queryRawUnsafe<{ table_name: string }[]>(
+      `SELECT table_name
+       FROM information_schema.tables
+       WHERE table_schema = $1 AND table_type = 'BASE TABLE'`,
+      schemaName,
+    );
+    const present = new Set(tableRows.map((row) => row.table_name));
+    if (WORKSHOP_TABLES.every((table) => present.has(table))) {
+      return;
+    }
   }
 
   await db.$executeRawUnsafe(

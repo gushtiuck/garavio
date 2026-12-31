@@ -76,6 +76,28 @@ describe.skipIf(!databaseUrl)("isolamento por schema de oficina", () => {
       );
       expect(appointmentsA).toHaveLength(1);
       expect(appointmentsB).toHaveLength(0);
+
+      await prisma.$executeRawUnsafe(
+        `INSERT INTO ${workshopTable(schemaA, "quotes")}
+          (id, number, customer_id, vehicle_id, quote_date, valid_until, status,
+           labor_cents, parts_cents, discount_cents, net_cents, vat_cents, total_cents,
+           created_at, updated_at)
+         VALUES ($1, $2, $3, $4, '2026-12-31', '2027-01-15', 'rascunho',
+           8500, 0, 0, 8500, 1955, 10455, now(), now())`,
+        randomUUID(),
+        "ORC-00001",
+        customerA,
+        vehicleA,
+      );
+
+      const quotesA = await prisma.$queryRawUnsafe<{ number: string }[]>(
+        `SELECT number FROM ${workshopTable(schemaA, "quotes")}`,
+      );
+      const quotesB = await prisma.$queryRawUnsafe<{ number: string }[]>(
+        `SELECT number FROM ${workshopTable(schemaB, "quotes")}`,
+      );
+      expect(quotesA.map((row) => row.number)).toContain("ORC-00001");
+      expect(quotesB).toHaveLength(0);
     } finally {
       await prisma.$executeRawUnsafe(`DROP SCHEMA IF EXISTS "${schemaA}" CASCADE`);
       await prisma.$executeRawUnsafe(`DROP SCHEMA IF EXISTS "${schemaB}" CASCADE`);

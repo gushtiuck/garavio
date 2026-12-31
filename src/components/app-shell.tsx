@@ -3,6 +3,7 @@ import {
   CalendarDays,
   Car,
   ClipboardList,
+  FileText,
   LayoutDashboard,
   Menu,
   Settings,
@@ -35,6 +36,13 @@ const NAV_ITEMS = [
     icon: CalendarDays,
     permission: PERMISSIONS.APPOINTMENTS_READ,
     mobile: true,
+  },
+  {
+    href: "/orcamentos",
+    label: "Orçamentos",
+    icon: FileText,
+    permission: PERMISSIONS.QUOTES_READ,
+    mobile: false,
   },
   {
     href: "/veiculos",
