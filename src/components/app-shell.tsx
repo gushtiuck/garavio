@@ -5,6 +5,7 @@ import {
   Camera,
   ClipboardList,
   MessageSquare,
+  Receipt,
   FileText,
   LayoutDashboard,
   Menu,
@@ -87,6 +88,20 @@ const NAV_ITEMS = [
     label: "Comunicações",
     icon: MessageSquare,
     permission: PERMISSIONS.COMMUNICATIONS_READ,
+    mobile: false,
+  },
+  {
+    href: "/faturacao",
+    label: "Faturação",
+    icon: Receipt,
+    permission: PERMISSIONS.BILLING_READ,
+    mobile: false,
+  },
+  {
+    href: "/integracoes",
+    label: "Integrações",
+    icon: Settings,
+    permission: PERMISSIONS.INTEGRATIONS_MANAGE,
     mobile: false,
   },
   {

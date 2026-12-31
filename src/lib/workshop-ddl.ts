@@ -1,4 +1,4 @@
-export const WORKSHOP_SCHEMA_VERSION = "11";
+export const WORKSHOP_SCHEMA_VERSION = "12";
 
 export const WORKSHOP_TABLES = [
   "customers",
@@ -31,6 +31,9 @@ export const WORKSHOP_TABLES = [
   "vehicle_data_lookups",
   "communication_templates",
   "communication_messages",
+  "billing_documents",
+  "billing_webhook_events",
+  "integration_errors",
 ] as const;
 
 export function workshopOperationalStatements(schemaName: string) {
@@ -281,6 +284,8 @@ export function workshopOperationalStatements(schemaName: string) {
     `ALTER TABLE ${s}.work_orders ADD COLUMN IF NOT EXISTS received_at timestamptz`,
     `ALTER TABLE ${s}.work_orders ADD COLUMN IF NOT EXISTS promised_at timestamptz`,
     `ALTER TABLE ${s}.work_orders ADD COLUMN IF NOT EXISTS completed_at timestamptz`,
+    `ALTER TABLE ${s}.work_orders ADD COLUMN IF NOT EXISTS billing_validated_at timestamptz`,
+    `ALTER TABLE ${s}.work_orders ADD COLUMN IF NOT EXISTS billing_validated_by uuid`,
     `CREATE TABLE IF NOT EXISTS ${s}.work_order_services (
       id uuid PRIMARY KEY,
       work_order_id uuid NOT NULL REFERENCES ${s}.work_orders(id) ON DELETE CASCADE,
@@ -537,5 +542,53 @@ export function workshopOperationalStatements(schemaName: string) {
       ON ${s}.communication_messages (status, next_attempt_at)`,
     `CREATE INDEX IF NOT EXISTS communication_messages_customer_idx
       ON ${s}.communication_messages (customer_id, created_at DESC)`,
+    `CREATE TABLE IF NOT EXISTS ${s}.billing_documents (
+      id uuid PRIMARY KEY,
+      work_order_id uuid NOT NULL REFERENCES ${s}.work_orders(id),
+      customer_id uuid REFERENCES ${s}.customers(id) ON DELETE SET NULL,
+      provider text NOT NULL,
+      status text NOT NULL,
+      external_id text,
+      idempotency_key text NOT NULL,
+      payload_json text NOT NULL,
+      response_json text,
+      error text,
+      attempts integer NOT NULL DEFAULT 0,
+      requested_by uuid,
+      requested_at timestamptz NOT NULL DEFAULT now(),
+      confirmed_at timestamptz,
+      updated_at timestamptz NOT NULL DEFAULT now()
+    )`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS billing_documents_idempotency_uidx
+      ON ${s}.billing_documents (idempotency_key)`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS billing_documents_work_order_uidx
+      ON ${s}.billing_documents (work_order_id)`,
+    `CREATE INDEX IF NOT EXISTS billing_documents_status_idx
+      ON ${s}.billing_documents (status, requested_at DESC)`,
+    `CREATE TABLE IF NOT EXISTS ${s}.billing_webhook_events (
+      id uuid PRIMARY KEY,
+      event_id text NOT NULL,
+      event_type text NOT NULL,
+      external_id text,
+      payload_json text NOT NULL,
+      status text NOT NULL,
+      error text,
+      processed_at timestamptz,
+      created_at timestamptz NOT NULL DEFAULT now()
+    )`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS billing_webhook_events_event_uidx
+      ON ${s}.billing_webhook_events (event_id)`,
+    `CREATE TABLE IF NOT EXISTS ${s}.integration_errors (
+      id uuid PRIMARY KEY,
+      source text NOT NULL,
+      entity_type text,
+      entity_id uuid,
+      message text NOT NULL,
+      details_json text,
+      resolved_at timestamptz,
+      created_at timestamptz NOT NULL DEFAULT now()
+    )`,
+    `CREATE INDEX IF NOT EXISTS integration_errors_created_idx
+      ON ${s}.integration_errors (created_at DESC)`,
   ];
 }

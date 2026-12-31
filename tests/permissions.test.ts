@@ -116,4 +116,22 @@ describe("permissões", () => {
       hasPermission(ROLE_PERMISSIONS.TV, PERMISSIONS.COMMUNICATIONS_READ),
     ).toBe(false);
   });
+
+  it("dá faturação à receção e integrações só à gestão", () => {
+    expect(
+      hasPermission(ROLE_PERMISSIONS.RECECIONISTA, PERMISSIONS.BILLING_WRITE),
+    ).toBe(true);
+    expect(
+      hasPermission(ROLE_PERMISSIONS.RECECIONISTA, PERMISSIONS.INTEGRATIONS_MANAGE),
+    ).toBe(false);
+    expect(
+      hasPermission(ROLE_PERMISSIONS.GESTOR, PERMISSIONS.INTEGRATIONS_MANAGE),
+    ).toBe(true);
+    expect(
+      hasPermission(ROLE_PERMISSIONS.MECANICO, PERMISSIONS.BILLING_READ),
+    ).toBe(false);
+    expect(
+      hasPermission(ROLE_PERMISSIONS.TV, PERMISSIONS.BILLING_READ),
+    ).toBe(false);
+  });
 });

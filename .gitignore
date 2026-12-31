@@ -45,3 +45,8 @@ next-env.d.ts
 
 # fotografias e documentos privados
 /storage
+
+# skills locais de agentes; os atalhos do WSL partem o SmartGit no Windows
+/.agents/
+/.claude/
+/.windsurf/

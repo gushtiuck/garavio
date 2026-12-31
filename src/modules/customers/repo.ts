@@ -2,6 +2,11 @@ import { randomUUID } from "node:crypto";
 import type { SessionContext } from "@/lib/session-context";
 import { withWorkshopSchema } from "@/lib/workshop-db";
 
+type WorkshopRef = {
+  workshopId: string;
+  schemaName: string;
+};
+
 export type CustomerRecord = {
   id: string;
   name: string;
@@ -51,7 +56,7 @@ export type CustomerInput = {
   commercialConsent: boolean;
 };
 
-export async function listCustomers(context: SessionContext, query?: string) {
+export async function listCustomers(context: WorkshopRef, query?: string) {
   const db = await withWorkshopSchema(context);
   const customers = db.table("customers");
   const vehicles = db.table("vehicles");
@@ -87,7 +92,7 @@ export async function listCustomers(context: SessionContext, query?: string) {
   );
 }
 
-export async function getCustomer(context: SessionContext, id: string) {
+export async function getCustomer(context: WorkshopRef, id: string) {
   const db = await withWorkshopSchema(context);
   const rows = await db.query<CustomerRecord>(
     `SELECT * FROM ${db.table("customers")} WHERE id = $1`,

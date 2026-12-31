@@ -1,6 +1,6 @@
 # Garavio Manager
 
-Aplicação web self-hosted para gestão de oficinas automóveis. Esta versão inclui as fundações, os dados principais, as marcações, os orçamentos, as folhas de obra, as estimativas inteligentes de tempo e preço, a identificação de veículos por fotografia e as comunicações com clientes.
+Aplicação web self-hosted para gestão de oficinas automóveis. Esta versão inclui as fundações, os dados principais, as marcações, os orçamentos, as folhas de obra, as estimativas inteligentes de tempo e preço, a identificação de veículos por fotografia, as comunicações com clientes e a preparação de faturação externa, API e webhooks.
 
 ## Requisitos
 
@@ -46,7 +46,7 @@ A aplicação fica em `http://localhost:3000`. O seed só deve ser executado na 
 
 ## Isolamento
 
-A identidade, os papéis e o registo de oficinas vivem no schema `public`. Cada oficina recebe um schema PostgreSQL próprio, com o nome `ws_` seguido do UUID sem hífenes. Clientes, veículos, mecânicos, catálogo, disponibilidade, marcações, planeamento, orçamentos, folhas de obra, estimativas e identificações ficam nesse schema. A partir da Fase 3 uma instalação pode ter várias oficinas, limitadas por `MAX_WORKSHOPS`.
+A identidade, os papéis e o registo de oficinas vivem no schema `public`. Cada oficina recebe um schema PostgreSQL próprio, com o nome `ws_` seguido do UUID sem hífenes. Clientes, veículos, mecânicos, catálogo, disponibilidade, marcações, planeamento, orçamentos, folhas de obra, estimativas, identificações, comunicações e faturação ficam nesse schema. A partir da Fase 3 uma instalação pode ter várias oficinas, limitadas por `MAX_WORKSHOPS`.
 
 ## Identificação de veículos
 
@@ -75,6 +75,20 @@ A Fase 8 gere templates, histórico, fila, novas tentativas e idempotência. Os 
 
 Os templates aceitam `{cliente}`, `{matricula}`, `{oficina}`, `{data}`, `{periodo}`, `{orcamento}`, `{folha}` e `{estado}`.
 
+## Faturação e integrações
+
+A Fase 9 prepara a ligação a um software externo de faturação. A aplicação não emite documentos fiscais.
+
+- a faturação só parte de uma folha de obra concluída e validada;
+- o pedido guarda o payload, o estado, o identificador externo, a resposta e os erros;
+- a mesma folha não gera um segundo pedido;
+- uma fatura só fica emitida depois de confirmação externa;
+- sem fornecedor contratado, o pedido fica registado como indisponível.
+
+A API REST está documentada em `/api/v1` e autentica com `Authorization: Bearer <chave>`. As chaves são criadas em Integrações e ficam limitadas à oficina.
+
+Os webhooks entram em `/api/webhooks/faturacao` com os cabeçalhos `X-Garavio-Workshop` e `X-Garavio-Signature`. A assinatura é o HMAC SHA-256 do corpo, em hexadecimal, com `BILLING_WEBHOOK_SECRET`. Sem esse segredo, os webhooks ficam inativos. Um `event_id` repetido não é processado outra vez.
+
 ## Backups
 
 Cópia da base de dados:
@@ -99,4 +113,4 @@ npm test
 
 ## Fases seguintes
 
-As estimativas usam a mediana de folhas concluídas e nunca atualizam o catálogo automaticamente. O operador pode sempre ajustar o tempo e o preço sugeridos. A confirmação digital da receção também fica para mais tarde. O email depende da configuração SMTP. SMS, WhatsApp e Telegram ficam preparados até existir fornecedor contratado. A consulta externa de matrícula ou VIN fica inativa até existir fornecedor aprovado. O calendário e o ecrã `/tv` atualizam por WebSocket, com atualização periódica se a ligação falhar.
+As estimativas usam a mediana de folhas concluídas e nunca atualizam o catálogo automaticamente. O operador pode sempre ajustar o tempo e o preço sugeridos. A confirmação digital da receção também fica para mais tarde. O email depende da configuração SMTP. SMS, WhatsApp e Telegram ficam preparados até existir fornecedor contratado. A consulta externa de matrícula ou VIN fica inativa até existir fornecedor aprovado. A faturação externa também fica indisponível até existir software contratado. O calendário e o ecrã `/tv` atualizam por WebSocket, com atualização periódica se a ligação falhar.

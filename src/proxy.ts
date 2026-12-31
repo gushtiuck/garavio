@@ -1,7 +1,15 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 
-const PUBLIC_PATHS = ["/entrar", "/api/auth", "/api/health", "/tv", "/api/tv"];
+const PUBLIC_PATHS = [
+  "/entrar",
+  "/api/auth",
+  "/api/health",
+  "/api/v1",
+  "/api/webhooks",
+  "/tv",
+  "/api/tv",
+];
 
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;

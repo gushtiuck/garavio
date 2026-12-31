@@ -20,6 +20,8 @@ export type WorkOrderRecord = {
   received_at: Date | string | null;
   promised_at: Date | string | null;
   completed_at: Date | string | null;
+  billing_validated_at: Date | string | null;
+  billing_validated_by: string | null;
   labor_cents: number;
   parts_cents: number;
   discount_cents: number;
@@ -110,7 +112,10 @@ export type WorkSessionRecord = {
   mechanic_name?: string;
 };
 
-export async function listWorkOrders(context: SessionContext) {
+export async function listWorkOrders(context: {
+  workshopId: string;
+  schemaName: string;
+}) {
   const db = await withWorkshopSchema(context);
   return db.query<WorkOrderListItem>(
     `SELECT w.*, c.name AS customer_name, v.plate
@@ -134,7 +139,10 @@ export async function listOpenWorkOrders(context: SessionContext) {
   );
 }
 
-export async function getWorkOrder(context: SessionContext, id: string) {
+export async function getWorkOrder(
+  context: { workshopId: string; schemaName: string },
+  id: string,
+) {
   const db = await withWorkshopSchema(context);
   const rows = await db.query<WorkOrderRecord>(
     `SELECT * FROM ${db.table("work_orders")} WHERE id = $1`,
@@ -143,7 +151,10 @@ export async function getWorkOrder(context: SessionContext, id: string) {
   return rows[0] ?? null;
 }
 
-export async function listWorkOrderServices(context: SessionContext, workOrderId: string) {
+export async function listWorkOrderServices(
+  context: { workshopId: string; schemaName: string },
+  workOrderId: string,
+) {
   const db = await withWorkshopSchema(context);
   return db.query<WorkOrderServiceRecord>(
     `SELECT * FROM ${db.table("work_order_services")}
@@ -162,7 +173,10 @@ export async function getWorkOrderService(context: SessionContext, id: string) {
   return rows[0] ?? null;
 }
 
-export async function listWorkOrderParts(context: SessionContext, workOrderId: string) {
+export async function listWorkOrderParts(
+  context: { workshopId: string; schemaName: string },
+  workOrderId: string,
+) {
   const db = await withWorkshopSchema(context);
   return db.query<WorkOrderPartRecord>(
     `SELECT * FROM ${db.table("work_order_parts")}

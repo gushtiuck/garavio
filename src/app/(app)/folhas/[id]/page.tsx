@@ -1,4 +1,6 @@
 import { ActionForm, Field, TextArea } from "@/components/action-form";
+import { RequestBillingForm, ValidateBillingForm } from "@/components/billing-actions";
+import { billingStatusLabel } from "@/lib/billing";
 import { WorkOrderPhotoForm } from "@/components/work-order-photo-form";
 import { WorkSessionActions } from "@/components/work-session-actions";
 import { formatEuros } from "@/lib/money";
@@ -32,6 +34,8 @@ import {
   listWorkOrderServices,
   listWorkSessions,
 } from "@/modules/work-orders/repo";
+import { getBillingDocumentByWorkOrder } from "@/modules/billing/repo";
+import { getBillingProvider } from "@/modules/billing/providers";
 
 export const instant = false;
 
@@ -68,6 +72,10 @@ export default async function WorkOrderDetailPage({
     );
   }
 
+  const canWrite = hasPermission(context.permissions, PERMISSIONS.WORK_ORDERS_WRITE);
+  const canBill = hasPermission(context.permissions, PERMISSIONS.BILLING_WRITE);
+  const canReadBilling = hasPermission(context.permissions, PERMISSIONS.BILLING_READ);
+
   const [customer, vehicle, services, parts, photos, damages, sessions, events, mechanics] =
     await Promise.all([
       getCustomer(context, workOrder.customer_id),
@@ -80,8 +88,10 @@ export default async function WorkOrderDetailPage({
       listWorkOrderEvents(context, workOrder.id),
       listMechanics(context),
     ]);
-
-  const canWrite = hasPermission(context.permissions, PERMISSIONS.WORK_ORDERS_WRITE);
+  const billingDocument = canReadBilling
+    ? await getBillingDocumentByWorkOrder(context, workOrder.id)
+    : null;
+  const billingProvider = getBillingProvider();
   const canExecute = hasPermission(
     context.permissions,
     PERMISSIONS.WORK_ORDERS_EXECUTE,
@@ -286,6 +296,41 @@ export default async function WorkOrderDetailPage({
           </div>
         ) : null}
       </section>
+
+      {canReadBilling && workOrder.status === "concluida" ? (
+        <section className="rounded-3xl bg-white p-5 shadow-sm">
+          <h3 className="text-lg font-semibold">Faturação</h3>
+          <p className="mt-2 text-sm text-slate-600">
+            {billingProvider.isAvailable()
+              ? "O pedido será enviado ao software externo de faturação."
+              : billingProvider.unavailableMessage()}
+          </p>
+          <p className="mt-2 text-sm text-slate-600">
+            Validação:{" "}
+            {workOrder.billing_validated_at
+              ? formatStamp(workOrder.billing_validated_at)
+              : "ainda não validada"}
+          </p>
+          {billingDocument ? (
+            <p className="mt-2 text-sm text-slate-600">
+              Pedido: {billingStatusLabel(billingDocument.status)}
+              {billingDocument.external_id
+                ? ` · ${billingDocument.external_id}`
+                : " · sem confirmação externa"}
+            </p>
+          ) : null}
+          {canBill && !workOrder.billing_validated_at ? (
+            <div className="mt-4">
+              <ValidateBillingForm workOrderId={workOrder.id} />
+            </div>
+          ) : null}
+          {canBill && workOrder.billing_validated_at && !billingDocument ? (
+            <div className="mt-4">
+              <RequestBillingForm workOrderId={workOrder.id} />
+            </div>
+          ) : null}
+        </section>
+      ) : null}
 
       <section className="rounded-3xl bg-white p-5 shadow-sm">
         <h3 className="text-lg font-semibold">Histórico</h3>

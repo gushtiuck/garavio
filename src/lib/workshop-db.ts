@@ -1,11 +1,13 @@
 import { prisma } from "@/lib/db";
-import type { SessionContext } from "@/lib/session-context";
 import {
   ensureWorkshopSchema,
   workshopTable,
 } from "@/lib/workshop-schema";
 
-export async function withWorkshopSchema(context: SessionContext) {
+export async function withWorkshopSchema(context: {
+  workshopId: string;
+  schemaName: string;
+}) {
   await ensureWorkshopSchema(prisma, context.workshopId, context.schemaName);
   return {
     schemaName: context.schemaName,

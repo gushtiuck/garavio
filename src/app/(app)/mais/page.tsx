@@ -13,6 +13,8 @@ const LINKS = [
   { href: "/veiculos", label: "Veículos", permission: PERMISSIONS.VEHICLES_READ },
   { href: "/identificacao", label: "Identificação", permission: PERMISSIONS.IDENTIFICATION_READ },
   { href: "/comunicacoes", label: "Comunicações", permission: PERMISSIONS.COMMUNICATIONS_READ },
+  { href: "/faturacao", label: "Faturação", permission: PERMISSIONS.BILLING_READ },
+  { href: "/integracoes", label: "Integrações", permission: PERMISSIONS.INTEGRATIONS_MANAGE },
   { href: "/planeamento", label: "Planeamento", permission: PERMISSIONS.PLANNING_READ },
   { href: "/tv", label: "Ecrã TV", permission: PERMISSIONS.TV_READ },
   { href: "/mecanicos", label: "Mecânicos", permission: PERMISSIONS.MECHANICS_READ },
