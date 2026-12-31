@@ -27,14 +27,24 @@ export default async function VehiclesPage({
     <section className="rounded-3xl bg-white p-5 shadow-sm">
       <div className="flex items-center justify-between gap-3">
         <h2 className="text-xl font-semibold">Veículos</h2>
-        {canWrite ? (
-          <Link
-            href="/veiculos/novo"
-            className="rounded-xl bg-slate-900 px-3 py-2 text-sm font-semibold text-white"
-          >
-            Novo veículo
-          </Link>
-        ) : null}
+        <div className="flex flex-wrap gap-2">
+          {hasPermission(context.permissions, PERMISSIONS.IDENTIFICATION_READ) ? (
+            <Link
+              href="/identificacao"
+              className="rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700"
+            >
+              Identificar
+            </Link>
+          ) : null}
+          {canWrite ? (
+            <Link
+              href="/veiculos/novo"
+              className="rounded-xl bg-slate-900 px-3 py-2 text-sm font-semibold text-white"
+            >
+              Novo veículo
+            </Link>
+          ) : null}
+        </div>
       </div>
       <form className="mt-4">
         <input

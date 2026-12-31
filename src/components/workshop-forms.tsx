@@ -25,6 +25,7 @@ type SettingsValues = {
   capacityWarnPercent: number;
   capacityOverPercent: number;
   estimateSampleSize: number;
+  identificationPhotoRetentionDays: number;
 };
 
 function Field({
@@ -161,6 +162,16 @@ export function SettingsForm({ values }: { values: SettingsValues }) {
           defaultValue={values.estimateSampleSize}
         />
       </div>
+      <Field
+        label="Retenção das fotografias de identificação não confirmadas (dias)"
+        name="identificationPhotoRetentionDays"
+        type="number"
+        defaultValue={values.identificationPhotoRetentionDays}
+      />
+      <p className="text-sm text-slate-600">
+        As fotografias confirmadas ficam na ficha do veículo. As não confirmadas
+        são eliminadas ao fim deste prazo.
+      </p>
       <button
         type="submit"
         className="rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white"

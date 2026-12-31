@@ -2,6 +2,7 @@ import Link from "next/link";
 import {
   CalendarDays,
   Car,
+  Camera,
   ClipboardList,
   FileText,
   LayoutDashboard,
@@ -14,6 +15,7 @@ import { logoutAction } from "@/modules/identity/actions";
 import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 import type { SessionContext } from "@/lib/session-context";
 import { WorkshopSwitcher } from "@/components/workshop-switcher";
+import { BrandLogo } from "@/components/brand-logo";
 
 const NAV_ITEMS = [
   {
@@ -70,6 +72,13 @@ const NAV_ITEMS = [
     label: "Veículos",
     icon: Car,
     permission: PERMISSIONS.VEHICLES_READ,
+    mobile: false,
+  },
+  {
+    href: "/identificacao",
+    label: "Identificação",
+    icon: Camera,
+    permission: PERMISSIONS.IDENTIFICATION_READ,
     mobile: false,
   },
   {
@@ -143,14 +152,14 @@ export function AppShell({
   const mobileItems = items.filter((item) => item.mobile);
 
   return (
-    <div className="min-h-full bg-slate-100 text-slate-900">
-      <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/95 backdrop-blur">
+    <div className="min-h-full bg-background text-brand-navy">
+      <header className="sticky top-0 z-20 border-b border-brand-mint bg-white/95 backdrop-blur">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-amber-700">
-              Garavio Manager
-            </p>
-            <h1 className="text-base font-semibold">{context.workshopName}</h1>
+          <div className="flex min-w-0 items-center gap-3">
+            <BrandLogo className="h-14 w-auto shrink-0" priority />
+            <h1 className="truncate text-base font-semibold text-brand-navy">
+              {context.workshopName}
+            </h1>
           </div>
           <div className="flex items-center gap-2">
             <WorkshopSwitcher
@@ -160,7 +169,7 @@ export function AppShell({
             <form action={logoutAction}>
               <button
                 type="submit"
-                className="rounded-full border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700"
+                className="rounded-full border border-brand-teal/40 px-3 py-2 text-sm font-medium text-brand-navy hover:bg-brand-mint"
               >
                 Sair
               </button>
@@ -180,7 +189,7 @@ export function AppShell({
                   <Link
                     key={item.href}
                     href={item.href}
-                    className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-100"
+                    className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-brand-navy hover:bg-brand-mint"
                   >
                     <Icon className="h-4 w-4" />
                     {item.label}
@@ -193,7 +202,7 @@ export function AppShell({
         <main className="min-w-0 flex-1">{children}</main>
       </div>
 
-      <nav className="fixed inset-x-0 bottom-0 z-20 border-t border-slate-200 bg-white md:hidden">
+      <nav className="fixed inset-x-0 bottom-0 z-20 border-t border-brand-mint bg-white md:hidden">
         <ul
           className="grid"
           style={{
@@ -206,7 +215,7 @@ export function AppShell({
               <li key={item.href}>
                 <Link
                   href={item.href}
-                  className="flex flex-col items-center gap-1 px-2 py-3 text-[11px] font-medium text-slate-700"
+                  className="flex flex-col items-center gap-1 px-2 py-3 text-[11px] font-medium text-brand-navy"
                 >
                   <Icon className="h-5 w-5" />
                   {item.label}

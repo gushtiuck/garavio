@@ -18,7 +18,7 @@ export function LoginForm() {
           type="email"
           autoComplete="username"
           required
-          className="w-full rounded-xl border border-slate-300 bg-white px-3 py-3 text-base outline-none ring-amber-600 focus:ring-2"
+          className="w-full rounded-xl border border-slate-300 bg-white px-3 py-3 text-base outline-none ring-brand-teal focus:ring-2"
         />
       </div>
       <div>
@@ -31,7 +31,7 @@ export function LoginForm() {
           type="password"
           autoComplete="current-password"
           required
-          className="w-full rounded-xl border border-slate-300 bg-white px-3 py-3 text-base outline-none ring-amber-600 focus:ring-2"
+          className="w-full rounded-xl border border-slate-300 bg-white px-3 py-3 text-base outline-none ring-brand-teal focus:ring-2"
         />
       </div>
       {state?.error ? (
@@ -42,7 +42,7 @@ export function LoginForm() {
       <button
         type="submit"
         disabled={pending}
-        className="w-full rounded-xl bg-slate-900 px-4 py-3 text-base font-semibold text-white disabled:opacity-60"
+        className="w-full rounded-xl bg-brand-navy px-4 py-3 text-base font-semibold text-white hover:bg-brand-teal disabled:opacity-60"
       >
         {pending ? "A entrar..." : "Entrar"}
       </button>

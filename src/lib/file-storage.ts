@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 
@@ -25,18 +25,29 @@ export function assertSafeStorageKey(storageKey: string) {
   }
 }
 
+function assertPhotoBytes(mimeType: string, bytes: Buffer) {
+  if (!ALLOWED_MIME.has(mimeType)) {
+    throw new Error("A fotografia deve ser JPEG, PNG ou WebP.");
+  }
+  if (bytes.length === 0 || bytes.length > MAX_BYTES) {
+    throw new Error("A fotografia deve ter entre 1 byte e 8 MB.");
+  }
+}
+
+async function writeStorageFile(storageKey: string, bytes: Buffer) {
+  assertSafeStorageKey(storageKey);
+  const absolute = path.join(filesRoot(), storageKey);
+  await mkdir(path.dirname(absolute), { recursive: true });
+  await writeFile(absolute, bytes);
+}
+
 export async function saveWorkshopPhoto(input: {
   schemaName: string;
   workOrderId: string;
   mimeType: string;
   bytes: Buffer;
 }) {
-  if (!ALLOWED_MIME.has(input.mimeType)) {
-    throw new Error("A fotografia deve ser JPEG, PNG ou WebP.");
-  }
-  if (input.bytes.length === 0 || input.bytes.length > MAX_BYTES) {
-    throw new Error("A fotografia deve ter entre 1 byte e 8 MB.");
-  }
+  assertPhotoBytes(input.mimeType, input.bytes);
 
   const photoId = randomUUID();
   const storageKey = [
@@ -45,15 +56,41 @@ export async function saveWorkshopPhoto(input: {
     input.workOrderId,
     `${photoId}.${extensionForMime(input.mimeType)}`,
   ].join("/");
-  assertSafeStorageKey(storageKey);
+  await writeStorageFile(storageKey, input.bytes);
+  return { photoId, storageKey };
+}
 
-  const absolute = path.join(filesRoot(), storageKey);
-  await mkdir(path.dirname(absolute), { recursive: true });
-  await writeFile(absolute, input.bytes);
+export async function saveIdentificationPhoto(input: {
+  schemaName: string;
+  identificationId: string;
+  mimeType: string;
+  bytes: Buffer;
+}) {
+  assertPhotoBytes(input.mimeType, input.bytes);
+
+  const photoId = randomUUID();
+  const storageKey = [
+    input.schemaName,
+    "identifications",
+    input.identificationId,
+    `${photoId}.${extensionForMime(input.mimeType)}`,
+  ].join("/");
+  await writeStorageFile(storageKey, input.bytes);
   return { photoId, storageKey };
 }
 
 export async function readWorkshopPhoto(storageKey: string) {
   assertSafeStorageKey(storageKey);
   return readFile(path.join(filesRoot(), storageKey));
+}
+
+export async function deleteWorkshopPhoto(storageKey: string) {
+  assertSafeStorageKey(storageKey);
+  try {
+    await unlink(path.join(filesRoot(), storageKey));
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
+      throw error;
+    }
+  }
 }

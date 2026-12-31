@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { VehicleForm } from "@/components/vehicle-form";
 import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 import { requireSessionContext } from "@/lib/session-context";
@@ -20,8 +21,11 @@ export default async function NewVehiclePage() {
     <section className="rounded-3xl bg-white p-5 shadow-sm">
       <h2 className="mb-4 text-xl font-semibold">Novo veículo</h2>
       <p className="mb-4 text-sm text-slate-600">
-        A identificação por fotografia entra numa fase posterior. Nesta fase a
-        ficha é criada e confirmada manualmente.
+        Pode criar a ficha manualmente ou{" "}
+        <Link href="/identificacao" className="font-medium underline">
+          identificar por fotografia
+        </Link>
+        . A leitura automática nunca substitui a confirmação do operador.
       </p>
       <VehicleForm customers={customers.map((item) => ({ id: item.id, name: item.name }))} />
     </section>

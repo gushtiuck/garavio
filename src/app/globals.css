@@ -1,13 +1,22 @@
 @import "tailwindcss";
 
 :root {
-  --background: #f1f5f9;
-  --foreground: #0f172a;
+  --background: #eef8f4;
+  --foreground: #1e2a36;
+  --brand-teal: #139489;
+  --brand-navy: #1e2a36;
+  --brand-mint: #cef9ef;
+  --brand-page: #f6fafd;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
+  --color-brand-teal: var(--brand-teal);
+  --color-brand-navy: var(--brand-navy);
+  --color-brand-mint: var(--brand-mint);
+  --color-slate-900: #1e2a36;
+  --color-slate-950: #121820;
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
 }
@@ -16,4 +25,9 @@ body {
   background: var(--background);
   color: var(--foreground);
   font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
+}
+
+::selection {
+  background: var(--brand-mint);
+  color: var(--brand-navy);
 }

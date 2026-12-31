@@ -1,5 +1,6 @@
 "use client";
 
+import { BrandLogo } from "@/components/brand-logo";
 import { CapacityBadge } from "@/components/capacity-badge";
 import { RealtimeRefresh } from "@/components/realtime-refresh";
 import { statusTone } from "@/lib/appointments";
@@ -52,10 +53,10 @@ export function TvBoard({
     <div className="min-h-screen bg-slate-950 px-4 py-5 text-white">
       <RealtimeRefresh workshopId={workshopId} />
       <header className="mb-5 flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <p className="text-sm uppercase tracking-[0.2em] text-amber-400">
-            Garavio Manager
-          </p>
+        <div className="flex items-center gap-4">
+          <div className="rounded-2xl bg-white px-3 py-2">
+            <BrandLogo className="h-12 w-auto" priority />
+          </div>
           <h1 className="text-3xl font-semibold">{workshopName}</h1>
         </div>
         <p className="text-lg text-slate-300">

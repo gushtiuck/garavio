@@ -1,6 +1,6 @@
 # Garavio Manager
 
-Aplicação web self-hosted para gestão de oficinas automóveis. Esta versão inclui as fundações, os dados principais, as marcações, os orçamentos, as folhas de obra e as estimativas inteligentes de tempo e preço.
+Aplicação web self-hosted para gestão de oficinas automóveis. Esta versão inclui as fundações, os dados principais, as marcações, os orçamentos, as folhas de obra, as estimativas inteligentes de tempo e preço, e a identificação de veículos por fotografia.
 
 ## Requisitos
 
@@ -33,6 +33,8 @@ npm run dev
 
 Abra [http://localhost:3000](http://localhost:3000) e entre com `SEED_ADMIN_EMAIL` e `SEED_ADMIN_PASSWORD`.
 
+Depois de atualizar permissões, volte a executar `npx prisma db seed` para gravar os novos códigos no schema `public`. Os schemas das oficinas são atualizados automaticamente quando a aplicação os usa.
+
 ## Docker
 
 ```bash
@@ -44,7 +46,23 @@ A aplicação fica em `http://localhost:3000`. O seed só deve ser executado na 
 
 ## Isolamento
 
-A identidade, os papéis e o registo de oficinas vivem no schema `public`. Cada oficina recebe um schema PostgreSQL próprio, com o nome `ws_` seguido do UUID sem hífenes. Clientes, veículos, mecânicos, catálogo, disponibilidade, marcações, planeamento, orçamentos, folhas de obra e estimativas ficam nesse schema. A partir da Fase 3 uma instalação pode ter várias oficinas, limitadas por `MAX_WORKSHOPS`.
+A identidade, os papéis e o registo de oficinas vivem no schema `public`. Cada oficina recebe um schema PostgreSQL próprio, com o nome `ws_` seguido do UUID sem hífenes. Clientes, veículos, mecânicos, catálogo, disponibilidade, marcações, planeamento, orçamentos, folhas de obra, estimativas e identificações ficam nesse schema. A partir da Fase 3 uma instalação pode ter várias oficinas, limitadas por `MAX_WORKSHOPS`.
+
+## Identificação de veículos
+
+A Fase 7 permite capturar ou carregar uma fotografia, ler a matrícula com OCR local (`tesseract.js`), obter sugestões visuais provisórias e pesquisar a base interna por matrícula ou VIN. O resultado fica em cache durante 24 horas. A consulta externa de dados técnicos só existirá quando houver fornecedor contratado; até lá a aplicação indica claramente que essa consulta está indisponível.
+
+Regras desta fase:
+
+- o OCR e qualquer leitura visual são provisórios;
+- a análise visual local pode sugerir a cor aparente; a marca só é sugerida se o texto da imagem a mostrar;
+- marca, modelo, motorização, versão e ano não são dados como certos a partir da fotografia;
+- o operador confirma sempre antes de criar ou reutilizar uma ficha;
+- não são preenchidos dados inventados;
+- as fotografias ficam em `FILES_DIR`, fora da pasta pública, e só são servidas depois de autenticação;
+- as fotografias de identificações não confirmadas são eliminadas ao fim do prazo definido nas definições da oficina, por omissão 90 dias.
+
+Se o OCR local falhar, o fluxo continua com leitura assistida: o operador vê a fotografia, introduz ou corrige a matrícula e confirma.
 
 ## Backups
 
@@ -60,7 +78,7 @@ Restauro:
 docker compose exec -T db psql -U garavio garavio < backup-garavio.sql
 ```
 
-Guarde também o volume `garavio_files`. As fotografias da receção ficam nesse volume, fora da pasta pública, e só são servidas depois de autenticação. Em desenvolvimento local os ficheiros ficam em `FILES_DIR`, por omissão `./storage`.
+Guarde também o volume `garavio_files`. As fotografias da receção e da identificação ficam nesse volume, fora da pasta pública, e só são servidas depois de autenticação. Em desenvolvimento local os ficheiros ficam em `FILES_DIR`, por omissão `./storage`.
 
 ## Testes
 
@@ -70,4 +88,4 @@ npm test
 
 ## Fases seguintes
 
-As estimativas usam a mediana de folhas concluídas e nunca atualizam o catálogo automaticamente. O operador pode sempre ajustar o tempo e o preço sugeridos. A confirmação digital da receção também fica para mais tarde. O envio por email ou WhatsApp ainda não está implementado: marcar como enviado só altera o estado. A identificação por fotografia e as consultas externas de matrícula ou VIN também ficam para fases posteriores. O calendário e o ecrã `/tv` atualizam por WebSocket, com atualização periódica se a ligação falhar.
+As estimativas usam a mediana de folhas concluídas e nunca atualizam o catálogo automaticamente. O operador pode sempre ajustar o tempo e o preço sugeridos. A confirmação digital da receção também fica para mais tarde. O envio por email ou WhatsApp ainda não está implementado: marcar como enviado só altera o estado. A consulta externa de matrícula ou VIN fica inativa até existir fornecedor aprovado. O calendário e o ecrã `/tv` atualizam por WebSocket, com atualização periódica se a ligação falhar.

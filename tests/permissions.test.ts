@@ -80,4 +80,19 @@ describe("permissões", () => {
       hasPermission(ROLE_PERMISSIONS.TV, PERMISSIONS.ESTIMATES_READ),
     ).toBe(false);
   });
+
+  it("dá identificação à receção e leitura ao mecânico, sem TV", () => {
+    expect(
+      hasPermission(ROLE_PERMISSIONS.RECECIONISTA, PERMISSIONS.IDENTIFICATION_WRITE),
+    ).toBe(true);
+    expect(
+      hasPermission(ROLE_PERMISSIONS.MECANICO, PERMISSIONS.IDENTIFICATION_READ),
+    ).toBe(true);
+    expect(
+      hasPermission(ROLE_PERMISSIONS.MECANICO, PERMISSIONS.IDENTIFICATION_WRITE),
+    ).toBe(false);
+    expect(
+      hasPermission(ROLE_PERMISSIONS.TV, PERMISSIONS.IDENTIFICATION_READ),
+    ).toBe(false);
+  });
 });

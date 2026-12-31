@@ -26,7 +26,7 @@ export function TvLoginForm() {
       </label>
       <button
         type="submit"
-        className="w-full rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white"
+        className="w-full rounded-xl bg-brand-navy px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-teal"
       >
         Ligar televisão
       </button>

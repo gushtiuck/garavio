@@ -133,6 +133,7 @@ model WorkshopSettings {
   capacityWarnPercent  Int    @default(85) @map("capacity_warn_percent")
   capacityOverPercent  Int    @default(100) @map("capacity_over_percent")
   estimateSampleSize   Int    @default(5) @map("estimate_sample_size")
+  identificationPhotoRetentionDays Int @default(90) @map("identification_photo_retention_days")
 
   workshop Workshop @relation(fields: [workshopId], references: [id], onDelete: Cascade)
 

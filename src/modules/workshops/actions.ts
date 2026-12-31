@@ -33,6 +33,7 @@ const settingsSchema = z.object({
   capacityWarnPercent: z.coerce.number().int().min(1).max(200),
   capacityOverPercent: z.coerce.number().int().min(1).max(300),
   estimateSampleSize: z.coerce.number().int().min(1).max(50),
+  identificationPhotoRetentionDays: z.coerce.number().int().min(1).max(3650),
 });
 
 function maxWorkshops() {
@@ -108,6 +109,9 @@ export async function updateWorkshopSettingsAction(formData: FormData) {
     capacityWarnPercent: formData.get("capacityWarnPercent"),
     capacityOverPercent: formData.get("capacityOverPercent"),
     estimateSampleSize: formData.get("estimateSampleSize"),
+    identificationPhotoRetentionDays: formData.get(
+      "identificationPhotoRetentionDays",
+    ),
   });
 
   if (!parsed.success) {

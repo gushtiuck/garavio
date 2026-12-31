@@ -132,6 +132,21 @@ describe.skipIf(!databaseUrl)("isolamento por schema de oficina", () => {
       );
       expect(estimatesA).toHaveLength(1);
       expect(estimatesB).toHaveLength(0);
+
+      await prisma.$executeRawUnsafe(
+        `INSERT INTO ${workshopTable(schemaA, "vehicle_identifications")}
+          (id, status, suggested_plate, suggested_plate_normalized, external_lookup_status, created_at, updated_at)
+         VALUES ($1, 'processada', 'AA-00-AA', 'AA00AA', 'nao_contratado', now(), now())`,
+        randomUUID(),
+      );
+      const identificationsA = await prisma.$queryRawUnsafe<{ suggested_plate: string }[]>(
+        `SELECT suggested_plate FROM ${workshopTable(schemaA, "vehicle_identifications")}`,
+      );
+      const identificationsB = await prisma.$queryRawUnsafe<{ suggested_plate: string }[]>(
+        `SELECT suggested_plate FROM ${workshopTable(schemaB, "vehicle_identifications")}`,
+      );
+      expect(identificationsA.map((row) => row.suggested_plate)).toContain("AA-00-AA");
+      expect(identificationsB).toHaveLength(0);
     } finally {
       await prisma.$executeRawUnsafe(`DROP SCHEMA IF EXISTS "${schemaA}" CASCADE`);
       await prisma.$executeRawUnsafe(`DROP SCHEMA IF EXISTS "${schemaB}" CASCADE`);

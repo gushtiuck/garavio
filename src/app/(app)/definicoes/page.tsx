@@ -103,6 +103,8 @@ export default async function SettingsPage() {
               capacityWarnPercent: workshop.settings?.capacityWarnPercent ?? 85,
               capacityOverPercent: workshop.settings?.capacityOverPercent ?? 100,
               estimateSampleSize: workshop.settings?.estimateSampleSize ?? 5,
+              identificationPhotoRetentionDays:
+                workshop.settings?.identificationPhotoRetentionDays ?? 90,
             }}
           />
         </section>

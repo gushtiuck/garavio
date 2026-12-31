@@ -1,4 +1,4 @@
-export const WORKSHOP_SCHEMA_VERSION = "7";
+export const WORKSHOP_SCHEMA_VERSION = "10";
 
 export const WORKSHOP_TABLES = [
   "customers",
@@ -25,6 +25,10 @@ export const WORKSHOP_TABLES = [
   "work_sessions",
   "service_time_estimates",
   "service_price_estimates",
+  "vehicle_photos",
+  "vehicle_identifications",
+  "vehicle_recognition_results",
+  "vehicle_data_lookups",
 ] as const;
 
 export function workshopOperationalStatements(schemaName: string) {
@@ -401,5 +405,87 @@ export function workshopOperationalStatements(schemaName: string) {
     )`,
     `CREATE INDEX IF NOT EXISTS service_price_estimates_service_idx
       ON ${s}.service_price_estimates (service_id, created_at)`,
+    `CREATE TABLE IF NOT EXISTS ${s}.vehicle_identifications (
+      id uuid PRIMARY KEY,
+      created_by uuid,
+      status text NOT NULL DEFAULT 'processada',
+      photo_storage_key text,
+      photo_mime_type text,
+      ocr_text text,
+      ocr_provider text,
+      ocr_available boolean NOT NULL DEFAULT false,
+      ocr_error text,
+      suggested_plate text,
+      suggested_plate_normalized text,
+      suggested_plate_source text,
+      suggested_plate_confidence numeric(5,4),
+      suggested_vin text,
+      suggested_vin_source text,
+      matched_vehicle_id uuid REFERENCES ${s}.vehicles(id) ON DELETE SET NULL,
+      internal_match_json text,
+      external_lookup_status text NOT NULL DEFAULT 'nao_contratado',
+      cache_key text,
+      cache_expires_at timestamptz,
+      confirmed_plate text,
+      confirmed_vin text,
+      confirmed_vehicle_id uuid REFERENCES ${s}.vehicles(id) ON DELETE SET NULL,
+      field_origins_json text,
+      notes text,
+      visual_json text,
+      photo_retention_until timestamptz,
+      photo_purged_at timestamptz,
+      created_at timestamptz NOT NULL DEFAULT now(),
+      updated_at timestamptz NOT NULL DEFAULT now()
+    )`,
+    `ALTER TABLE ${s}.vehicle_identifications ADD COLUMN IF NOT EXISTS visual_json text`,
+    `ALTER TABLE ${s}.vehicle_identifications ADD COLUMN IF NOT EXISTS photo_retention_until timestamptz`,
+    `ALTER TABLE ${s}.vehicle_identifications ADD COLUMN IF NOT EXISTS photo_purged_at timestamptz`,
+    `CREATE INDEX IF NOT EXISTS vehicle_identifications_created_idx
+      ON ${s}.vehicle_identifications (created_at DESC)`,
+    `CREATE INDEX IF NOT EXISTS vehicle_identifications_plate_idx
+      ON ${s}.vehicle_identifications (suggested_plate_normalized)`,
+    `CREATE INDEX IF NOT EXISTS vehicle_identifications_cache_idx
+      ON ${s}.vehicle_identifications (cache_key, cache_expires_at)`,
+    `CREATE TABLE IF NOT EXISTS ${s}.vehicle_photos (
+      id uuid PRIMARY KEY,
+      identification_id uuid REFERENCES ${s}.vehicle_identifications(id) ON DELETE CASCADE,
+      vehicle_id uuid REFERENCES ${s}.vehicles(id) ON DELETE SET NULL,
+      storage_key text NOT NULL,
+      mime_type text NOT NULL,
+      kind text NOT NULL DEFAULT 'identificacao',
+      purged_at timestamptz,
+      created_at timestamptz NOT NULL DEFAULT now()
+    )`,
+    `ALTER TABLE ${s}.vehicle_photos ADD COLUMN IF NOT EXISTS purged_at timestamptz`,
+    `CREATE INDEX IF NOT EXISTS vehicle_photos_identification_idx
+      ON ${s}.vehicle_photos (identification_id)`,
+    `CREATE INDEX IF NOT EXISTS vehicle_photos_vehicle_idx
+      ON ${s}.vehicle_photos (vehicle_id)`,
+    `CREATE TABLE IF NOT EXISTS ${s}.vehicle_recognition_results (
+      id uuid PRIMARY KEY,
+      identification_id uuid NOT NULL REFERENCES ${s}.vehicle_identifications(id) ON DELETE CASCADE,
+      provider text NOT NULL,
+      raw_text text,
+      plates_json text,
+      vin text,
+      confidence numeric(5,4),
+      created_at timestamptz NOT NULL DEFAULT now()
+    )`,
+    `CREATE INDEX IF NOT EXISTS vehicle_recognition_results_identification_idx
+      ON ${s}.vehicle_recognition_results (identification_id)`,
+    `CREATE TABLE IF NOT EXISTS ${s}.vehicle_data_lookups (
+      id uuid PRIMARY KEY,
+      identification_id uuid REFERENCES ${s}.vehicle_identifications(id) ON DELETE SET NULL,
+      query_kind text NOT NULL,
+      query_normalized text NOT NULL,
+      provider text NOT NULL,
+      status text NOT NULL,
+      vehicle_id uuid REFERENCES ${s}.vehicles(id) ON DELETE SET NULL,
+      payload_json text,
+      cached_until timestamptz,
+      created_at timestamptz NOT NULL DEFAULT now()
+    )`,
+    `CREATE INDEX IF NOT EXISTS vehicle_data_lookups_query_idx
+      ON ${s}.vehicle_data_lookups (query_kind, query_normalized, created_at DESC)`,
   ];
 }
