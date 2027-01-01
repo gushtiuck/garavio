@@ -3,41 +3,54 @@ import {
   createCustomerAction,
   updateCustomerAction,
 } from "@/modules/customers/actions";
+import type { CaptureFormDraft } from "@/modules/capture/service";
 import type { CustomerRecord } from "@/modules/customers/repo";
 
-export function CustomerForm({ customer }: { customer?: CustomerRecord }) {
+export function CustomerForm({
+  customer,
+  fromCapture,
+}: {
+  customer?: CustomerRecord;
+  /** Rascunho da captura inteligente. */
+  fromCapture?: CaptureFormDraft;
+}) {
+  const read = fromCapture?.customer;
+  const isMobile = read?.phone?.startsWith("9");
   return (
     <ActionForm
       action={customer ? updateCustomerAction : createCustomerAction}
       submitLabel={customer ? "Guardar cliente" : "Criar cliente"}
       returnTo="/clientes"
-      record={customer}
+      record={customer ?? fromCapture}
     >
       {customer ? <input type="hidden" name="id" value={customer.id} /> : null}
-      <Field label="Nome" name="name" defaultValue={customer?.name} required />
-      <Field label="NIF" name="nif" defaultValue={customer?.nif} />
+      {fromCapture ? (
+        <input type="hidden" name="captureId" value={fromCapture.captureId} />
+      ) : null}
+      <Field label="Nome" name="name" defaultValue={customer?.name ?? read?.name} required />
+      <Field label="NIF" name="nif" defaultValue={customer?.nif ?? read?.nif} />
       <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Telefone" name="phone" defaultValue={customer?.phone} />
+        <Field label="Telefone" name="phone" defaultValue={customer?.phone ?? (isMobile ? null : read?.phone)} />
         <Field
           label="Telemóvel"
           name="mobile"
-          defaultValue={customer?.mobile}
+          defaultValue={customer?.mobile ?? (isMobile ? read?.phone : null)}
         />
       </div>
       <Field
         label="Email"
         name="email"
         type="email"
-        defaultValue={customer?.email}
+        defaultValue={customer?.email ?? read?.email}
       />
-      <Field label="Morada" name="address" defaultValue={customer?.address} />
+      <Field label="Morada" name="address" defaultValue={customer?.address ?? read?.address} />
       <div className="grid gap-3 sm:grid-cols-2">
         <Field
           label="Código postal"
           name="postalCode"
-          defaultValue={customer?.postal_code}
+          defaultValue={customer?.postal_code ?? read?.postalCode}
         />
-        <Field label="Localidade" name="city" defaultValue={customer?.city} />
+        <Field label="Localidade" name="city" defaultValue={customer?.city ?? read?.city} />
       </div>
       <TextArea
         label="Observações"

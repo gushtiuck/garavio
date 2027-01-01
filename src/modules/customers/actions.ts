@@ -7,6 +7,7 @@ import { isValidPortugueseNif, normalizeNif } from "@/lib/nif";
 import { PERMISSIONS } from "@/lib/permissions";
 import { requirePermission } from "@/lib/session-context";
 import { checkboxValue, emptyToNull } from "@/lib/workshop-db";
+import { linkCaptureFromForm } from "@/modules/capture/service";
 import {
   findCustomerByNif,
   getCustomer,
@@ -87,6 +88,11 @@ export async function createCustomerAction(formData: FormData) {
     action: "customer.create",
     entity: "customer",
     entityId: id,
+  });
+  await linkCaptureFromForm(context, formData, {
+    customerId: id,
+    vehicleId: null,
+    workOrderId: null,
   });
   revalidatePath("/clientes");
   return { ok: true };

@@ -14,14 +14,17 @@ import {
 import {
   confirmationPending,
   missingFields,
+  resolveCustomer,
+  resolveVehicle,
   type CustomerCandidate,
   type Draft,
   type VehicleCandidate,
 } from "@/lib/capture-match";
+import { matchCatalogService } from "@/lib/capture-lines";
 import { writeAuditLog } from "@/lib/audit";
 import { deleteWorkshopPhoto, saveCaptureFile } from "@/lib/file-storage";
 import { identificationPhotoRetentionUntil } from "@/lib/identification";
-import { hasPermission, PERMISSIONS } from "@/lib/permissions";
+import { canUseCapture, hasPermission, PERMISSIONS } from "@/lib/permissions";
 import { normalizePlate } from "@/lib/plate";
 import { calculateQuoteLine } from "@/lib/quotes";
 import type { SessionContext } from "@/lib/session-context";
@@ -664,9 +667,19 @@ export async function linkCaptureFromForm(
   try {
     const linked = await withWorkshopTransaction(context, async () => {
       const capture = await getCapture(context, captureId, true);
-      if (!capture?.storage_key || capture.status === "confirmada") return false;
-      await attachOriginal(context, capture, target);
-      await markCaptureConfirmed(context, capture.id, { userId: context.userId, ...target });
+      if (!capture?.storage_key) return false;
+      // O mesmo documento pode criar primeiro o cliente, depois o veículo e depois a folha.
+      const vehicleId = capture.vehicle_id ? null : target.vehicleId;
+      const workOrderId = capture.work_order_id ? null : target.workOrderId;
+      const customerId = capture.customer_id ? null : target.customerId;
+      if (!vehicleId && !workOrderId && !customerId) return false;
+      await attachOriginal(context, capture, { vehicleId, workOrderId });
+      await markCaptureConfirmed(context, capture.id, {
+        userId: context.userId,
+        customerId: capture.customer_id ?? customerId,
+        vehicleId: capture.vehicle_id ?? vehicleId,
+        workOrderId: capture.work_order_id ?? workOrderId,
+      });
       return true;
     });
     if (!linked) return;
@@ -682,4 +695,49 @@ export async function linkCaptureFromForm(
   } catch (error) {
     console.error("Captura inteligente: o original não ficou anexado.", error);
   }
+}
+
+export type CaptureFormDraft = {
+  captureId: string;
+  vehicle: Record<VehicleFieldKey, string | null>;
+  customer: Record<CustomerFieldKey, string | null>;
+  notes: string | null;
+  serviceIds: string[];
+  /** Só quando não há dúvida sobre a ficha. */
+  customerId: string | null;
+  vehicleId: string | null;
+};
+
+/** O que foi lido, para abrir um formulário normal já preenchido. */
+export async function captureFormDraft(
+  context: SessionContext,
+  captureId: string | undefined,
+  target: "customer_id" | "vehicle_id" | "work_order_id",
+): Promise<CaptureFormDraft | null> {
+  if (!captureId || !canUseCapture(context.permissions)) return null;
+  const capture = await getCapture(context, captureId);
+  if (!capture?.storage_key || capture[target]) return null;
+
+  const extraction = captureExtraction(capture);
+  const values = <K extends string>(group: Record<K, { value: string | null }>) =>
+    Object.fromEntries(
+      (Object.keys(group) as K[]).map((key) => [key, group[key].value]),
+    ) as Record<K, string | null>;
+  const vehicle = values(extraction.vehicle);
+  const customer = values(extraction.customer);
+  const order = values(extraction.order);
+  const matches = await findMatches(context, vehicle, customer);
+  const catalog = (await listServices(context)).filter((service) => service.active);
+  return {
+    captureId: capture.id,
+    vehicle,
+    customer,
+    notes: [order.complaints, order.notes].filter(Boolean).join("\n") || null,
+    serviceIds: extraction.services.flatMap((line) => {
+      const match = matchCatalogService(line.description, catalog);
+      return match?.certain ? [match.serviceId] : [];
+    }),
+    customerId: capture.customer_id ?? resolveCustomer(customer, matches.customers).selectedId,
+    vehicleId: capture.vehicle_id ?? resolveVehicle(vehicle, matches.vehicles).selectedId,
+  };
 }

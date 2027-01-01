@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { ActionForm, Field, TextArea } from "@/components/action-form";
 import { FreshForm } from "@/components/fresh-form";
+import type { CaptureFormDraft } from "@/modules/capture/service";
 import { receiveVehicleAction } from "@/modules/work-orders/actions";
 
 type Option = { id: string; name: string };
@@ -47,6 +48,7 @@ function ReceptionFormFields({
   mechanics,
   services,
   defaultReceivedAt,
+  fromCapture,
 }: {
   customers: Option[];
   vehicles: VehicleOption[];
@@ -55,9 +57,11 @@ function ReceptionFormFields({
   mechanics: Option[];
   services: ServiceOption[];
   defaultReceivedAt: string;
+  /** Rascunho da captura inteligente. */
+  fromCapture?: CaptureFormDraft;
 }) {
-  const [customerId, setCustomerId] = useState("");
-  const [vehicleId, setVehicleId] = useState("");
+  const [customerId, setCustomerId] = useState(fromCapture?.customerId ?? "");
+  const [vehicleId, setVehicleId] = useState(fromCapture?.vehicleId ?? "");
   const visibleVehicles = useMemo(
     () => vehicles.filter((vehicle) => !customerId || vehicle.customer_id === customerId),
     [customerId, vehicles],
@@ -87,6 +91,9 @@ function ReceptionFormFields({
       submitLabel="Registar receção"
       returnTo="/folhas"
     >
+      {fromCapture ? (
+        <input type="hidden" name="captureId" value={fromCapture.captureId} />
+      ) : null}
       <label className="block text-sm font-medium text-slate-700">
         Cliente
         <select
@@ -172,7 +179,13 @@ function ReceptionFormFields({
         </select>
       </label>
       <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Quilometragem de entrada" name="mileageIn" type="number" required />
+        <Field
+          label="Quilometragem de entrada"
+          name="mileageIn"
+          type="number"
+          defaultValue={fromCapture?.vehicle.mileage}
+          required
+        />
         <Field
           label="Data e hora de entrada"
           name="receivedAt"
@@ -188,13 +201,18 @@ function ReceptionFormFields({
         </legend>
         {services.map((service) => (
           <label key={service.id} className="flex items-center gap-2 text-sm text-slate-700">
-            <input type="checkbox" name="serviceIds" value={service.id} />
+            <input
+              type="checkbox"
+              name="serviceIds"
+              value={service.id}
+              defaultChecked={fromCapture?.serviceIds.includes(service.id)}
+            />
             {service.name}
           </label>
         ))}
       </fieldset>
       <TextArea label="Danos existentes" name="damageNotes" />
-      <TextArea label="Observações" name="notes" />
+      <TextArea label="Observações" name="notes" defaultValue={fromCapture?.notes} />
       <p className="text-sm text-slate-600">
         As fotografias e a confirmação digital da receção ficam na ficha da folha.
         A confirmação digital completa será tratada numa fase futura.

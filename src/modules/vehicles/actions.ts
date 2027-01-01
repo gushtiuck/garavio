@@ -12,6 +12,7 @@ import {
 import { PERMISSIONS } from "@/lib/permissions";
 import { requirePermission } from "@/lib/session-context";
 import { emptyToNull } from "@/lib/workshop-db";
+import { linkCaptureFromForm } from "@/modules/capture/service";
 import { getCustomer } from "@/modules/customers/repo";
 import {
   changeVehicleOwner,
@@ -119,6 +120,11 @@ export async function createVehicleAction(formData: FormData) {
     action: "vehicle.create",
     entity: "vehicle",
     entityId: id,
+  });
+  await linkCaptureFromForm(context, formData, {
+    customerId: input.customerId,
+    vehicleId: id,
+    workOrderId: null,
   });
   revalidatePath("/veiculos");
   return { ok: true };

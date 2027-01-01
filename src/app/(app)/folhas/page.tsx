@@ -5,9 +5,10 @@ import {
   RecordList,
   RecordRow,
 } from "@/components/list-page";
+import { SmartCapture } from "@/components/smart-capture";
 import { LIST_CAP } from "@/lib/list-search";
 import { formatEuros } from "@/lib/money";
-import { hasPermission, PERMISSIONS } from "@/lib/permissions";
+import { canUseCapture, hasPermission, PERMISSIONS } from "@/lib/permissions";
 import { requireSessionContext } from "@/lib/session-context";
 import { workOrderStatusLabel } from "@/lib/work-orders";
 import { searchWorkOrders } from "@/modules/work-orders/repo";
@@ -38,6 +39,7 @@ export default async function WorkOrdersPage({
         title="Folhas de obra"
         description="Receção, execução, tempos reais e conclusão."
       >
+        {canUseCapture(context.permissions) && canWrite ? <SmartCapture origin="folhas" /> : null}
         {canWrite ? <NewLink href="/rececao" label="Receber veículo" /> : null}
       </ListHeader>
       <ListFilter

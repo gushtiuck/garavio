@@ -192,6 +192,11 @@ export async function receiveVehicleAction(formData: FormData) {
     `Entrada com ${parsed.data.mileageIn} km`,
   );
   await audit(context, "work_order.receive", workOrderId);
+  await linkCaptureFromForm(context, formData, {
+    customerId: customer.id,
+    vehicleId: vehicle.id,
+    workOrderId,
+  });
   refreshWorkOrders(workOrderId);
   return { ok: true };
 }

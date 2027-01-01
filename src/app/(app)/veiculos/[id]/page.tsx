@@ -5,6 +5,7 @@ import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 import { requireSessionContext } from "@/lib/session-context";
 import { listCustomerOptions } from "@/modules/customers/repo";
 import { changeVehicleOwnerAction } from "@/modules/vehicles/actions";
+import { AttachmentPreview } from "@/components/attachment-preview";
 import { listVehiclePhotos } from "@/modules/recognition/repo";
 import { getVehicle, getVehicleHistory } from "@/modules/vehicles/repo";
 
@@ -93,19 +94,19 @@ export default async function VehicleDetailPage({
       ) : null}
 
       <section className="rounded-3xl bg-white p-5 shadow-sm">
-        <h3 className="text-lg font-semibold">Fotografias</h3>
+        <h3 className="text-lg font-semibold">Fotografias e documentos</h3>
         {photos.length === 0 ? (
           <p className="mt-3 text-sm text-slate-600">
-            Ainda não há fotografias associadas a este veículo.
+            Ainda não há fotografias nem documentos associados a este veículo.
           </p>
         ) : (
           <ul className="mt-3 grid gap-3 sm:grid-cols-2">
             {photos.map((photo) => (
               <li key={photo.id}>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={`/api/veiculos/${vehicle.id}/fotos/${photo.id}`}
-                  alt={`Fotografia de ${vehicle.plate}`}
+                <AttachmentPreview
+                  url={`/api/veiculos/${vehicle.id}/fotos/${photo.id}`}
+                  mimeType={photo.mime_type}
+                  label={`Fotografia de ${vehicle.plate}`}
                   className="max-h-56 w-full rounded-2xl bg-slate-50 object-contain"
                 />
               </li>

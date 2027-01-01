@@ -1,13 +1,15 @@
 import { BackToList } from "@/components/back-to-list";
 import Link from "next/link";
+import { AttachmentPreview } from "@/components/attachment-preview";
 import { CustomerForm } from "@/components/customer-form";
-import { hasPermission, PERMISSIONS } from "@/lib/permissions";
+import { canUseCapture, hasPermission, PERMISSIONS } from "@/lib/permissions";
 import { requireSessionContext } from "@/lib/session-context";
 import {
   communicationChannelLabel,
   communicationEventLabel,
   communicationStatusLabel,
 } from "@/lib/communications";
+import { listCustomerCaptures } from "@/modules/capture/repo";
 import { listMessages } from "@/modules/communications/repo";
 import { getCustomer, listCustomerVehicles } from "@/modules/customers/repo";
 
@@ -37,7 +39,10 @@ export default async function CustomerDetailPage({
     );
   }
 
-  const vehicles = await listCustomerVehicles(context, customer.id);
+  const [vehicles, documents] = await Promise.all([
+    listCustomerVehicles(context, customer.id),
+    canUseCapture(context.permissions) ? listCustomerCaptures(context, customer.id) : [],
+  ]);
   const canWrite = hasPermission(context.permissions, PERMISSIONS.CUSTOMERS_WRITE);
   const canCommunications = hasPermission(
     context.permissions,
@@ -82,6 +87,23 @@ export default async function CustomerDetailPage({
           )}
         </ul>
       </section>
+      {documents.length > 0 ? (
+        <section className="rounded-3xl bg-white p-5 shadow-sm">
+          <h3 className="text-lg font-semibold">Documentos</h3>
+          <ul className="mt-3 grid gap-3 sm:grid-cols-2">
+            {documents.map((document) => (
+              <li key={document.id}>
+                <AttachmentPreview
+                  url={`/api/captura/${document.id}/ficheiro`}
+                  mimeType={document.mime_type}
+                  label={`Documento de ${customer.name}`}
+                  className="max-h-56 w-full rounded-2xl bg-slate-50 object-contain"
+                />
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
       {canCommunications ? (
         <section className="rounded-3xl bg-white p-5 shadow-sm">
           <h3 className="text-lg font-semibold">Comunicações</h3>

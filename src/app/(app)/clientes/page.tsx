@@ -6,8 +6,9 @@ import {
   RecordList,
   RecordRow,
 } from "@/components/list-page";
+import { SmartCapture } from "@/components/smart-capture";
 import { LIST_CAP } from "@/lib/list-search";
-import { hasPermission, PERMISSIONS } from "@/lib/permissions";
+import { canUseCapture, hasPermission, PERMISSIONS } from "@/lib/permissions";
 import { requireSessionContext } from "@/lib/session-context";
 import { listCustomers } from "@/modules/customers/repo";
 
@@ -30,6 +31,7 @@ export default async function CustomersPage({
   return (
     <section className="rounded-3xl bg-white p-5 shadow-sm">
       <ListHeader title="Clientes">
+        {canUseCapture(context.permissions) ? <SmartCapture origin="clientes" /> : null}
         {canWrite ? <NewLink href="/clientes/novo" label="Novo cliente" /> : null}
       </ListHeader>
       <ListFilter

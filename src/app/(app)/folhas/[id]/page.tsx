@@ -3,6 +3,7 @@ import { RequestBillingForm, ValidateBillingForm } from "@/components/billing-ac
 import { BackToList } from "@/components/back-to-list";
 import { NewLink } from "@/components/list-page";
 import { billingStatusLabel } from "@/lib/billing";
+import { AttachmentPreview } from "@/components/attachment-preview";
 import { WorkOrderPhotoForm } from "@/components/work-order-photo-form";
 import { WorkSessionActions } from "@/components/work-session-actions";
 import { formatEuros } from "@/lib/money";
@@ -147,7 +148,7 @@ export default async function WorkOrderDetailPage({
           <p className="mt-2 text-sm text-slate-600">{workOrder.damage_notes}</p>
         ) : null}
         {workOrder.notes ? (
-          <p className="mt-2 text-sm text-slate-600">{workOrder.notes}</p>
+          <p className="mt-2 text-sm whitespace-pre-line text-slate-600">{workOrder.notes}</p>
         ) : null}
         {canWrite && open ? (
           <div className="mt-4">
@@ -267,11 +268,10 @@ export default async function WorkOrderDetailPage({
         <div className="mt-3 grid gap-3 sm:grid-cols-2">
           {photos.map((photo) => (
             <figure key={photo.id} className="overflow-hidden rounded-2xl border border-slate-200">
-              {/* Authenticated workshop photos are served by a private route. */}
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={`/api/folhas/${workOrder.id}/fotos/${photo.id}`}
-                alt={photoKindLabel(photo.kind)}
+              <AttachmentPreview
+                url={`/api/folhas/${workOrder.id}/fotos/${photo.id}`}
+                mimeType={photo.mime_type}
+                label={photoKindLabel(photo.kind)}
                 className="h-40 w-full object-cover"
               />
               <figcaption className="px-3 py-2 text-sm text-slate-600">

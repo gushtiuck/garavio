@@ -77,6 +77,10 @@ function choiceFrom(resolution: Resolution, draft: Draft<string>): Choice | null
   return { mode: hasValues(draft) ? "novo" : "nenhum", id: null };
 }
 
+function searchKeys(vehicle: Draft<VehicleFieldKey>, customer: Draft<CustomerFieldKey>) {
+  return [vehicle.plate, vehicle.vin, customer.nif, customer.phone, customer.email].join("|");
+}
+
 function decimal(value: string) {
   return Number(value.trim().replace(",", "."));
 }
@@ -146,6 +150,9 @@ export function CaptureReview({
 
   const vehicle = matches.vehicles.find((item) => item.id === vehicleChoice?.id) ?? null;
   const customer = matches.customers.find((item) => item.id === customerChoice?.id) ?? null;
+  // Numa ficha que já existe só se mostra o que a identifica e o que vai ser gravado.
+  const missingVehicle = vehicle ? missingFields(vehicleDraft, vehicle.values) : [];
+  const missingCustomer = customer ? missingFields(customerDraft, customer.values) : [];
   const openOrders = vehicle?.openOrders ?? [];
   const orderMode = !withOrder
     ? "nenhuma"
@@ -159,6 +166,8 @@ export function CaptureReview({
     customerChoice &&
     customerChoice.mode !== "nenhum" &&
     customerChoice.id !== vehicle.ownerId;
+
+  const searched = useRef(searchKeys(vehicleDraft, customerDraft));
 
   const pending = confirmationPending({
     extraction,
@@ -215,8 +224,7 @@ export function CaptureReview({
       // Mantém a decisão do operador, a não ser que tenha aparecido uma ficha nova.
       choice !== null &&
       candidates.every((item) => known.has(item.id)) &&
-      (choice.mode === "existente" ? candidates.some((item) => item.id === choice.id) : true) &&
-      !(choice.mode === "nenhum");
+      (choice.mode !== "existente" || candidates.some((item) => item.id === choice.id));
     setMatches(next);
     setVehicleChoice((choice) =>
       keep(choice, next.vehicles)
@@ -232,11 +240,15 @@ export function CaptureReview({
     setChangeOwner(false);
   }
 
-  async function search() {
+  async function search(vehicleNow = vehicleDraft, customerNow = customerDraft) {
+    const keys = searchKeys(vehicleNow, customerNow);
+    // Sair de um campo sem o mudar não pode desfazer as escolhas já feitas.
+    if (keys === searched.current) return;
+    searched.current = keys;
     const request = ++lookup.current;
     try {
-      const next = await findMatchesAction(vehicleDraft, customerDraft);
-      if (request === lookup.current) adopt(next, vehicleDraft, customerDraft);
+      const next = await findMatchesAction(vehicleNow, customerNow);
+      if (request === lookup.current) adopt(next, vehicleNow, customerNow);
     } catch {
       // Ao gravar, o servidor volta a procurar fichas repetidas.
     }
@@ -371,7 +383,17 @@ export function CaptureReview({
           <>
             <Fields
               prefix="vehicle"
-              fields={VEHICLE_FIELDS}
+              fields={
+                vehicle
+                  ? VEHICLE_FIELDS.filter(
+                      ({ key }) =>
+                        key === "plate" ||
+                        key === "vin" ||
+                        (key === "mileage" && orderMode === "nova") ||
+                        (fillVehicle && missingVehicle.includes(key)),
+                    )
+                  : VEHICLE_FIELDS
+              }
               draft={vehicleDraft}
               read={extraction.vehicle}
               {...fieldProps}
@@ -386,7 +408,7 @@ export function CaptureReview({
             {vehicle ? (
               <FillMissing
                 labels={VEHICLE_FIELDS}
-                keys={missingFields(vehicleDraft, vehicle.values)}
+                keys={missingVehicle}
                 checked={fillVehicle}
                 onChange={setFillVehicle}
               />
@@ -399,9 +421,7 @@ export function CaptureReview({
               const draft = { ...vehicleDraft, plate };
               setVehicleDraft(draft);
               setVehicleChoice({ mode: "novo", id: null });
-              void findMatchesAction(draft, customerDraft)
-                .then((next) => adopt(next, draft, customerDraft))
-                .catch(() => undefined);
+              void search(draft);
             }}
           />
         ) : null}
@@ -436,7 +456,17 @@ export function CaptureReview({
           <>
             <Fields
               prefix="customer"
-              fields={CUSTOMER_FIELDS}
+              fields={
+                customer
+                  ? CUSTOMER_FIELDS.filter(
+                      ({ key }) =>
+                        key === "nif" ||
+                        key === "phone" ||
+                        key === "email" ||
+                        (fillCustomer && missingCustomer.includes(key)),
+                    )
+                  : CUSTOMER_FIELDS
+              }
               draft={customerDraft}
               read={extraction.customer}
               {...fieldProps}
@@ -448,10 +478,15 @@ export function CaptureReview({
                 if (key === "nif" || key === "phone" || key === "email") void search();
               }}
             />
+            {!customer && matches.customers.length === 0 ? (
+              <p className="mt-2 text-sm text-slate-600">
+                Se já for cliente, escreva o NIF, o telefone ou o email para encontrar a ficha.
+              </p>
+            ) : null}
             {customer ? (
               <FillMissing
                 labels={CUSTOMER_FIELDS}
-                keys={missingFields(customerDraft, customer.values)}
+                keys={missingCustomer}
                 checked={fillCustomer}
                 onChange={setFillCustomer}
               />

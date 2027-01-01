@@ -8,9 +8,11 @@ import {
   RecordList,
   RecordRow,
 } from "@/components/list-page";
+import { SmartCapture } from "@/components/smart-capture";
 import { LIST_CAP } from "@/lib/list-search";
 import {
   canCreateVehicleFromPhoto,
+  canUseCapture,
   hasPermission,
   PERMISSIONS,
 } from "@/lib/permissions";
@@ -36,6 +38,7 @@ export default async function VehiclesPage({
   return (
     <section className="rounded-3xl bg-white p-5 shadow-sm">
       <ListHeader title="Veículos">
+        {canUseCapture(context.permissions) ? <SmartCapture origin="veiculos" /> : null}
         {canCreateVehicleFromPhoto(context.permissions) ? (
           <Link
             href="/veiculos/fotografia"

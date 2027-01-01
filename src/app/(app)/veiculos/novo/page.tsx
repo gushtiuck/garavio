@@ -1,13 +1,19 @@
 import { BackToList } from "@/components/back-to-list";
 import Link from "next/link";
+import { CaptureDraftNote } from "@/components/capture-draft-note";
 import { VehicleForm } from "@/components/vehicle-form";
 import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 import { requireSessionContext } from "@/lib/session-context";
+import { captureFormDraft } from "@/modules/capture/service";
 import { listCustomerOptions } from "@/modules/customers/repo";
 
 export const instant = false;
 
-export default async function NewVehiclePage() {
+export default async function NewVehiclePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ captura?: string }>;
+}) {
   const context = await requireSessionContext();
   if (!hasPermission(context.permissions, PERMISSIONS.VEHICLES_WRITE)) {
     return (
@@ -17,7 +23,10 @@ export default async function NewVehiclePage() {
     );
   }
 
-  const customers = await listCustomerOptions(context);
+  const [customers, draft] = await Promise.all([
+    listCustomerOptions(context),
+    captureFormDraft(context, (await searchParams).captura, "vehicle_id"),
+  ]);
   return (
     <section className="rounded-3xl bg-white p-5 shadow-sm">
       <div className="mb-4 flex items-start justify-between gap-3">
@@ -31,7 +40,11 @@ export default async function NewVehiclePage() {
         </Link>
         .
       </p>
-      <VehicleForm customers={customers.map((item) => ({ id: item.id, name: item.name }))} />
+      {draft ? <CaptureDraftNote captureId={draft.captureId} /> : null}
+      <VehicleForm
+        customers={customers.map((item) => ({ id: item.id, name: item.name }))}
+        fromCapture={draft ?? undefined}
+      />
     </section>
   );
 }

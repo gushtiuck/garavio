@@ -4,12 +4,14 @@ import {
   updateVehicleAction,
 } from "@/modules/vehicles/actions";
 import { confirmCreateVehicleAction } from "@/modules/recognition/actions";
+import type { CaptureFormDraft } from "@/modules/capture/service";
 import type { VehicleRecord } from "@/modules/vehicles/repo";
 
 export function VehicleForm({
   vehicle,
   customers,
   fromPhoto,
+  fromCapture,
 }: {
   vehicle?: VehicleRecord;
   customers: { id: string; name: string }[];
@@ -22,7 +24,10 @@ export function VehicleForm({
     brand: string | null;
     color: string | null;
   };
+  /** Rascunho da captura inteligente. */
+  fromCapture?: CaptureFormDraft;
 }) {
+  const read = fromCapture?.vehicle;
   const createAction = fromPhoto
     ? confirmCreateVehicleAction
     : createVehicleAction;
@@ -31,7 +36,7 @@ export function VehicleForm({
       action={vehicle ? updateVehicleAction : createAction}
       submitLabel={vehicle ? "Guardar veículo" : "Criar veículo"}
       returnTo="/veiculos"
-      record={vehicle ?? fromPhoto}
+      record={vehicle ?? fromPhoto ?? fromCapture}
     >
       {vehicle ? <input type="hidden" name="id" value={vehicle.id} /> : null}
       {fromPhoto ? (
@@ -41,16 +46,19 @@ export function VehicleForm({
           value={fromPhoto.identificationId}
         />
       ) : null}
+      {fromCapture ? (
+        <input type="hidden" name="captureId" value={fromCapture.captureId} />
+      ) : null}
       <Field
         label="Matrícula"
         name="plate"
-        defaultValue={vehicle?.plate ?? fromPhoto?.plate}
+        defaultValue={vehicle?.plate ?? fromPhoto?.plate ?? read?.plate}
         required
       />
-      <Field label="VIN" name="vin" defaultValue={vehicle?.vin ?? fromPhoto?.vin} />
+      <Field label="VIN" name="vin" defaultValue={vehicle?.vin ?? fromPhoto?.vin ?? read?.vin} />
       <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Marca" name="brand" defaultValue={vehicle?.brand ?? fromPhoto?.brand} />
-        <Field label="Modelo" name="model" defaultValue={vehicle?.model} />
+        <Field label="Marca" name="brand" defaultValue={vehicle?.brand ?? fromPhoto?.brand ?? read?.brand} />
+        <Field label="Modelo" name="model" defaultValue={vehicle?.model ?? read?.model} />
         <Field label="Versão" name="version" defaultValue={vehicle?.version} />
         <Field
           label="Motorização"
@@ -62,7 +70,7 @@ export function VehicleForm({
           name="engineCode"
           defaultValue={vehicle?.engine_code}
         />
-        <Field label="Combustível" name="fuel" defaultValue={vehicle?.fuel} />
+        <Field label="Combustível" name="fuel" defaultValue={vehicle?.fuel ?? read?.fuel} />
         <Field
           label="Cilindrada"
           name="displacementCc"
@@ -79,7 +87,7 @@ export function VehicleForm({
           label="Ano"
           name="year"
           type="number"
-          defaultValue={vehicle?.year}
+          defaultValue={vehicle?.year ?? read?.year}
         />
         <Field
           label="Primeira matrícula"
@@ -98,7 +106,7 @@ export function VehicleForm({
           label="Quilometragem"
           name="mileage"
           type="number"
-          defaultValue={vehicle?.mileage}
+          defaultValue={vehicle?.mileage ?? read?.mileage}
         />
       </div>
       {!vehicle ? (
@@ -107,7 +115,7 @@ export function VehicleForm({
           <select
             name="customerId"
             className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5"
-            defaultValue=""
+            defaultValue={fromCapture?.customerId ?? ""}
           >
             <option value="">Sem proprietário</option>
             {customers.map((customer) => (
