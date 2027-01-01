@@ -11,7 +11,13 @@ import {
   listWorkOrderParts,
   listWorkOrderServices,
 } from "@/modules/work-orders/repo";
+import { saveBillingPdf } from "@/lib/file-storage";
 import { getBillingProvider } from "@/modules/billing/providers";
+import {
+  resolveWebhookOutboundUrl,
+  resolveWebhookSecret,
+} from "@/modules/integrations/settings";
+import { signWebhookBody } from "@/modules/integrations/webhook";
 import {
   getBillingDocument,
   getBillingDocumentByExternalId,
@@ -123,15 +129,74 @@ export async function validateWorkOrderForBilling(
   return { ok: true as const, alreadyValidated: false };
 }
 
+async function notifyOutboundWebhook(
+  context: WorkshopRef,
+  payload: Record<string, unknown>,
+) {
+  const url = await resolveWebhookOutboundUrl(context.workshopId);
+  if (!url) {
+    return;
+  }
+  const secret = await resolveWebhookSecret(context.workshopId);
+  const body = JSON.stringify(payload);
+  try {
+    await fetch(url, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Garavio-Workshop": context.workshopId,
+        ...(secret
+          ? { "X-Garavio-Signature": signWebhookBody(secret, body) }
+          : {}),
+      },
+      body,
+      cache: "no-store",
+      signal: AbortSignal.timeout(10_000),
+    });
+  } catch {
+    await insertIntegrationError(context, {
+      source: "webhook",
+      entityType: "billing_webhook",
+      entityId: null,
+      message: "Não foi possível notificar o webhook de saída.",
+      detailsJson: body.slice(0, 2000),
+    });
+  }
+}
+
 async function applyProviderResult(
   context: WorkshopRef,
   documentId: string,
-  result: Awaited<ReturnType<ReturnType<typeof getBillingProvider>["createInvoice"]>>,
+  providerResult: Awaited<
+    ReturnType<Awaited<ReturnType<typeof getBillingProvider>>["createInvoice"]>
+  >,
 ) {
+  let result = providerResult;
   const status = nextBillingStatus(result);
+  let pdfStorageKey: string | null = null;
+  if (result.pdfBytes && result.pdfBytes.length > 0) {
+    try {
+      pdfStorageKey = await saveBillingPdf({
+        schemaName: context.schemaName,
+        documentId,
+        bytes: result.pdfBytes,
+      });
+    } catch (error) {
+      result = {
+        ...result,
+        error:
+          result.error ??
+          (error instanceof Error
+            ? error.message
+            : "A fatura foi criada, mas o PDF não pôde ser guardado."),
+      };
+    }
+  }
   await updateBillingDocument(context, documentId, {
     status,
     externalId: result.externalId,
+    invoiceNumber: result.invoiceNumber,
+    pdfStorageKey,
     responseJson: result.response == null ? null : JSON.stringify(result.response),
     error: result.error,
     confirmedAt:
@@ -149,6 +214,14 @@ async function applyProviderResult(
         unavailable: result.unavailable,
         provider: result.provider,
       }),
+    });
+  } else if (status === "emitida") {
+    await notifyOutboundWebhook(context, {
+      event_id: `billing:${documentId}:${result.externalId}`,
+      type: "fatura.emitida",
+      external_id: result.externalId,
+      invoice_number: result.invoiceNumber,
+      status: "emitida",
     });
   }
   return status;
@@ -187,7 +260,7 @@ export async function requestWorkOrderBilling(
     return { document: existingByWorkOrder, duplicated: true };
   }
 
-  const provider = getBillingProvider();
+  const provider = await getBillingProvider(context.workshopId);
   let documentId: string;
   try {
     documentId = await insertBillingDocument(context, {
@@ -227,7 +300,7 @@ export async function retryBillingDocument(
     return { document, duplicated: true };
   }
 
-  const provider = getBillingProvider();
+  const provider = await getBillingProvider(context.workshopId);
   const payload = JSON.parse(document.payload_json) as BillingPayload;
   const result = await provider.createInvoice(payload, document.idempotency_key);
   await applyProviderResult(context, document.id, result);

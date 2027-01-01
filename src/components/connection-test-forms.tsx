@@ -2,6 +2,7 @@
 
 import { ActionForm } from "@/components/action-form";
 import {
+  testBillingConnectionAction,
   testSmtpConnectionAction,
   testWebhookConnectionAction,
 } from "@/modules/integrations/connection-actions";
@@ -24,6 +25,19 @@ export function WebhookTestForm() {
     >
       <p className="text-sm text-slate-600">
         Confirma se o segredo do webhook está definido.
+      </p>
+    </ActionForm>
+  );
+}
+
+export function BillingTestForm() {
+  return (
+    <ActionForm
+      action={testBillingConnectionAction}
+      submitLabel="Testar ligação ao software"
+    >
+      <p className="text-sm text-slate-600">
+        Confirma as credenciais sem criar faturas.
       </p>
     </ActionForm>
   );

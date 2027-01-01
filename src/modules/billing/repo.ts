@@ -15,6 +15,8 @@ export type BillingDocumentRecord = {
   provider: string;
   status: string;
   external_id: string | null;
+  invoice_number: string | null;
+  pdf_storage_key: string | null;
   idempotency_key: string;
   payload_json: string;
   response_json: string | null;
@@ -162,6 +164,8 @@ export async function updateBillingDocument(
   input: {
     status: string;
     externalId: string | null;
+    invoiceNumber?: string | null;
+    pdfStorageKey?: string | null;
     responseJson: string | null;
     error: string | null;
     confirmedAt: string | null;
@@ -176,6 +180,8 @@ export async function updateBillingDocument(
          error = $5,
          attempts = attempts + 1,
          confirmed_at = $6,
+         invoice_number = COALESCE($7, invoice_number),
+         pdf_storage_key = COALESCE($8, pdf_storage_key),
          updated_at = now()
      WHERE id = $1`,
     id,
@@ -184,6 +190,8 @@ export async function updateBillingDocument(
     input.responseJson,
     input.error,
     input.confirmedAt,
+    input.invoiceNumber ?? null,
+    input.pdfStorageKey ?? null,
   );
 }
 

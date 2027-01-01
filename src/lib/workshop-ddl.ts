@@ -1,4 +1,4 @@
-export const WORKSHOP_SCHEMA_VERSION = "17";
+export const WORKSHOP_SCHEMA_VERSION = "18";
 
 export const WORKSHOP_TABLES = [
   "customers",
@@ -579,6 +579,8 @@ export function workshopOperationalStatements(schemaName: string) {
       ON ${s}.billing_documents (work_order_id)`,
     `CREATE INDEX IF NOT EXISTS billing_documents_status_idx
       ON ${s}.billing_documents (status, requested_at DESC)`,
+    `ALTER TABLE ${s}.billing_documents ADD COLUMN IF NOT EXISTS invoice_number text`,
+    `ALTER TABLE ${s}.billing_documents ADD COLUMN IF NOT EXISTS pdf_storage_key text`,
     `CREATE TABLE IF NOT EXISTS ${s}.billing_webhook_events (
       id uuid PRIMARY KEY,
       event_id text NOT NULL,

@@ -236,6 +236,8 @@ function QuoteFormFields({
           onChange={(event) => {
             const nextVehicleId = event.target.value;
             setVehicleId(nextVehicleId);
+            const owner = vehicles.find((item) => item.id === nextVehicleId)?.customer_id;
+            if (owner) setCustomerId(owner);
             for (const line of lineState) {
               if (line.serviceId) {
                 void applySuggestion(line.key, line.serviceId, nextVehicleId);

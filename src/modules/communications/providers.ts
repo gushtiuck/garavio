@@ -5,6 +5,12 @@ import {
   WhatsappCloudProvider,
   type WhatsappConnection,
 } from "@/modules/communications/whatsapp";
+import {
+  formatSmtpFrom,
+  resolveSmtpSettings,
+  smtpSettingsConfigured,
+  type SmtpSettings,
+} from "@/modules/integrations/settings";
 
 export type NotificationSendResult = {
   ok: boolean;
@@ -40,6 +46,9 @@ const PREPARED_MESSAGES: Record<
     "O envio por Telegram está preparado, mas ainda não existe fornecedor contratado.",
 };
 
+const EMAIL_UNAVAILABLE =
+  "O envio de email não está disponível: configure o servidor SMTP em Integrações.";
+
 export class UnavailableNotificationProvider implements NotificationProvider {
   id: string;
   channel: CommunicationChannel;
@@ -55,7 +64,7 @@ export class UnavailableNotificationProvider implements NotificationProvider {
 
   unavailableMessage() {
     if (this.channel === "email") {
-      return "O envio de email não está disponível: configure SMTP_HOST e SMTP_FROM.";
+      return EMAIL_UNAVAILABLE;
     }
     return PREPARED_MESSAGES[this.channel];
   }
@@ -71,6 +80,7 @@ export class UnavailableNotificationProvider implements NotificationProvider {
   }
 }
 
+/** Mantém a leitura das variáveis de ambiente, usada nos testes e como recurso. */
 export function smtpConfigured() {
   return Boolean(process.env.SMTP_HOST?.trim() && process.env.SMTP_FROM?.trim());
 }
@@ -79,16 +89,41 @@ export class SmtpEmailProvider implements NotificationProvider {
   id = "smtp";
   channel = "email" as const;
 
+  constructor(private readonly settings: SmtpSettings | null = null) {}
+
   isAvailable() {
+    if (this.settings) {
+      return smtpSettingsConfigured(this.settings);
+    }
     return smtpConfigured();
   }
 
   unavailableMessage() {
-    return "O envio de email não está disponível: configure SMTP_HOST e SMTP_FROM.";
+    return EMAIL_UNAVAILABLE;
   }
 
   async send(payload: NotificationPayload): Promise<NotificationSendResult> {
-    if (!this.isAvailable()) {
+    const settings =
+      this.settings ??
+      (smtpConfigured()
+        ? {
+            host: process.env.SMTP_HOST!.trim(),
+            port: Number.parseInt(process.env.SMTP_PORT ?? "587", 10) || 587,
+            security:
+              process.env.SMTP_SECURE === "true" ||
+              process.env.SMTP_SECURE === "1" ||
+              process.env.SMTP_PORT === "465"
+                ? ("ssl" as const)
+                : ("starttls" as const),
+            user: process.env.SMTP_USER?.trim() ?? "",
+            password: process.env.SMTP_PASSWORD ?? "",
+            from: process.env.SMTP_FROM!.trim(),
+            fromName: "",
+            replyTo: "",
+          }
+        : null);
+
+    if (!settings || !smtpSettingsConfigured(settings)) {
       return {
         ok: false,
         provider: this.id,
@@ -100,25 +135,21 @@ export class SmtpEmailProvider implements NotificationProvider {
 
     try {
       const nodemailer = await import("nodemailer");
-      const port = Number.parseInt(process.env.SMTP_PORT ?? "587", 10);
-      const secure =
-        process.env.SMTP_SECURE === "true" ||
-        process.env.SMTP_SECURE === "1" ||
-        port === 465;
-      const user = process.env.SMTP_USER?.trim();
       const transporter = nodemailer.createTransport({
-        host: process.env.SMTP_HOST,
-        port: Number.isFinite(port) ? port : 587,
-        secure,
-        auth: user
+        host: settings.host,
+        port: settings.port,
+        secure: settings.security === "ssl" || settings.port === 465,
+        requireTLS: settings.security === "starttls",
+        auth: settings.user
           ? {
-              user,
-              pass: process.env.SMTP_PASSWORD ?? "",
+              user: settings.user,
+              pass: settings.password,
             }
           : undefined,
       });
       const info = await transporter.sendMail({
-        from: process.env.SMTP_FROM,
+        from: formatSmtpFrom(settings),
+        replyTo: settings.replyTo || undefined,
         to: payload.recipient,
         subject: payload.subject ?? "Mensagem da oficina",
         text: payload.body,
@@ -148,11 +179,13 @@ export class SmtpEmailProvider implements NotificationProvider {
 export function getNotificationProvider(
   channel: CommunicationChannel,
   whatsapp: WhatsappConnection | null = null,
+  smtp: SmtpSettings | null = null,
 ): NotificationProvider {
   if (channel === "email") {
-    return smtpConfigured()
-      ? new SmtpEmailProvider()
-      : new UnavailableNotificationProvider("email", "smtp");
+    if (smtpSettingsConfigured(smtp) || (!smtp && smtpConfigured())) {
+      return new SmtpEmailProvider(smtp);
+    }
+    return new UnavailableNotificationProvider("email", "smtp");
   }
   if (channel === "whatsapp" && whatsapp?.active) {
     return new WhatsappCloudProvider(whatsapp);
@@ -160,9 +193,22 @@ export function getNotificationProvider(
   return new UnavailableNotificationProvider(channel);
 }
 
-export function listChannelAvailability(whatsapp: WhatsappConnection | null) {
+export async function getWorkshopNotificationProvider(
+  workshopId: string,
+  channel: CommunicationChannel,
+  whatsapp: WhatsappConnection | null = null,
+) {
+  const smtp = channel === "email" ? await resolveSmtpSettings(workshopId) : null;
+  return getNotificationProvider(channel, whatsapp, smtp);
+}
+
+export async function listChannelAvailability(
+  whatsapp: WhatsappConnection | null,
+  workshopId?: string | null,
+) {
+  const smtp = await resolveSmtpSettings(workshopId);
   return (["email", "sms", "whatsapp", "telegram"] as const).map((channel) => {
-    const provider = getNotificationProvider(channel, whatsapp);
+    const provider = getNotificationProvider(channel, whatsapp, smtp);
     return {
       channel,
       available: provider.isAvailable(),

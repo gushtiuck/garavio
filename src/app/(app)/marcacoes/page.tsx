@@ -16,6 +16,7 @@ import {
   periodLabel,
   startOfWeekIso,
   todayInTimeZone,
+  visibleWeekDays,
 } from "@/lib/workshop-time";
 import {
   listAppointmentsBetween,
@@ -158,7 +159,11 @@ export default async function AppointmentsPage({
       </section>
       {capacity ? (
         <AppointmentBoard
-          startDate={startDate}
+          days={visibleWeekDays(
+            startDate,
+            capacity.windows.serviceDays,
+            appointments.map((item) => item.appointment_date),
+          )}
           appointments={appointments}
           capacity={capacity.days}
           canWrite={canWrite}

@@ -120,10 +120,11 @@ model Workshop {
   settings    WorkshopSettings?
   memberships Membership[]
   auditLogs   AuditLog[]
-  tvDevices   TvDevice[]
-  apiKeys     ApiKey[]
-  whatsapp    WhatsappConnection?
-  closures    WorkshopClosure[]
+  tvDevices     TvDevice[]
+  apiKeys       ApiKey[]
+  whatsapp      WhatsappConnection?
+  integrations  WorkshopIntegration?
+  closures      WorkshopClosure[]
 
   @@index([tenantId])
   @@map("workshops")
@@ -180,6 +181,48 @@ model WhatsappConnection {
   workshop Workshop @relation(fields: [workshopId], references: [id], onDelete: Cascade)
 
   @@map("whatsapp_connections")
+}
+
+/// Definições de interligação da oficina. Os segredos ficam cifrados.
+model WorkshopIntegration {
+  workshopId String @id @map("workshop_id") @db.Uuid
+
+  smtpHost              String? @map("smtp_host")
+  smtpPort              Int     @default(587) @map("smtp_port")
+  smtpSecurity          String  @default("starttls") @map("smtp_security")
+  smtpUser              String? @map("smtp_user")
+  smtpPasswordEncrypted String? @map("smtp_password_encrypted")
+  smtpFrom              String? @map("smtp_from")
+  smtpFromName          String? @map("smtp_from_name")
+  smtpReplyTo           String? @map("smtp_reply_to")
+
+  webhookSecretEncrypted String? @map("webhook_secret_encrypted")
+  webhookOutboundUrl     String? @map("webhook_outbound_url")
+
+  billingProvider                 String  @default("nenhum") @map("billing_provider")
+  billingApiUrl                   String? @map("billing_api_url")
+  billingCompanyId                String? @map("billing_company_id")
+  billingDocumentSetId            String? @map("billing_document_set_id")
+  billingClientId                 String? @map("billing_client_id")
+  billingClientSecretEncrypted    String? @map("billing_client_secret_encrypted")
+  billingUsername                 String? @map("billing_username")
+  billingPasswordEncrypted        String? @map("billing_password_encrypted")
+  billingApiKeyEncrypted          String? @map("billing_api_key_encrypted")
+  billingProductId                String? @map("billing_product_id")
+  billingPartsProductId           String? @map("billing_parts_product_id")
+  billingTaxId                    String? @map("billing_tax_id")
+  billingLanguageId               String? @map("billing_language_id")
+  billingMaturityDateId           String? @map("billing_maturity_date_id")
+  billingPaymentMethodId          String? @map("billing_payment_method_id")
+  billingCountryId                String  @default("1") @map("billing_country_id")
+  billingCloseDocument            Boolean @default(true) @map("billing_close_document")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  workshop Workshop @relation(fields: [workshopId], references: [id], onDelete: Cascade)
+
+  @@map("workshop_integrations")
 }
 
 model AuditLog {

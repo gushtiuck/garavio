@@ -330,6 +330,22 @@ export async function changeVehicleOwner(
   );
 }
 
+export async function getCurrentVehicleOwner(
+  context: SessionContext,
+  vehicleId: string,
+) {
+  const db = await withWorkshopSchema(context);
+  const rows = await db.query<{ customer_id: string; customer_name: string }>(
+    `SELECT o.customer_id, c.name AS customer_name
+     FROM ${db.table("vehicle_ownership")} o
+     JOIN ${db.table("customers")} c ON c.id = o.customer_id
+     WHERE o.vehicle_id = $1 AND o.ended_at IS NULL
+     LIMIT 1`,
+    vehicleId,
+  );
+  return rows[0] ?? null;
+}
+
 export async function getVehicleHistory(context: SessionContext, vehicleId: string) {
   const db = await withWorkshopSchema(context);
   const [owners, plates, mileage] = await Promise.all([

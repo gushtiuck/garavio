@@ -11,7 +11,6 @@ import { requirePermission } from "@/lib/session-context";
 import { hashDeviceToken } from "@/lib/token-hash";
 
 function refreshIntegrations() {
-  revalidatePath("/integracoes");
   revalidatePath("/definicoes");
 }
 

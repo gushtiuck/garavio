@@ -13,7 +13,7 @@ import { resolveIntegrationError } from "@/modules/billing/repo";
 
 function refreshBilling(workOrderId?: string) {
   revalidatePath("/faturacao");
-  revalidatePath("/integracoes");
+  revalidatePath("/definicoes");
   revalidatePath("/folhas");
   if (workOrderId) {
     revalidatePath(`/folhas/${workOrderId}`);

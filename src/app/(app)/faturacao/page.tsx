@@ -35,7 +35,7 @@ export default async function BillingPage({
   }
 
   const canWrite = hasPermission(context.permissions, PERMISSIONS.BILLING_WRITE);
-  const provider = getBillingProvider();
+  const provider = await getBillingProvider(context.workshopId);
   const { q } = await searchParams;
   const [documents, ready] = await Promise.all([
     listBillingDocuments(context, q),
@@ -107,7 +107,20 @@ export default async function BillingPage({
                 </p>
                 <p className="text-slate-600">
                   Identificador externo: {document.external_id ?? "ainda sem confirmação"}
+                  {document.invoice_number
+                    ? ` · Fatura ${document.invoice_number}`
+                    : ""}
                 </p>
+                {document.pdf_storage_key ? (
+                  <p>
+                    <a
+                      href={`/api/faturacao/${document.id}/pdf`}
+                      className="font-medium underline"
+                    >
+                      Descarregar PDF da fatura
+                    </a>
+                  </p>
+                ) : null}
                 {document.error ? (
                   <p className="text-amber-800">{document.error}</p>
                 ) : null}

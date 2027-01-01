@@ -74,11 +74,13 @@ export async function captureUsage(context: WorkshopRef) {
   return rows[0];
 }
 
+/** Só se reaproveita a leitura por IA, que é paga; a local repete-se e pode ter melhorado. */
 export async function findReusableCapture(context: WorkshopRef, hash: string) {
   const db = await withWorkshopSchema(context);
   const rows = await db.query<{ id: string }>(
     `SELECT id FROM ${db.table("smart_captures")}
      WHERE content_hash = $1 AND status = 'processada'
+       AND provider NOT IN ('tesseract-local', 'pdf-texto')
        AND notice IS NULL AND storage_key IS NOT NULL
        AND created_at > now() - interval '24 hours'
      ORDER BY created_at DESC LIMIT 1`,

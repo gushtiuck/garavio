@@ -1,11 +1,8 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
-import {
-  billingWebhookConfigured,
-  billingWebhookSecret,
-  verifyWebhookSignature,
-} from "@/modules/integrations/webhook";
+import { resolveWebhookSecret } from "@/modules/integrations/settings";
+import { verifyWebhookSignature } from "@/modules/integrations/webhook";
 import { insertIntegrationError } from "@/modules/billing/repo";
 import { processBillingWebhook } from "@/modules/billing/service";
 
@@ -21,23 +18,24 @@ export async function POST(request: Request) {
   const workshopId = request.headers.get("x-garavio-workshop")?.trim() ?? "";
   const signature = request.headers.get("x-garavio-signature");
 
-  if (!billingWebhookConfigured()) {
+  const workshop = await prisma.workshop.findUnique({ where: { id: workshopId } });
+  if (!workshop || !workshop.active) {
+    return NextResponse.json({ error: "Oficina do webhook inválida." }, { status: 400 });
+  }
+
+  const secret = await resolveWebhookSecret(workshop.id);
+  if (!secret) {
     return NextResponse.json(
       {
         error:
-          "Os webhooks de faturação não estão ativos: configure BILLING_WEBHOOK_SECRET.",
+          "Os webhooks de faturação não estão ativos: configure o segredo em Integrações.",
       },
       { status: 503 },
     );
   }
 
-  if (!verifyWebhookSignature(billingWebhookSecret(), body, signature)) {
+  if (!verifyWebhookSignature(secret, body, signature)) {
     return NextResponse.json({ error: "Assinatura do webhook inválida." }, { status: 401 });
-  }
-
-  const workshop = await prisma.workshop.findUnique({ where: { id: workshopId } });
-  if (!workshop || !workshop.active) {
-    return NextResponse.json({ error: "Oficina do webhook inválida." }, { status: 400 });
   }
 
   const context = {

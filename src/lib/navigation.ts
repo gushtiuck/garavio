@@ -20,7 +20,6 @@ export type NavIconName =
   | "settings"
   | "users"
   | "audit"
-  | "integrations"
   | "operation"
   | "clients"
   | "quoting"
@@ -199,12 +198,6 @@ export const NAV_GROUPS: NavGroup[] = [
         label: "Auditoria",
         icon: "audit",
         permission: PERMISSIONS.AUDIT_READ,
-      },
-      {
-        href: "/integracoes",
-        label: "Integrações",
-        icon: "integrations",
-        permission: PERMISSIONS.INTEGRATIONS_MANAGE,
       },
     ],
   },

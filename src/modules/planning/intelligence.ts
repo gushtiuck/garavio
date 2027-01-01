@@ -9,9 +9,24 @@ import {
 } from "@/lib/workshop-time";
 import { median } from "@/lib/estimates";
 import { isWorkOrderDelayed } from "@/lib/dashboard";
+import {
+  availabilityFindingFingerprint,
+  capacityFindingFingerprint,
+  delayedWorkOrderFingerprint,
+  isPlanningFindingKind,
+  overloadFindingFingerprint,
+  promisedAtFingerprintPart,
+  type PlanningFinding,
+  type PlanningFindingKind,
+} from "@/lib/planning-findings";
 import { capacityForRange, getWorkshopWindows } from "@/modules/planning/capacity";
-import { listCapacityMechanics, listWorkSchedulesBetween } from "@/modules/planning/repo";
-import { listWorkOrders } from "@/modules/work-orders/repo";
+import {
+  getWorkSchedule,
+  listCapacityMechanics,
+  listWorkSchedulesBetween,
+} from "@/modules/planning/repo";
+import { getCustomer } from "@/modules/customers/repo";
+import { getWorkOrder, listWorkOrders } from "@/modules/work-orders/repo";
 
 export type PlanningSuggestion = {
   id: string;
@@ -87,7 +102,7 @@ export async function analyzePlanning(
     listWorkOrders(context),
   ]);
 
-  const findings: { kind: string; title: string; details: string }[] = [];
+  const findings: PlanningFinding[] = [];
   const drafts: Omit<PlanningSuggestion, "id" | "status">[] = [];
   const findingOrder: Record<string, number> = {
     sobrecarga: 0,
@@ -104,21 +119,32 @@ export async function analyzePlanning(
     for (const period of ["manha", "tarde"] as const) {
       const snapshot = periods[period];
       if (snapshot.level === "over") {
-        findings.push({
-          kind: "sobrecarga",
-          title: `Sobrecarga em ${date} (${period === "tarde" ? "tarde" : "manhã"})`,
-          details: `Ocupação ${snapshot.occupancyPercent}% · ${snapshot.occupiedMinutes} min ocupados de ${snapshot.availableMinutes} min.`,
-        });
+        findings.push(
+          emptyFinding({
+            kind: "sobrecarga",
+            fingerprint: overloadFindingFingerprint(date, period),
+            title: `Sobrecarga em ${date} (${period === "tarde" ? "tarde" : "manhã"})`,
+            details: `Ocupação ${snapshot.occupancyPercent}% · ${snapshot.occupiedMinutes} min ocupados de ${snapshot.availableMinutes} min.`,
+            workDate: date,
+            period,
+          }),
+        );
       } else if (snapshot.freeMinutes >= 60) {
-        findings.push({
-          kind: "capacidade",
-          title: `Capacidade livre em ${date} (${period === "tarde" ? "tarde" : "manhã"})`,
-          details: `${snapshot.freeMinutes} min livres.`,
-        });
+        findings.push(
+          emptyFinding({
+            kind: "capacidade",
+            fingerprint: capacityFindingFingerprint(date, period),
+            title: `Capacidade livre em ${date} (${period === "tarde" ? "tarde" : "manhã"})`,
+            details: `${snapshot.freeMinutes} min livres.`,
+            workDate: date,
+            period,
+          }),
+        );
       }
     }
   }
 
+  const db = await withWorkshopSchema(context);
   for (const workOrder of workOrders) {
     if (
       isWorkOrderDelayed({
@@ -126,11 +152,34 @@ export async function analyzePlanning(
         promisedAt: workOrder.promised_at,
       })
     ) {
-      findings.push({
-        kind: "atraso",
-        title: `Folha atrasada ${workOrder.number}`,
-        details: `${workOrder.customer_name} · ${workOrder.plate}. A data prometida já passou e a folha continua aberta.`,
-      });
+      const customer = await getCustomer(context, workOrder.customer_id);
+      const hasContact = Boolean(
+        customer?.email?.trim() ||
+          customer?.mobile?.trim() ||
+          customer?.phone?.trim(),
+      );
+      const communications = await db.query<{ id: string }>(
+        `SELECT id FROM ${db.table("communication_messages")}
+         WHERE customer_id = $1
+         LIMIT 1`,
+        workOrder.customer_id,
+      );
+      findings.push(
+        emptyFinding({
+          kind: "atraso",
+          fingerprint: delayedWorkOrderFingerprint(
+            workOrder.id,
+            workOrder.promised_at,
+          ),
+          title: `Folha atrasada ${workOrder.number}`,
+          details: `${workOrder.customer_name} · ${workOrder.plate}. A data prometida já passou e a folha continua aberta.`,
+          workOrderId: workOrder.id,
+          customerId: workOrder.customer_id,
+          promisedAt: promisedAtFingerprintPart(workOrder.promised_at),
+          hasCommunications: communications.length > 0,
+          hasContact,
+        }),
+      );
     }
   }
 
@@ -143,20 +192,33 @@ export async function analyzePlanning(
       continue;
     }
     const mechanic = mechanics.find((item) => item.id === schedule.mechanic_id);
+    const period = schedule.period === "tarde" ? "tarde" : "manha";
     if (
       mechanic &&
       !mechanicAvailable(
         mechanic,
         schedule.work_date,
-        schedule.period === "tarde" ? "tarde" : "manha",
+        period,
         windows,
       )
     ) {
-      findings.push({
-        kind: "disponibilidade",
-        title: `Conflito de disponibilidade: ${schedule.plate}`,
-        details: `${schedule.mechanic_name ?? "Mecânico"} não está disponível em ${schedule.work_date}.`,
-      });
+      findings.push(
+        emptyFinding({
+          kind: "disponibilidade",
+          fingerprint: availabilityFindingFingerprint(
+            schedule.id,
+            schedule.work_date,
+            period,
+            schedule.mechanic_id,
+          ),
+          title: `Conflito de disponibilidade: ${schedule.plate}`,
+          details: `${schedule.mechanic_name ?? "Mecânico"} não está disponível em ${schedule.work_date}.`,
+          scheduleId: schedule.id,
+          workDate: schedule.work_date,
+          period,
+          mechanicId: schedule.mechanic_id,
+        }),
+      );
       const alternative = mechanics.find(
         (item) =>
           item.id !== schedule.mechanic_id &&
@@ -225,7 +287,6 @@ export async function analyzePlanning(
     });
   }
 
-  const db = await withWorkshopSchema(context);
   for (const schedule of openSchedules) {
     if (!schedule.appointment_id) {
       continue;
@@ -334,12 +395,218 @@ export async function analyzePlanning(
     }
   }
 
-  findings.sort(
+  const dismissed = await db.query<{ fingerprint: string }>(
+    `SELECT fingerprint FROM ${db.table("planning_suggestions")}
+     WHERE status = 'rejeitada'`,
+  );
+  const dismissedFingerprints = new Set(
+    dismissed.map((row) => row.fingerprint),
+  );
+  const visibleFindings = findings.filter(
+    (finding) => !dismissedFingerprints.has(finding.fingerprint),
+  );
+
+  visibleFindings.sort(
     (left, right) =>
       (findingOrder[left.kind] ?? 9) - (findingOrder[right.kind] ?? 9),
   );
 
-  return { findings, suggestions };
+  return { findings: visibleFindings, suggestions };
+}
+
+function emptyFinding(
+  input: Partial<PlanningFinding> &
+    Pick<PlanningFinding, "kind" | "fingerprint" | "title" | "details">,
+): PlanningFinding {
+  return {
+    workOrderId: null,
+    customerId: null,
+    scheduleId: null,
+    workDate: null,
+    period: null,
+    mechanicId: null,
+    promisedAt: null,
+    hasCommunications: false,
+    hasContact: false,
+    ...input,
+  };
+}
+
+export async function findLivePlanningFinding(
+  context: SessionContext,
+  input: {
+    kind: string;
+    fingerprint: string;
+    workOrderId?: string | null;
+    scheduleId?: string | null;
+    workDate?: string | null;
+    period?: string | null;
+  },
+): Promise<PlanningFinding | null> {
+  if (!isPlanningFindingKind(input.kind)) {
+    return null;
+  }
+  const kind: PlanningFindingKind = input.kind;
+
+  if (kind === "atraso") {
+    if (!input.workOrderId) {
+      return null;
+    }
+    const workOrder = await getWorkOrder(context, input.workOrderId);
+    if (
+      !workOrder ||
+      !isWorkOrderDelayed({
+        status: workOrder.status,
+        promisedAt: workOrder.promised_at,
+      })
+    ) {
+      return null;
+    }
+    const fingerprint = delayedWorkOrderFingerprint(
+      workOrder.id,
+      workOrder.promised_at,
+    );
+    if (fingerprint !== input.fingerprint) {
+      return null;
+    }
+    return emptyFinding({
+      kind,
+      fingerprint,
+      title: `Folha atrasada ${workOrder.number}`,
+      details: "A data prometida já passou e a folha continua aberta.",
+      workOrderId: workOrder.id,
+      customerId: workOrder.customer_id,
+      promisedAt: promisedAtFingerprintPart(workOrder.promised_at),
+    });
+  }
+
+  if (kind === "capacidade" || kind === "sobrecarga") {
+    const date = input.workDate ?? "";
+    const period = input.period === "tarde" ? "tarde" : "manha";
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+      return null;
+    }
+    const capacity = await capacityForRange(context, date, date);
+    const snapshot = capacity.days[date]?.[period];
+    if (!snapshot) {
+      return null;
+    }
+    const fingerprint =
+      kind === "capacidade"
+        ? capacityFindingFingerprint(date, period)
+        : overloadFindingFingerprint(date, period);
+    if (fingerprint !== input.fingerprint) {
+      return null;
+    }
+    if (kind === "capacidade" && snapshot.freeMinutes < 60) {
+      return null;
+    }
+    if (kind === "sobrecarga" && snapshot.level !== "over") {
+      return null;
+    }
+    return emptyFinding({
+      kind,
+      fingerprint,
+      title:
+        kind === "capacidade"
+          ? `Capacidade livre em ${date}`
+          : `Sobrecarga em ${date}`,
+      details: "",
+      workDate: date,
+      period,
+    });
+  }
+
+  if (!input.scheduleId) {
+    return null;
+  }
+  const schedule = await getWorkSchedule(context, input.scheduleId);
+  if (!schedule || schedule.status !== "planeado" || !schedule.mechanic_id) {
+    return null;
+  }
+  const workDate = toIsoDate(schedule.work_date);
+  const period = schedule.period === "tarde" ? "tarde" : "manha";
+  const fingerprint = availabilityFindingFingerprint(
+    schedule.id,
+    workDate,
+    period,
+    schedule.mechanic_id,
+  );
+  if (fingerprint !== input.fingerprint) {
+    return null;
+  }
+  const [mechanics, windows] = await Promise.all([
+    listCapacityMechanics(context),
+    getWorkshopWindows(context.workshopId),
+  ]);
+  const mechanic = mechanics.find((item) => item.id === schedule.mechanic_id);
+  if (
+    !mechanic ||
+    mechanicAvailable(mechanic, workDate, period, windows)
+  ) {
+    return null;
+  }
+  return emptyFinding({
+    kind,
+    fingerprint,
+    title: `Conflito de disponibilidade`,
+    details: "",
+    scheduleId: schedule.id,
+    workDate,
+    period,
+    mechanicId: schedule.mechanic_id,
+  });
+}
+
+export async function dismissPlanningFinding(
+  context: SessionContext,
+  finding: PlanningFinding,
+  userId: string,
+) {
+  const db = await withWorkshopSchema(context);
+  const existing = await db.query<PlanningSuggestionRow>(
+    `SELECT * FROM ${db.table("planning_suggestions")} WHERE fingerprint = $1`,
+    finding.fingerprint,
+  );
+  if (existing[0]?.status === "aprovada") {
+    return;
+  }
+  if (existing[0]) {
+    await db.execute(
+      `UPDATE ${db.table("planning_suggestions")}
+       SET status = 'rejeitada', decided_by = $2, decided_at = now(),
+           title = $3, details = $4
+       WHERE fingerprint = $1 AND status <> 'aprovada'`,
+      finding.fingerprint,
+      userId,
+      finding.title,
+      finding.details,
+    );
+    return;
+  }
+  await db.execute(
+    `INSERT INTO ${db.table("planning_suggestions")} (
+      id, fingerprint, kind, title, details, schedule_id, work_order_id,
+      suggested_date, suggested_period, suggested_mechanic_id,
+      suggested_duration_minutes, status, decided_by, decided_at
+    ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8::date,$9,$10,$11,'rejeitada',$12,now())
+    ON CONFLICT (fingerprint) DO UPDATE
+      SET status = 'rejeitada', decided_by = EXCLUDED.decided_by,
+          decided_at = now()
+      WHERE ${db.table("planning_suggestions")}.status <> 'aprovada'`,
+    randomUUID(),
+    finding.fingerprint,
+    finding.kind,
+    finding.title,
+    finding.details,
+    finding.scheduleId,
+    finding.workOrderId,
+    finding.workDate,
+    finding.period,
+    finding.mechanicId,
+    null,
+    userId,
+  );
 }
 
 function findFreeSlot(

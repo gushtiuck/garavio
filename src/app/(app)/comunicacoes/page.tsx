@@ -61,7 +61,7 @@ export default async function CommunicationsPage({
     listMessages(context, undefined, q),
     getWhatsappConnection(context.workshopId),
   ]);
-  const channels = listChannelAvailability(whatsapp);
+  const channels = await listChannelAvailability(whatsapp, context.workshopId);
   const availableChannels = new Set<string>(
     channels.filter((item) => item.available).map((item) => item.channel),
   );
@@ -75,7 +75,7 @@ export default async function CommunicationsPage({
             <p className="mt-2 text-sm text-slate-600">
               As mensagens são criadas quando ocorre um evento da oficina e
               enviadas pelos canais ativos. O WhatsApp configura-se em
-              Definições e o email no servidor. SMS e Telegram ainda não têm
+              Integrações, tal como o email. SMS e Telegram ainda não têm
               envio.
             </p>
           </div>
@@ -103,10 +103,10 @@ export default async function CommunicationsPage({
         </ul>
         <p className="mt-3 text-sm text-slate-600">
           <Link
-            href="/definicoes?tab=whatsapp"
+            href="/definicoes?tab=interconexao&sub=whatsapp"
             className="font-medium underline"
           >
-            Configurar o WhatsApp em Definições
+            Configurar o WhatsApp em Integrações
           </Link>
         </p>
       </section>

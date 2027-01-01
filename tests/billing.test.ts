@@ -76,6 +76,8 @@ describe("faturação e integrações", () => {
     expect(result.ok).toBe(false);
     expect(result.unavailable).toBe(true);
     expect(result.externalId).toBeNull();
+    expect(result.invoiceNumber).toBeNull();
+    expect(result.pdfBytes).toBeNull();
     expect(result.providerConfirmed).toBe(false);
   });
 

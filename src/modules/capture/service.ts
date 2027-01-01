@@ -3,6 +3,7 @@ import { z } from "zod";
 import {
   cleanText,
   CUSTOMER_FIELDS,
+  needsReview,
   ORDER_FIELDS,
   validateField,
   VEHICLE_FIELDS,
@@ -66,6 +67,7 @@ import {
   insertVehicle,
   recordVehicleMileage,
 } from "@/modules/vehicles/repo";
+import { buildServiceLines, type ServiceRequest } from "@/modules/work-orders/lines";
 import {
   getWorkOrder,
   insertWorkOrder,
@@ -527,36 +529,9 @@ async function createWorkOrder(
   draft: Record<OrderFieldKey, string | null>,
   target: { customerId: string; vehicleId: string; mileage: number | null },
 ) {
-  const catalog = new Map(
-    (await listServices(context))
-      .filter((service) => service.active)
-      .map((service) => [service.id, service]),
-  );
-  const services = order.services.map((line) => {
-    const service = line.serviceId ? catalog.get(line.serviceId) : undefined;
-    if (line.serviceId && !service) {
-      throw new CaptureError("Um dos serviços escolhidos já não existe no catálogo.");
-    }
-    const description = cleanText(line.description, 200) ?? service?.name;
-    if (!description) throw new CaptureError("Descreva todos os serviços da folha.");
-    return {
-      serviceId: service?.id ?? null,
-      description,
-      quantity: line.quantity,
-      estimatedMinutes: service?.default_duration_minutes ?? 0,
-      laborCents:
-        line.unitPrice == null
-          ? (service?.default_price_cents ?? 0)
-          : Math.round(line.unitPrice * 100),
-      partsDescription: null,
-      partsCents: 0,
-      discountCents: 0,
-      vatRate: service ? Number(service.vat_rate) : 23,
-    };
-  });
-  if (services.length === 0) {
-    throw new CaptureError("Acrescente pelo menos um serviço à folha de obra.");
-  }
+  const built = await buildServiceLines(context, order.services);
+  if ("error" in built) throw new CaptureError(built.error);
+  const services = built.lines;
 
   const received = draft.status === "recebida";
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: context.timezone }).format(new Date());
@@ -702,7 +677,11 @@ export type CaptureFormDraft = {
   vehicle: Record<VehicleFieldKey, string | null>;
   customer: Record<CustomerFieldKey, string | null>;
   notes: string | null;
-  serviceIds: string[];
+  services: ServiceRequest[];
+  partCount: number;
+  /** Campos lidos com pouca certeza, no formato "vehicle.plate". */
+  unsure: string[];
+  notice: string | null;
   /** Só quando não há dúvida sobre a ficha. */
   customerId: string | null;
   vehicleId: string | null;
@@ -733,10 +712,25 @@ export async function captureFormDraft(
     vehicle,
     customer,
     notes: [order.complaints, order.notes].filter(Boolean).join("\n") || null,
-    serviceIds: extraction.services.flatMap((line) => {
+    services: extraction.services.map((line) => {
       const match = matchCatalogService(line.description, catalog);
-      return match?.certain ? [match.serviceId] : [];
+      const service = match?.certain
+        ? catalog.find((item) => item.id === match.serviceId)
+        : undefined;
+      return {
+        serviceId: service?.id ?? null,
+        description: service?.name ?? line.description,
+        quantity: line.quantity,
+        unitPrice: line.unitPrice,
+      };
     }),
+    partCount: extraction.parts.length,
+    unsure: (["vehicle", "customer"] as const).flatMap((group) =>
+      Object.entries(extraction[group])
+        .filter(([, field]) => needsReview(field))
+        .map(([key]) => `${group}.${key}`),
+    ),
+    notice: capture.notice,
     customerId: capture.customer_id ?? resolveCustomer(customer, matches.customers).selectedId,
     vehicleId: capture.vehicle_id ?? resolveVehicle(vehicle, matches.vehicles).selectedId,
   };

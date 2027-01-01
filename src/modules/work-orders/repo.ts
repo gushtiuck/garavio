@@ -223,6 +223,22 @@ export async function listOpenWorkOrders(context: SessionContext) {
   );
 }
 
+export async function listWorkOrdersByVehicle(
+  context: { workshopId: string; schemaName: string },
+  vehicleId: string,
+) {
+  const db = await withWorkshopSchema(context);
+  return db.query<WorkOrderListItem>(
+    `SELECT w.*, c.name AS customer_name, v.plate
+     FROM ${db.table("work_orders")} w
+     JOIN ${db.table("customers")} c ON c.id = w.customer_id
+     JOIN ${db.table("vehicles")} v ON v.id = w.vehicle_id
+     WHERE w.vehicle_id = $1
+     ORDER BY COALESCE(w.completed_at, w.received_at, w.created_at) DESC`,
+    vehicleId,
+  );
+}
+
 export async function getWorkOrder(
   context: { workshopId: string; schemaName: string },
   id: string,

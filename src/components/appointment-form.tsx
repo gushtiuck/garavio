@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { ActionForm, TextArea } from "@/components/action-form";
 import { FreshForm } from "@/components/fresh-form";
+import { ServicePicker } from "@/components/service-picker";
 import {
   APPOINTMENT_STATUSES,
   PRIORITIES,
@@ -23,6 +24,7 @@ type VehicleOption = {
 };
 type ServiceOption = {
   id: string;
+  code: string;
   name: string;
   default_duration_minutes: number;
 };
@@ -30,7 +32,14 @@ type ServiceOption = {
 export function AppointmentForm(props: React.ComponentProps<typeof AppointmentFormFields>) {
   return (
     <FreshForm
-      version={JSON.stringify([props.appointment, props.selectedServiceIds])}
+      version={JSON.stringify([
+        props.appointment,
+        props.selectedServiceIds,
+        props.initialCustomerId,
+        props.initialVehicleId,
+        props.initialDate,
+        props.initialPeriod,
+      ])}
     >
       <AppointmentFormFields {...props} />
     </FreshForm>
@@ -40,6 +49,10 @@ export function AppointmentForm(props: React.ComponentProps<typeof AppointmentFo
 function AppointmentFormFields({
   appointment,
   selectedServiceIds,
+  initialCustomerId,
+  initialVehicleId,
+  initialDate,
+  initialPeriod,
   customers,
   vehicles,
   mechanics,
@@ -59,20 +72,30 @@ function AppointmentFormFields({
     notes: string | null;
   };
   selectedServiceIds?: string[];
+  initialCustomerId?: string;
+  initialVehicleId?: string;
+  initialDate?: string;
+  initialPeriod?: string;
   customers: Option[];
   vehicles: VehicleOption[];
   mechanics: Option[];
   services: ServiceOption[];
   closures: { date: string; name: string }[];
 }) {
-  const [customerId, setCustomerId] = useState(appointment?.customer_id ?? "");
-  const [vehicleId, setVehicleId] = useState(appointment?.vehicle_id ?? "");
+  const [customerId, setCustomerId] = useState(
+    appointment?.customer_id ?? initialCustomerId ?? "",
+  );
+  const [vehicleId, setVehicleId] = useState(
+    appointment?.vehicle_id ?? initialVehicleId ?? "",
+  );
   const [serviceIds, setServiceIds] = useState(selectedServiceIds ?? []);
   const [estimatedMinutes, setEstimatedMinutes] = useState(
     String(appointment?.estimated_minutes ?? 0),
   );
   const [suggestion, setSuggestion] = useState("");
-  const [date, setDate] = useState(appointment?.appointment_date ?? "");
+  const [date, setDate] = useState(
+    appointment?.appointment_date ?? initialDate ?? "",
+  );
   const closure = closures.find((item) => item.date === date);
   const visibleVehicles = useMemo(
     () =>
@@ -145,11 +168,12 @@ function AppointmentFormFields({
         <select
           name="vehicleId"
           required
-          key={customerId || "sem-cliente"}
           value={vehicleId}
           onChange={(event) => {
             const nextVehicleId = event.target.value;
             setVehicleId(nextVehicleId);
+            const owner = vehicles.find((item) => item.id === nextVehicleId)?.customer_id;
+            if (owner) setCustomerId(owner);
             void refreshSuggestion(nextVehicleId, serviceIds);
           }}
           className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5"
@@ -181,7 +205,7 @@ function AppointmentFormFields({
           Período
           <select
             name="period"
-            defaultValue={appointment?.period ?? "manha"}
+            defaultValue={appointment?.period ?? initialPeriod ?? "manha"}
             className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5"
           >
             {PERIODS.map((period) => (
@@ -245,27 +269,27 @@ function AppointmentFormFields({
           </select>
         </label>
       </div>
-      <fieldset className="space-y-2">
-        <legend className="text-sm font-medium text-slate-700">Serviços previstos</legend>
-        {services.map((service) => (
-          <label key={service.id} className="flex items-center gap-2 text-sm text-slate-700">
-            <input
-              type="checkbox"
-              name="serviceIds"
-              value={service.id}
-              checked={serviceIds.includes(service.id)}
-              onChange={(event) => {
-                const next = event.target.checked
-                  ? [...serviceIds, service.id]
-                  : serviceIds.filter((id) => id !== service.id);
-                setServiceIds(next);
-                void refreshSuggestion(vehicleId, next);
-              }}
-            />
-            {service.name} · {service.default_duration_minutes} min
-          </label>
-        ))}
-      </fieldset>
+      {serviceIds.map((id) => (
+        <input key={id} type="hidden" name="serviceIds" value={id} />
+      ))}
+      <ServicePicker
+        label="Serviços previstos"
+        catalog={services.map((service) => ({
+          ...service,
+          detail: `${service.default_duration_minutes} min`,
+        }))}
+        value={serviceIds.map((id) => ({
+          serviceId: id,
+          description: services.find((service) => service.id === id)?.name ?? "Serviço retirado",
+          quantity: 1,
+          unitPrice: null,
+        }))}
+        onChange={(next) => {
+          const ids = next.flatMap((item) => item.serviceId ?? []);
+          setServiceIds(ids);
+          void refreshSuggestion(vehicleId, ids);
+        }}
+      />
       <label className="block text-sm font-medium text-slate-700">
         Tempo estimado (minutos)
         <input

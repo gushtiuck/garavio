@@ -94,7 +94,7 @@ export default async function WorkOrderDetailPage({
   const billingDocument = canReadBilling
     ? await getBillingDocumentByWorkOrder(context, workOrder.id)
     : null;
-  const billingProvider = getBillingProvider();
+  const billingProvider = await getBillingProvider(context.workshopId);
   const canExecute = hasPermission(
     context.permissions,
     PERMISSIONS.WORK_ORDERS_EXECUTE,
@@ -125,6 +125,12 @@ export default async function WorkOrderDetailPage({
         <div className="flex flex-wrap items-start justify-between gap-3">
           <h2 className="text-xl font-semibold">{workOrder.number}</h2>
           <div className="flex flex-wrap gap-2">
+            <a
+              href={`/api/folhas/${workOrder.id}/pdf`}
+              className="rounded-xl border border-slate-300 px-3 py-2 text-sm font-medium"
+            >
+              Descarregar PDF
+            </a>
             {canWrite && open ? (
               <NewLink href={`/folhas/${workOrder.id}/editar`} label="Editar dados" />
             ) : null}
@@ -330,6 +336,19 @@ export default async function WorkOrderDetailPage({
               {billingDocument.external_id
                 ? ` · ${billingDocument.external_id}`
                 : " · sem confirmação externa"}
+              {billingDocument.invoice_number
+                ? ` · Fatura ${billingDocument.invoice_number}`
+                : ""}
+            </p>
+          ) : null}
+          {billingDocument?.pdf_storage_key ? (
+            <p className="mt-2 text-sm">
+              <a
+                href={`/api/faturacao/${billingDocument.id}/pdf`}
+                className="font-medium underline"
+              >
+                Descarregar PDF da fatura
+              </a>
             </p>
           ) : null}
           {canBill && !workOrder.billing_validated_at ? (

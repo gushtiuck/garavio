@@ -11,9 +11,14 @@ import {
 } from "@/lib/plate";
 import { PERMISSIONS } from "@/lib/permissions";
 import { requirePermission } from "@/lib/session-context";
+import { isVehicleImage } from "@/lib/vehicle-photos";
 import { emptyToNull } from "@/lib/workshop-db";
 import { linkCaptureFromForm } from "@/modules/capture/service";
 import { getCustomer } from "@/modules/customers/repo";
+import {
+  getVehiclePhoto,
+  setVehiclePrimaryPhoto,
+} from "@/modules/recognition/repo";
 import {
   changeVehicleOwner,
   findVehicleByPlate,
@@ -192,4 +197,33 @@ export async function changeVehicleOwnerAction(formData: FormData) {
   revalidatePath(`/veiculos/${vehicleId}`);
   revalidatePath(`/clientes/${customerId}`);
   return { ok: true };
+}
+
+export async function setVehiclePrimaryPhotoAction(formData: FormData) {
+  const context = await requirePermission(PERMISSIONS.VEHICLES_WRITE);
+  const vehicleId = String(formData.get("vehicleId") ?? "");
+  const photoId = String(formData.get("photoId") ?? "");
+  const [vehicle, photo] = await Promise.all([
+    getVehicle(context, vehicleId),
+    getVehiclePhoto(context, photoId),
+  ]);
+  if (!vehicle || !photo || photo.vehicle_id !== vehicle.id) {
+    return { error: "Fotografia não encontrada." };
+  }
+  if (!isVehicleImage(photo)) {
+    return { error: "Só uma fotografia da viatura pode ser a foto principal." };
+  }
+
+  await setVehiclePrimaryPhoto(context, vehicle.id, photo.id);
+  await writeAuditLog({
+    tenantId: context.tenantId,
+    workshopId: context.workshopId,
+    userId: context.userId,
+    action: "vehicle.primary_photo",
+    entity: "vehicle",
+    entityId: vehicle.id,
+    metadata: { photoId: photo.id },
+  });
+  revalidatePath(`/veiculos/${vehicle.id}`);
+  return { ok: true, message: "Foto principal atualizada." };
 }

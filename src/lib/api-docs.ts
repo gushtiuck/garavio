@@ -5,8 +5,9 @@ export const API_DOCUMENTATION = {
   notes: [
     "A chave fica associada a uma oficina e só acede aos dados dessa oficina.",
     "A faturação só é pedida a partir de uma folha de obra concluída e validada.",
+    "O Garavio envia o pedido ao software externo. A aplicação não emite documentos fiscais.",
     "Uma fatura só fica emitida depois de confirmação do software externo.",
-    "Enquanto não houver fornecedor de faturação, os pedidos ficam registados como indisponíveis.",
+    "Enquanto não houver software e credenciais em Integrações, os pedidos ficam registados como indisponíveis.",
   ],
   endpoints: [
     { method: "GET", path: "/api/v1", auth: false, description: "Documentação da API." },
@@ -19,12 +20,13 @@ export const API_DOCUMENTATION = {
       method: "POST",
       path: "/api/v1/folhas/{id}/faturacao",
       scope: "billing.write",
-      description: "Pede a faturação de uma folha validada. Aceita Idempotency-Key.",
+      description:
+        "Pede ao Garavio que envie a folha validada ao software externo de faturação. Aceita Idempotency-Key.",
     },
     {
       method: "POST",
       path: "/api/webhooks/faturacao",
-      auth: "HMAC SHA-256 com BILLING_WEBHOOK_SECRET",
+      auth: "HMAC SHA-256 com o segredo gravado em Integrações",
       description: "Recebe a confirmação do software externo. Exige X-Garavio-Workshop e X-Garavio-Signature.",
     },
   ],

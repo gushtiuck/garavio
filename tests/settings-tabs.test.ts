@@ -12,7 +12,6 @@ describe("separadores das definições", () => {
       "capacidade",
       "feriados",
       "interconexao",
-      "whatsapp",
       "tv",
       "api",
       "erros",
@@ -24,8 +23,8 @@ describe("separadores das definições", () => {
     expect(visibleSettingsTabs(readOnly).map((tab) => tab.id)).toEqual([
       "oficina",
       "feriados",
-      "interconexao",
     ]);
+    expect(resolveSettingsTab("interconexao", readOnly)).toBe("oficina");
     expect(resolveSettingsTab("whatsapp", readOnly)).toBe("oficina");
     expect(resolveSettingsTab("xpto", readOnly)).toBe("oficina");
     expect(resolveSettingsTab(undefined, readOnly)).toBe("oficina");

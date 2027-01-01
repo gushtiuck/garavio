@@ -206,6 +206,26 @@ export async function listVehiclePhotos(
   );
 }
 
+export async function setVehiclePrimaryPhoto(
+  context: SessionContext,
+  vehicleId: string,
+  photoId: string,
+) {
+  const db = await withWorkshopSchema(context);
+  await db.execute(
+    `UPDATE ${db.table("vehicle_photos")}
+     SET kind = CASE
+       WHEN id = $2 THEN 'principal'
+       WHEN kind = 'principal' THEN 'anexo'
+       ELSE kind
+     END
+     WHERE vehicle_id = $1
+       AND purged_at IS NULL`,
+    vehicleId,
+    photoId,
+  );
+}
+
 export async function getVehiclePhoto(
   context: SessionContext,
   photoId: string,

@@ -113,6 +113,34 @@ export function deleteLogo(tenantId: string, logoId: string) {
   return deleteWorkshopPhoto(logoKey(tenantId, logoId));
 }
 
+const MAX_BILLING_PDF_BYTES = 10 * 1024 * 1024;
+
+/** PDF devolvido pelo software de faturação. Fica separado do PDF da folha de obra. */
+export async function saveBillingPdf(input: {
+  schemaName: string;
+  documentId: string;
+  bytes: Buffer;
+}) {
+  if (input.bytes.length === 0 || input.bytes.length > MAX_BILLING_PDF_BYTES) {
+    throw new Error("O PDF da fatura deve ter entre 1 byte e 10 MB.");
+  }
+  if (input.bytes.subarray(0, 4).toString("utf8") !== "%PDF") {
+    throw new Error("O ficheiro devolvido não é um PDF.");
+  }
+  const storageKey = [
+    input.schemaName,
+    "billing",
+    input.documentId,
+    `${randomUUID()}.pdf`,
+  ].join("/");
+  await writeStorageFile(storageKey, input.bytes);
+  return storageKey;
+}
+
+export async function readBillingPdf(storageKey: string) {
+  return readWorkshopPhoto(storageKey);
+}
+
 export async function readWorkshopPhoto(storageKey: string) {
   assertSafeStorageKey(storageKey);
   return readFile(path.join(filesRoot(), storageKey));

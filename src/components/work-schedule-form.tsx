@@ -13,6 +13,8 @@ export function WorkScheduleForm({
   schedule,
   vehicles,
   mechanics,
+  defaultDate,
+  defaultPeriod,
 }: {
   schedule?: {
     id: string;
@@ -26,6 +28,8 @@ export function WorkScheduleForm({
   };
   vehicles: { id: string; plate: string }[];
   mechanics: { id: string; name: string }[];
+  defaultDate?: string;
+  defaultPeriod?: string;
 }) {
   return (
     <ActionForm
@@ -60,14 +64,14 @@ export function WorkScheduleForm({
           label="Data"
           name="workDate"
           type="date"
-          defaultValue={schedule?.work_date}
+          defaultValue={schedule?.work_date ?? defaultDate}
           required
         />
         <label className="block text-sm font-medium text-slate-700">
           Período
           <select
             name="period"
-            defaultValue={schedule?.period ?? "manha"}
+            defaultValue={schedule?.period ?? defaultPeriod ?? "manha"}
             className={SELECT_CLASS}
           >
             {PERIODS.map((period) => (

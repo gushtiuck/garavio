@@ -3,30 +3,32 @@
 import { writeAuditLog } from "@/lib/audit";
 import { PERMISSIONS } from "@/lib/permissions";
 import { requirePermission } from "@/lib/session-context";
-import { smtpConfigured } from "@/modules/communications/providers";
-import { billingWebhookConfigured } from "@/modules/integrations/webhook";
+import { testGenericBillingConnection } from "@/modules/billing/generic";
+import { testMoloniConnection } from "@/modules/billing/moloni";
+import {
+  resolveBillingConnection,
+  resolveSmtpSettings,
+  resolveWebhookSecret,
+} from "@/modules/integrations/settings";
 
 export async function testSmtpConnectionAction() {
-  const context = await requirePermission(PERMISSIONS.SETTINGS_WRITE);
-  if (!smtpConfigured()) {
+  const context = await requirePermission(PERMISSIONS.INTEGRATIONS_MANAGE);
+  const settings = await resolveSmtpSettings(context.workshopId);
+  if (!settings) {
     return { error: "O SMTP ainda não está configurado." };
   }
 
   try {
     const nodemailer = await import("nodemailer");
-    const port = Number.parseInt(process.env.SMTP_PORT ?? "587", 10);
-    const user = process.env.SMTP_USER?.trim();
     const transporter = nodemailer.createTransport({
-      host: process.env.SMTP_HOST,
-      port: Number.isFinite(port) ? port : 587,
-      secure:
-        process.env.SMTP_SECURE === "true" ||
-        process.env.SMTP_SECURE === "1" ||
-        port === 465,
-      auth: user
+      host: settings.host,
+      port: settings.port,
+      secure: settings.security === "ssl" || settings.port === 465,
+      requireTLS: settings.security === "starttls",
+      auth: settings.user
         ? {
-            user,
-            pass: process.env.SMTP_PASSWORD ?? "",
+            user: settings.user,
+            pass: settings.password,
           }
         : undefined,
     });
@@ -63,7 +65,8 @@ export async function testSmtpConnectionAction() {
 
 export async function testWebhookConnectionAction() {
   const context = await requirePermission(PERMISSIONS.INTEGRATIONS_MANAGE);
-  const configured = billingWebhookConfigured();
+  const secret = await resolveWebhookSecret(context.workshopId);
+  const configured = secret.length > 0;
   await writeAuditLog({
     tenantId: context.tenantId,
     workshopId: context.workshopId,
@@ -77,4 +80,48 @@ export async function testWebhookConnectionAction() {
     return { error: "O segredo do webhook de faturação não está definido." };
   }
   return { ok: true, message: "O webhook de faturação está configurado." };
+}
+
+export async function testBillingConnectionAction() {
+  const context = await requirePermission(PERMISSIONS.INTEGRATIONS_MANAGE);
+  const connection = await resolveBillingConnection(context.workshopId);
+  try {
+    let message: string;
+    if (connection.provider === "moloni") {
+      message = await testMoloniConnection(connection);
+    } else if (connection.provider === "generico") {
+      message = await testGenericBillingConnection(connection);
+    } else {
+      return {
+        error:
+          "Escolha o software de faturação e grave as credenciais antes de testar.",
+      };
+    }
+    await writeAuditLog({
+      tenantId: context.tenantId,
+      workshopId: context.workshopId,
+      userId: context.userId,
+      action: "integrations.billing.test",
+      entity: "workshop_settings",
+      entityId: context.workshopId,
+      metadata: { ok: true, provider: connection.provider },
+    });
+    return { ok: true, message };
+  } catch (error) {
+    await writeAuditLog({
+      tenantId: context.tenantId,
+      workshopId: context.workshopId,
+      userId: context.userId,
+      action: "integrations.billing.test",
+      entity: "workshop_settings",
+      entityId: context.workshopId,
+      metadata: { ok: false, provider: connection.provider },
+    });
+    return {
+      error:
+        error instanceof Error
+          ? error.message
+          : "Não foi possível validar a ligação ao software de faturação.",
+    };
+  }
 }

@@ -75,11 +75,19 @@ export async function extractCapture(file: CaptureFile): Promise<ExtractionResul
   try {
     const { provider, raw } = await extractLocally(file.bytes, file.mimeType, file.pdfText);
     const extraction = sanitizeExtraction(raw);
+    const plateOnly =
+      extraction.documentType === "matricula" &&
+      Boolean(extraction.vehicle.plate.value) &&
+      !extraction.vehicle.brand.value;
     return {
       extraction,
       provider,
       notice: hasAnyData(extraction)
-        ? prefix.trim() || null
+        ? `${prefix}${
+            plateOnly
+              ? "Da fotografia leu-se só a matrícula. Se a viatura já tiver ficha, o resto vem dela; se não, escreva a marca e o modelo."
+              : ""
+          }`.trim() || null
         : `${prefix}Não foi possível ler dados neste ficheiro. O original ficou guardado: preencha o que precisar.`,
     };
   } catch (error) {

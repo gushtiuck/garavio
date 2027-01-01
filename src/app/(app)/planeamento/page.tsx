@@ -8,6 +8,7 @@ import {
   RecordRow,
 } from "@/components/list-page";
 import { PlanningBoard } from "@/components/planning-board";
+import { PlanningFindingCard } from "@/components/planning-findings";
 import { PlanningSuggestionActions } from "@/components/planning-suggestions";
 import { RealtimeRefresh } from "@/components/realtime-refresh";
 import { planningStatusLabel } from "@/lib/appointments";
@@ -17,9 +18,11 @@ import { requireSessionContext } from "@/lib/session-context";
 import {
   addDaysIso,
   formatIsoDatePt,
+  isPeriod,
   periodLabel,
   startOfWeekIso,
   todayInTimeZone,
+  visibleWeekDays,
 } from "@/lib/workshop-time";
 import { capacityForRange } from "@/modules/planning/capacity";
 import { analyzePlanning } from "@/modules/planning/intelligence";
@@ -46,7 +49,12 @@ async function loadBoard(
 export default async function PlanningPage({
   searchParams,
 }: {
-  searchParams: Promise<{ semana?: string; q?: string }>;
+  searchParams: Promise<{
+    semana?: string;
+    q?: string;
+    data?: string;
+    periodo?: string;
+  }>;
 }) {
   const context = await requireSessionContext();
   if (!hasPermission(context.permissions, PERMISSIONS.PLANNING_READ)) {
@@ -57,7 +65,7 @@ export default async function PlanningPage({
     );
   }
 
-  const { semana, q } = await searchParams;
+  const { semana, q, data, periodo } = await searchParams;
   const today = todayInTimeZone(context.timezone);
   const startDate = startOfWeekIso(
     semana && /^\d{4}-\d{2}-\d{2}$/.test(semana) ? semana : today,
@@ -69,6 +77,37 @@ export default async function PlanningPage({
     context.permissions,
     PERMISSIONS.PLANNING_WRITE,
   );
+  const highlightDate =
+    data && /^\d{4}-\d{2}-\d{2}$/.test(data) ? data : null;
+  const highlightPeriod = periodo && isPeriod(periodo) ? periodo : null;
+  const findingAccess = {
+    workOrdersRead: hasPermission(
+      context.permissions,
+      PERMISSIONS.WORK_ORDERS_READ,
+    ),
+    workOrdersWrite: hasPermission(
+      context.permissions,
+      PERMISSIONS.WORK_ORDERS_WRITE,
+    ),
+    customersRead: hasPermission(
+      context.permissions,
+      PERMISSIONS.CUSTOMERS_READ,
+    ),
+    communicationsRead: hasPermission(
+      context.permissions,
+      PERMISSIONS.COMMUNICATIONS_READ,
+    ),
+    planningRead: true,
+    planningWrite: canWrite,
+    appointmentsWrite: hasPermission(
+      context.permissions,
+      PERMISSIONS.APPOINTMENTS_WRITE,
+    ),
+    availabilityRead: hasPermission(
+      context.permissions,
+      PERMISSIONS.AVAILABILITY_READ,
+    ),
+  };
 
   return (
     <div className="space-y-4">
@@ -135,23 +174,21 @@ export default async function PlanningPage({
               As sugestões não alteram marcações de clientes. Só o operador pode
               aprovar uma mudança no planeamento interno.
             </p>
-            <ul className="mt-3 divide-y divide-slate-100">
+            <div className="mt-3 space-y-3">
               {board.analysis.findings.length === 0 ? (
-                <li className="py-2 text-sm text-slate-600">
+                <p className="text-sm text-slate-600">
                   Sem sobrecarga, atrasos ou conflitos nesta semana.
-                </li>
+                </p>
               ) : (
-                board.analysis.findings.slice(0, 8).map((finding) => (
-                  <li
-                    key={`${finding.kind}-${finding.title}`}
-                    className="py-2 text-sm"
-                  >
-                    <p className="font-medium">{finding.title}</p>
-                    <p className="text-slate-600">{finding.details}</p>
-                  </li>
+                board.analysis.findings.map((finding) => (
+                  <PlanningFindingCard
+                    key={finding.fingerprint}
+                    finding={finding}
+                    access={findingAccess}
+                  />
                 ))
               )}
-            </ul>
+            </div>
             <div className="mt-4 space-y-3">
               {board.analysis.suggestions.length === 0 ? (
                 <p className="text-sm text-slate-600">
@@ -167,19 +204,27 @@ export default async function PlanningPage({
                     <p className="mt-1 text-sm text-slate-600">
                       {suggestion.details}
                     </p>
-                    {canWrite ? (
-                      <PlanningSuggestionActions suggestionId={suggestion.id} />
-                    ) : null}
+                    <PlanningSuggestionActions
+                      suggestionId={suggestion.id}
+                      scheduleId={suggestion.schedule_id}
+                      canWrite={canWrite}
+                    />
                   </article>
                 ))
               )}
             </div>
           </section>
           <PlanningBoard
-            startDate={startDate}
+            days={visibleWeekDays(
+              startDate,
+              board.capacity.windows.serviceDays,
+              board.schedules.map((item) => item.work_date),
+            )}
             schedules={board.schedules}
             capacity={board.capacity.days}
             canWrite={canWrite}
+            highlightDate={highlightDate}
+            highlightPeriod={highlightPeriod}
           />
         </>
       ) : null}

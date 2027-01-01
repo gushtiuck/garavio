@@ -23,11 +23,6 @@ const SETTINGS_TABS = [
   {
     id: "interconexao",
     label: "Integrações",
-    permission: PERMISSIONS.SETTINGS_READ,
-  },
-  {
-    id: "whatsapp",
-    label: "WhatsApp",
     permission: PERMISSIONS.INTEGRATIONS_MANAGE,
   },
   {

@@ -3,7 +3,7 @@
 import { CalendarDays } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
 import { useActionRunner } from "@/components/action-runner";
 import { appointmentStatusLabel, statusTone } from "@/lib/appointments";
 import { addDaysIso, formatIsoDatePt, periodLabel, weekdayLabelPt, type Period } from "@/lib/workshop-time";
@@ -18,12 +18,12 @@ import { moveAppointmentAction } from "@/modules/appointments/actions";
 import type { AppointmentBoardItem } from "@/modules/appointments/repo";
 
 export function AppointmentBoard({
-  startDate,
+  days,
   appointments,
   capacity,
   canWrite,
 }: {
-  startDate: string;
+  days: string[];
   appointments: AppointmentBoardItem[];
   capacity: Record<string, Record<Period, CapacitySnapshot>>;
   canWrite: boolean;
@@ -33,7 +33,6 @@ export function AppointmentBoard({
   const [error, setError] = useState<string | null>(null);
   const [target, setTarget] = useState<MoveTarget | null>(null);
   const [moved, setMoved] = useState<{ text: string; date: string } | null>(null);
-  const days = Array.from({ length: 7 }, (_, index) => addDaysIso(startDate, index));
 
   function requestMove(id: string, appointmentDate: string, period: Period) {
     const formData = new FormData();
@@ -103,7 +102,8 @@ export function AppointmentBoard({
           Não foi possível mover: {error}
         </p>
       ) : null}
-      <div className="grid gap-3 lg:grid-cols-7">
+      <div className="grid gap-3 lg:grid-cols-[repeat(var(--days),minmax(0,1fr))]"
+        style={{ "--days": days.length } as CSSProperties}>
       {days.map((date) => (
         <section key={date} className="rounded-2xl bg-white p-3 shadow-sm">
           <h3 className="text-sm font-semibold">{weekdayLabelPt(date)}</h3>

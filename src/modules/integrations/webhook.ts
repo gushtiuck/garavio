@@ -8,6 +8,13 @@ export function billingWebhookConfigured() {
   return billingWebhookSecret().length > 0;
 }
 
+export async function workshopWebhookConfigured(workshopId: string) {
+  const { resolveWebhookSecret } = await import(
+    "@/modules/integrations/settings"
+  );
+  return (await resolveWebhookSecret(workshopId)).length > 0;
+}
+
 export function signWebhookBody(secret: string, body: string) {
   return createHmac("sha256", secret).update(body).digest("hex");
 }

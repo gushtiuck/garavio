@@ -80,7 +80,7 @@ O botão «Captura inteligente», na Receção, Veículos, Clientes e Folhas, ac
 
 A Fase 8 gere templates, histórico, fila, novas tentativas e idempotência. Os eventos operacionais usam as preferências e o consentimento do cliente.
 
-- o email é enviado por SMTP quando `SMTP_HOST` e `SMTP_FROM` estão definidos;
+- o email é enviado por SMTP quando o servidor e o remetente estão gravados em Integrações, ou, em alternativa, quando `SMTP_HOST` e `SMTP_FROM` estão definidos;
 - SMS, WhatsApp e Telegram estão preparados na arquitetura, mas não enviam enquanto não houver fornecedor contratado;
 - sem consentimento ou sem canal preferido, a comunicação fica registada como ignorada;
 - o mesmo evento não é enviado duas vezes para o mesmo canal e entidade.
@@ -89,17 +89,18 @@ Os templates aceitam `{cliente}`, `{matricula}`, `{oficina}`, `{data}`, `{period
 
 ## Faturação e integrações
 
-A Fase 9 prepara a ligação a um software externo de faturação. A aplicação não emite documentos fiscais.
+A Fase 9 liga o Garavio a um software externo de faturação. A aplicação não emite documentos fiscais.
 
 - a faturação só parte de uma folha de obra concluída e validada;
+- o Garavio envia os dados da folha ao software externo e guarda o identificador, o número e o PDF devolvidos;
 - o pedido guarda o payload, o estado, o identificador externo, a resposta e os erros;
 - a mesma folha não gera um segundo pedido;
 - uma fatura só fica emitida depois de confirmação externa;
-- sem fornecedor contratado, o pedido fica registado como indisponível.
+- sem software e credenciais em Integrações, o pedido fica registado como indisponível.
 
-A API REST está documentada em `/api/v1` e autentica com `Authorization: Bearer <chave>`. As chaves são criadas em Definições, no separador API, e ficam limitadas à oficina. A rota `/integracoes` redireciona para o separador Integrações.
+A API REST está documentada em `/api/v1` e autentica com `Authorization: Bearer <chave>`. As chaves são criadas em Definições, no separador API, e ficam limitadas à oficina. As interligações configuram-se em Definições, no separador Integrações, com subseparadores para SMTP, webhooks, faturação, WhatsApp e os restantes canais.
 
-Os webhooks entram em `/api/webhooks/faturacao` com os cabeçalhos `X-Garavio-Workshop` e `X-Garavio-Signature`. A assinatura é o HMAC SHA-256 do corpo, em hexadecimal, com `BILLING_WEBHOOK_SECRET`. Sem esse segredo, os webhooks ficam inativos. Um `event_id` repetido não é processado outra vez.
+Os webhooks entram em `/api/webhooks/faturacao` com os cabeçalhos `X-Garavio-Workshop` e `X-Garavio-Signature`. A assinatura é o HMAC SHA-256 do corpo, em hexadecimal, com o segredo gravado em Integrações ou, em alternativa, com `BILLING_WEBHOOK_SECRET`. Sem esse segredo, os webhooks ficam inativos. Um `event_id` repetido não é processado outra vez.
 
 ## Otimização
 
@@ -137,8 +138,10 @@ npm test
 
 ## Definições, capacidade e comunicações
 
-As ligações externas, dispositivos TV, chaves da API e testes de SMTP/webhook estão em Definições. Os segredos aparecem mascarados. A capacidade usa dias de serviço, pausas, mecânicos, elevadores, baias e eficiência; marcações e planeamento bloqueiam períodos em sobrecarga. As comunicações entram em fila automaticamente (`queued`, `retrying`, `sent`, `failed`, `blocked`) e o reenvio manual só aparece depois de falha ou bloqueio.
+As ligações externas, dispositivos TV, chaves da API e testes de SMTP/webhook estão em Integrações e Definições. Os segredos ficam no servidor e não voltam a aparecer em claro. A capacidade usa dias de serviço, pausas, mecânicos, elevadores, baias e eficiência; marcações e planeamento bloqueiam períodos em sobrecarga. As comunicações entram em fila automaticamente (`queued`, `retrying`, `sent`, `failed`, `blocked`) e o reenvio manual só aparece depois de falha ou bloqueio.
 
 ## Limitações atuais
 
-As estimativas usam a mediana de folhas concluídas e nunca atualizam o catálogo automaticamente. O operador pode sempre ajustar o tempo e o preço sugeridos. A confirmação digital da receção também fica para mais tarde. O email depende da configuração SMTP. SMS, WhatsApp e Telegram ficam preparados até existir fornecedor contratado. A consulta externa de matrícula ou VIN fica inativa até existir fornecedor aprovado. A faturação externa também fica indisponível até existir software contratado. O calendário e o ecrã `/tv` atualizam por WebSocket, com atualização periódica se a ligação falhar. O `/tv` abre na vista semanal (hoje e o próximo dia de serviço em destaque, mais as viaturas prontas para entrega); `/tv?vista=dia` mostra só o dia. As colunas que não cabem no ecrã rodam sozinhas.
+A receção (`/rececao`) tem uma só pesquisa: matrícula, cliente, telefone ou número da folha. Escolher uma folha ou uma marcação de hoje preenche o cliente, a viatura, o mecânico e as notas. O cliente e a viatura novos criam-se no mesmo ecrã, à mão ou a partir de uma fotografia, e ficam gravados com a folha numa única transação. O mecânico sugerido é o que fica livre mais cedo, contando o horário, as ausências, o planeamento e as folhas que já tem; pode sempre escolher-se outro.
+
+As estimativas usam a mediana de folhas concluídas e nunca atualizam o catálogo automaticamente. O operador pode sempre ajustar o tempo e o preço sugeridos. A confirmação digital da receção também fica para mais tarde. O email depende da configuração SMTP em Integrações. SMS, WhatsApp e Telegram ficam preparados até existir fornecedor contratado. A consulta externa de matrícula ou VIN fica inativa até existir fornecedor aprovado. A faturação externa também fica indisponível até existir software e credenciais em Integrações. O calendário e o ecrã `/tv` atualizam por WebSocket, com atualização periódica se a ligação falhar. O `/tv` abre na vista semanal (hoje e o próximo dia de serviço em destaque, mais as viaturas prontas para entrega); `/tv?vista=dia` mostra só o dia. As colunas que não cabem no ecrã rodam sozinhas.

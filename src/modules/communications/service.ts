@@ -15,7 +15,7 @@ import type { SessionContext } from "@/lib/session-context";
 import { getCustomer } from "@/modules/customers/repo";
 import { getVehicle } from "@/modules/vehicles/repo";
 import { whatsappMessageTemplate } from "@/lib/whatsapp";
-import { getNotificationProvider } from "@/modules/communications/providers";
+import { getWorkshopNotificationProvider } from "@/modules/communications/providers";
 import {
   getWhatsappConnection,
   parseWhatsappTemplate,
@@ -41,7 +41,8 @@ async function providerFor(
   context: SessionContext,
   channel: CommunicationChannel,
 ) {
-  return getNotificationProvider(
+  return getWorkshopNotificationProvider(
+    context.workshopId,
     channel,
     channel === "whatsapp"
       ? await getWhatsappConnection(context.workshopId)

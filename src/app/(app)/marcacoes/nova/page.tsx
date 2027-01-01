@@ -7,10 +7,15 @@ import { listVehicleOptions } from "@/modules/appointments/repo";
 import { listMechanics } from "@/modules/mechanics/repo";
 import { listServices } from "@/modules/catalog/repo";
 import { listClosures } from "@/modules/workshops/closures";
+import { isPeriod } from "@/lib/workshop-time";
 
 export const instant = false;
 
-export default async function NewAppointmentPage() {
+export default async function NewAppointmentPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ veiculo?: string; data?: string; periodo?: string }>;
+}) {
   const context = await requireSessionContext();
   if (!hasPermission(context.permissions, PERMISSIONS.APPOINTMENTS_WRITE)) {
     return (
@@ -20,13 +25,27 @@ export default async function NewAppointmentPage() {
     );
   }
 
-  const [customers, vehicles, mechanics, services, closures] = await Promise.all([
+  const [
+    { veiculo, data, periodo },
+    customers,
+    vehicles,
+    mechanics,
+    services,
+    closures,
+  ] = await Promise.all([
+    searchParams,
     listCustomerOptions(context),
     listVehicleOptions(context),
     listMechanics(context),
     listServices(context),
     listClosures(context.workshopId),
   ]);
+  const preset = veiculo
+    ? vehicles.find((item) => item.id === veiculo)
+    : undefined;
+  const initialDate =
+    data && /^\d{4}-\d{2}-\d{2}$/.test(data) ? data : undefined;
+  const initialPeriod = periodo && isPeriod(periodo) ? periodo : undefined;
 
   return (
     <section className="rounded-3xl bg-white p-5 shadow-sm">
@@ -36,6 +55,10 @@ export default async function NewAppointmentPage() {
         </div>
       <AppointmentForm
         closures={closures}
+        initialCustomerId={preset?.customer_id ?? undefined}
+        initialVehicleId={preset?.id}
+        initialDate={initialDate}
+        initialPeriod={initialPeriod}
         customers={customers.map((item) => ({ id: item.id, name: item.name }))}
         vehicles={vehicles}
         mechanics={mechanics
@@ -45,6 +68,7 @@ export default async function NewAppointmentPage() {
           .filter((item) => item.active)
           .map((item) => ({
             id: item.id,
+            code: item.code,
             name: item.name,
             default_duration_minutes: item.default_duration_minutes,
           }))}

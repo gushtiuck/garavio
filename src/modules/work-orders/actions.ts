@@ -4,19 +4,14 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { writeAuditLog } from "@/lib/audit";
 import { eurosToCents } from "@/lib/money";
-import { normalizePlate } from "@/lib/plate";
 import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 import { calculateQuoteLine } from "@/lib/quotes";
 import { isWorkOrderOpen, sessionDurationSeconds } from "@/lib/work-orders";
 import { requirePermission } from "@/lib/session-context";
 import { emptyToNull } from "@/lib/workshop-db";
-import { currentOwnerId, getAppointment } from "@/modules/appointments/repo";
-import { linkCaptureFromForm } from "@/modules/capture/service";
-import { getService } from "@/modules/catalog/repo";
-import { getCustomer } from "@/modules/customers/repo";
 import { findMechanicByUserId, getMechanic } from "@/modules/mechanics/repo";
 import { requireOwnJob } from "@/modules/my-work/access";
-import { getVehicle, recordVehicleMileage } from "@/modules/vehicles/repo";
+import { recordVehicleMileage } from "@/modules/vehicles/repo";
 import { minutesFromSeconds } from "@/lib/estimates";
 import { recordWorkOrderActuals } from "@/modules/estimates/engine";
 import {
@@ -25,7 +20,6 @@ import {
   findOpenSessionForService,
   getWorkOrder,
   getWorkOrderService,
-  insertWorkOrder,
   insertWorkOrderDamage,
   insertWorkOrderEvent,
   insertWorkOrderPart,
@@ -34,25 +28,10 @@ import {
   listWorkSessions,
   recalculateWorkOrderTotals,
   updateWorkOrderDetails,
-  updateWorkOrderReception,
   updateWorkOrderServiceStatus,
   updateWorkOrderStatus,
 } from "@/modules/work-orders/repo";
 import { notifyOperationalEvent } from "@/modules/communications/service";
-
-const receptionSchema = z.object({
-  customerId: z.string().uuid("Escolha o cliente."),
-  vehicleId: z.string().uuid("Escolha o veículo."),
-  workOrderId: z.string().uuid().nullable(),
-  appointmentId: z.string().uuid().nullable(),
-  mechanicId: z.string().uuid().nullable(),
-  plateConfirmation: z.string().min(1, "Confirme a matrícula."),
-  mileageIn: z.coerce.number().int().min(0, "Indique a quilometragem."),
-  receivedAt: z.string().min(1, "Indique a data e hora de entrada."),
-  promisedAt: z.string().nullable(),
-  damageNotes: z.string().nullable(),
-  notes: z.string().nullable(),
-});
 
 function refreshWorkOrders(id?: string) {
   revalidatePath("/folhas");
@@ -77,129 +56,6 @@ async function audit(
     entity: "work_order",
     entityId,
   });
-}
-
-export async function receiveVehicleAction(formData: FormData) {
-  const context = await requirePermission(PERMISSIONS.WORK_ORDERS_WRITE);
-  const parsed = receptionSchema.safeParse({
-    customerId: formData.get("customerId"),
-    vehicleId: formData.get("vehicleId"),
-    workOrderId: emptyToNull(formData.get("workOrderId")),
-    appointmentId: emptyToNull(formData.get("appointmentId")),
-    mechanicId: emptyToNull(formData.get("mechanicId")),
-    plateConfirmation: String(formData.get("plateConfirmation") ?? ""),
-    mileageIn: formData.get("mileageIn"),
-    receivedAt: formData.get("receivedAt"),
-    promisedAt: emptyToNull(formData.get("promisedAt")),
-    damageNotes: emptyToNull(formData.get("damageNotes")),
-    notes: emptyToNull(formData.get("notes")),
-  });
-  if (!parsed.success) {
-    return { error: parsed.error.issues[0]?.message ?? "Dados inválidos." };
-  }
-
-  const [customer, vehicle, ownerId, appointment, mechanic] = await Promise.all([
-    getCustomer(context, parsed.data.customerId),
-    getVehicle(context, parsed.data.vehicleId),
-    currentOwnerId(context, parsed.data.vehicleId),
-    parsed.data.appointmentId
-      ? getAppointment(context, parsed.data.appointmentId)
-      : Promise.resolve(null),
-    parsed.data.mechanicId
-      ? getMechanic(context, parsed.data.mechanicId)
-      : Promise.resolve(null),
-  ]);
-
-  if (!customer) return { error: "Cliente não encontrado." };
-  if (!vehicle) return { error: "Veículo não encontrado." };
-  if (ownerId && ownerId !== customer.id) {
-    return { error: "O veículo não pertence ao cliente selecionado." };
-  }
-  if (normalizePlate(parsed.data.plateConfirmation) !== vehicle.plate_normalized) {
-    return { error: "A matrícula confirmada não coincide com a do veículo." };
-  }
-  if (parsed.data.appointmentId && !appointment) {
-    return { error: "Marcação não encontrada." };
-  }
-  if (
-    appointment &&
-    (appointment.customer_id !== customer.id || appointment.vehicle_id !== vehicle.id)
-  ) {
-    return { error: "A marcação não corresponde ao cliente e ao veículo." };
-  }
-  if (parsed.data.mechanicId && !mechanic) {
-    return { error: "Mecânico não encontrado." };
-  }
-
-  let workOrderId = parsed.data.workOrderId;
-  if (workOrderId) {
-    const existing = await getWorkOrder(context, workOrderId);
-    if (!existing) return { error: "Folha de obra não encontrada." };
-    if (!isWorkOrderOpen(existing.status)) {
-      return { error: "Esta folha de obra já está concluída." };
-    }
-    if (existing.customer_id !== customer.id || existing.vehicle_id !== vehicle.id) {
-      return { error: "A folha de obra não corresponde ao cliente e ao veículo." };
-    }
-  } else {
-    const serviceIds = formData.getAll("serviceIds").map(String).filter(Boolean);
-    const services = [];
-    for (const serviceId of serviceIds) {
-      const service = await getService(context, serviceId);
-      if (!service) {
-        return { error: "Um dos serviços pedidos já não existe." };
-      }
-      services.push({
-        serviceId: service.id,
-        description: service.name,
-        quantity: 1,
-        estimatedMinutes: service.default_duration_minutes,
-        laborCents: service.default_price_cents,
-        partsDescription: null,
-        partsCents: 0,
-        discountCents: 0,
-        vatRate: Number(service.vat_rate),
-      });
-    }
-    if (services.length === 0) {
-      return { error: "Escolha pelo menos um serviço ou uma folha já aberta." };
-    }
-    const created = await insertWorkOrder(context, {
-      customerId: customer.id,
-      vehicleId: vehicle.id,
-      appointmentId: parsed.data.appointmentId,
-      quoteId: null,
-      notes: parsed.data.notes,
-      services,
-    });
-    workOrderId = created.id;
-  }
-
-  await recordVehicleMileage(context, vehicle.id, parsed.data.mileageIn);
-  await updateWorkOrderReception(context, workOrderId, {
-    appointmentId: parsed.data.appointmentId,
-    mechanicId: parsed.data.mechanicId,
-    mileageIn: parsed.data.mileageIn,
-    receivedAt: parsed.data.receivedAt,
-    promisedAt: parsed.data.promisedAt,
-    plateConfirmed: true,
-    damageNotes: parsed.data.damageNotes,
-    notes: parsed.data.notes,
-  });
-  await insertWorkOrderEvent(
-    context,
-    workOrderId,
-    "folha.receber",
-    `Entrada com ${parsed.data.mileageIn} km`,
-  );
-  await audit(context, "work_order.receive", workOrderId);
-  await linkCaptureFromForm(context, formData, {
-    customerId: customer.id,
-    vehicleId: vehicle.id,
-    workOrderId,
-  });
-  refreshWorkOrders(workOrderId);
-  return { ok: true };
 }
 
 const detailsSchema = z.object({

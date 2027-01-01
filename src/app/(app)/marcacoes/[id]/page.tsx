@@ -93,6 +93,7 @@ export default async function AppointmentDetailPage({
             mechanics={mechanics.map((item) => ({ id: item.id, name: item.name }))}
             services={services.map((item) => ({
               id: item.id,
+              code: item.code,
               name: item.name,
               default_duration_minutes: item.default_duration_minutes,
             }))}

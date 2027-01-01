@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
 import { useActionRunner } from "@/components/action-runner";
 import { CapacityBadge } from "@/components/capacity-badge";
 import { planningStatusLabel } from "@/lib/appointments";
@@ -17,22 +17,23 @@ import { moveWorkScheduleAction } from "@/modules/planning/actions";
 import type { WorkScheduleBoardItem } from "@/modules/planning/repo";
 
 export function PlanningBoard({
-  startDate,
+  days,
   schedules,
   capacity,
   canWrite,
+  highlightDate,
+  highlightPeriod,
 }: {
-  startDate: string;
+  days: string[];
   schedules: WorkScheduleBoardItem[];
   capacity: Record<string, Record<Period, CapacitySnapshot>>;
   canWrite: boolean;
+  highlightDate?: string | null;
+  highlightPeriod?: Period | null;
 }) {
   const router = useRouter();
   const { run, dialog } = useActionRunner();
   const [error, setError] = useState<string | null>(null);
-  const days = Array.from({ length: 7 }, (_, index) =>
-    addDaysIso(startDate, index),
-  );
 
   async function move(id: string, workDate: string, period: Period) {
     const formData = new FormData();
@@ -59,7 +60,8 @@ export function PlanningBoard({
           Não foi possível mover: {error}
         </p>
       ) : null}
-      <div className="grid gap-3 lg:grid-cols-7">
+      <div className="grid gap-3 lg:grid-cols-[repeat(var(--days),minmax(0,1fr))]"
+        style={{ "--days": days.length } as CSSProperties}>
         {days.map((date) => (
           <section key={date} className="rounded-2xl bg-white p-3 shadow-sm">
             <h3 className="text-sm font-semibold">{weekdayLabelPt(date)}</h3>
@@ -71,7 +73,12 @@ export function PlanningBoard({
               return (
                 <div
                   key={period}
-                  className="mt-3 rounded-xl border border-dashed border-slate-200 p-2"
+                  id={`periodo-${date}-${period}`}
+                  className={`mt-3 rounded-xl border border-dashed p-2 ${
+                    highlightDate === date && highlightPeriod === period
+                      ? "border-slate-900 bg-slate-50"
+                      : "border-slate-200"
+                  }`}
                   onDragOver={(event) => {
                     if (canWrite) {
                       event.preventDefault();

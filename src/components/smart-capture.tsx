@@ -58,7 +58,10 @@ export function SmartCapture({ origin }: { origin: CaptureOrigin }) {
           return;
         }
         dialogRef.current?.close();
-        router.push(`/captura/${payload.id}`);
+        // Na receção, o que foi lido preenche o próprio formulário.
+        router.push(
+          origin === "rececao" ? `/rececao?captura=${payload.id}` : `/captura/${payload.id}`,
+        );
       } catch (failure) {
         console.error(failure);
         setError(clientErrorMessage(failure));

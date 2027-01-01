@@ -1,9 +1,9 @@
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
-import { extractPlateCandidates, extractVinCandidates } from "@/lib/identification";
+import { extractVinCandidates } from "@/lib/identification";
 import { filesRoot } from "@/lib/file-storage";
-import { normalizePlate } from "@/lib/plate";
-import { findPlateRegions, type Region } from "@/lib/plate-regions";
+import { findPlateRegions, findPlateRows, keepGlyphs, type Region } from "@/lib/plate-regions";
+import { votePlates } from "@/lib/plate-votes";
 import type {
   RecognitionPlate,
   RecognitionResult,
@@ -11,7 +11,9 @@ import type {
 } from "@/modules/recognition/providers";
 
 const OCR_TIMEOUT_MS = 45_000;
-const SEARCH_WIDTH = 900;
+const SEARCH_WIDTH = 1200;
+/** Com esta confiança já várias leituras concordaram: não é preciso procurar mais. */
+const SURE = 0.85;
 const PLATE_TEXT_HEIGHT = 110;
 
 function emptyResult(
@@ -66,6 +68,7 @@ async function preparePhoto(image: Buffer) {
     .toBuffer({ resolveWithObject: true });
   const scale = raw.width / small.info.width;
 
+  /** O mesmo recorte preparado de várias maneiras; cada uma é uma leitura. */
   const crop = async ({ left, top, width, height, angle }: Region) => {
     const x = Math.max(0, Math.round(left * scale));
     const y = Math.max(0, Math.round(top * scale));
@@ -75,38 +78,87 @@ async function preparePhoto(image: Buffer) {
       width: Math.min(raw.width - x, Math.round(width * scale)),
       height: Math.min(raw.height - y, Math.round(height * scale)),
     };
-    const straight = await source()
+    const zoom = Math.max(1, (PLATE_TEXT_HEIGHT * 1.5) / box.height);
+    const big = await source()
       .extract(box)
-      .rotate((-angle * 180) / Math.PI, { background: "#fff" })
-      .png()
-      .toBuffer({ resolveWithObject: true });
-    // Direita, a chapa é mais baixa do que a caixa que a continha inclinada.
-    const plateHeight = Math.min(
-      straight.info.height,
-      Math.max(
-        Math.round(box.height * 0.4),
-        Math.round(box.height - box.width * Math.abs(Math.tan(angle))),
-      ),
-    );
-    return sharp(straight.data)
-      .extract({
-        left: 0,
-        top: Math.floor((straight.info.height - plateHeight) / 2),
-        width: straight.info.width,
-        height: plateHeight,
-      })
-      .grayscale()
-      .resize({ height: PLATE_TEXT_HEIGHT })
-      .normalise()
-      .extend({ top: 20, bottom: 20, left: 20, right: 20, background: "#fff" })
+      .resize({ width: Math.round(box.width * zoom), kernel: "cubic" })
       .png()
       .toBuffer();
+    // Direita, a chapa é mais baixa do que a caixa que a continha inclinada.
+    const slope = Math.tan(angle);
+    const plateHeight = Math.round(
+      Math.max(box.height * 0.4, box.height - box.width * Math.abs(slope)) * zoom,
+    );
+    const finish = async (straight: Buffer) => {
+      const { width: fullWidth, height: fullHeight } = await sharp(straight).metadata();
+      const cut = Math.min(plateHeight, fullHeight);
+      return sharp(straight)
+        .extract({
+          left: 0,
+          top: Math.floor((fullHeight - cut) / 2),
+          width: fullWidth,
+          height: cut,
+        })
+        .grayscale()
+        .resize({ height: PLATE_TEXT_HEIGHT })
+        .normalise()
+        .raw()
+        .toBuffer({ resolveWithObject: true });
+    };
+    const page = (data: Uint8Array, info: { width: number; height: number }, size: number) =>
+      sharp(data, { raw: { width: info.width, height: info.height, channels: 1 } })
+        .resize({ height: size })
+        .extend({ top: 20, bottom: 20, left: 20, right: 20, background: "#fff" })
+        .withMetadata({ density: 300 })
+        .png()
+        .toBuffer();
+
+    // De lado, a chapa fica em viés e as letras continuam ao alto: corrige-se sem rodar.
+    const level = await finish(
+      await sharp(big)
+        .affine([[1, 0], [-slope, 1]], { background: "#fff", interpolator: "bicubic" })
+        .png()
+        .toBuffer(),
+    );
+    // Com o telemóvel torto é a fotografia toda que roda.
+    const turned = await finish(
+      await sharp(big)
+        .rotate((-angle * 180) / Math.PI, { background: "#fff" })
+        .png()
+        .toBuffer(),
+    );
+    const clean = keepGlyphs(level.data, level.info.width, level.info.height);
+    const cleanTurned = keepGlyphs(turned.data, turned.info.width, turned.info.height);
+    // Sem um conjunto de carateres da mesma altura não é uma matrícula.
+    if (Math.max(clean.glyphs, cleanTurned.glyphs) < 3) return [];
+    return Promise.all([
+      page(level.data, level.info, 70),
+      page(clean.pixels, level.info, 70),
+      page(clean.pixels, level.info, 48),
+      page(level.data, level.info, 48),
+      page(cleanTurned.pixels, turned.info, 70),
+    ]);
   };
 
+  const gray = await sharp(small.data, {
+    raw: { width: small.info.width, height: small.info.height, channels: small.info.channels },
+  })
+    .grayscale()
+    .raw()
+    .toBuffer();
+  const prepare = (regions: Region[]) =>
+    regions.map((region) => ({
+      // A matrícula do carro fotografado é maior do que as dos carros ao fundo.
+      weight: 1 + Math.min(1, (region.width / small.info.width) * 2),
+      pictures: () => crop(region),
+    }));
+
   return {
-    crops: findPlateRegions(small.data, small.info.width, small.info.height).map(
-      (region) => () => crop(region),
-    ),
+    /** Primeiro pelos carateres; só se não chegar, pelas zonas claras. */
+    searches: [
+      () => prepare(findPlateRows(gray, small.info.width, small.info.height)),
+      () => prepare(findPlateRegions(small.data, small.info.width, small.info.height)),
+    ],
     full: () =>
       source()
         .grayscale()
@@ -147,36 +199,27 @@ export class LocalOcrRecognitionProvider implements VehicleRecognitionProvider {
       try {
         return await withTimeout(
           (async () => {
-            const plates = new Map<string, RecognitionPlate>();
-            const add = (text: string) => {
-              // Uma linha só com a matrícula vale mais do que uma tirada do meio de texto.
-              const exact = normalizePlate(text).length === 6 ? 0.1 : 0;
-              for (const plate of extractPlateCandidates(text)) {
-                const confidence = plate.confidence + exact;
-                const known = plates.get(plate.normalized);
-                if (!known || known.confidence < confidence) {
-                  plates.set(plate.normalized, { ...plate, confidence });
+            const readings: { text: string; weight: number }[] = [];
+            let ranked: RecognitionPlate[] = [];
+            for (const search of photo.searches) {
+              for (const { weight, pictures } of search()) {
+                for (const picture of await pictures()) {
+                  readings.push({ text: (await read(picture, PSM.SINGLE_LINE)).text, weight });
                 }
               }
-            };
-
-            for (const crop of photo.crops) {
-              const line = await read(await crop(), PSM.SINGLE_LINE);
-              add(line.text);
+              ranked = votePlates(readings);
+              if ((ranked[0]?.confidence ?? 0) >= SURE) break;
             }
             // A fotografia inteira serve para a marca, o VIN e matrículas não recortadas.
             const whole = await read(await photo.full(), PSM.SPARSE_TEXT);
-            if (plates.size === 0) add(whole.text);
-
-            const ranked = [...plates.values()].sort(
-              (left, right) => right.confidence - left.confidence,
-            );
+            const lines = whole.text.split("\n").filter((line) => line.trim());
+            if (ranked.length === 0) ranked = votePlates(lines.map((text) => ({ text })));
             return {
               provider: this.id,
               available: true,
               text: whole.text,
               plates: ranked,
-              vins: extractVinCandidates(whole.text),
+              vins: [...new Set(lines.flatMap(extractVinCandidates))],
               confidence: ranked[0]?.confidence ?? Number(whole.confidence.toFixed(4)),
               error: null,
             };

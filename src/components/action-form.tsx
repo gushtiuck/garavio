@@ -146,12 +146,16 @@ export function Field({
   defaultValue,
   type = "text",
   required = false,
+  placeholder,
+  autoComplete,
 }: {
   label: string;
   name: string;
   defaultValue?: string | number | null;
   type?: string;
   required?: boolean;
+  placeholder?: string;
+  autoComplete?: string;
 }) {
   return (
     <label className="block text-sm font-medium text-slate-700">
@@ -161,6 +165,8 @@ export function Field({
         type={type}
         required={required}
         defaultValue={defaultValue ?? ""}
+        placeholder={placeholder}
+        autoComplete={autoComplete}
         className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-base"
       />
     </label>
