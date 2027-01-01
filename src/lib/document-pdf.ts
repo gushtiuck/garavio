@@ -95,6 +95,7 @@ function quantityLabel(value: string | number) {
 /** Documento da oficina com o mesmo cabeçalho, tabela e totais do orçamento. */
 export async function buildWorkshopDocumentPdf(input: {
   workshop: DocumentPdfWorkshop;
+  logo?: Buffer | null;
   title: string;
   infoTitle: string;
   statusLabel: string;
@@ -154,21 +155,25 @@ export async function buildWorkshopDocumentPdf(input: {
     return doc.heightOfString(text, apply(style));
   }
 
-  // Oficina numa caixa preta e estado do documento
-  const brand = workshop.name.toUpperCase();
-  doc.font("light").fontSize(9);
-  const brandWidth = Math.min(
-    doc.widthOfString(brand, { characterSpacing: 2 }) + 28,
-    WIDTH - 140,
-  );
-  doc.rect(LEFT, 56, brandWidth, 26).fill(BLACK);
-  write(brand, LEFT + 14, 63.5, {
-    font: "light",
-    color: "#ffffff",
-    spacing: 2,
-    width: brandWidth - 14,
-    singleLine: true,
-  });
+  // Logotipo da oficina ou, sem ele, o nome numa caixa preta; à direita o estado
+  if (input.logo) {
+    doc.image(input.logo, LEFT, 39, { fit: [200, 60], valign: "center" });
+  } else {
+    const brand = workshop.name.toUpperCase();
+    doc.font("light").fontSize(9);
+    const brandWidth = Math.min(
+      doc.widthOfString(brand, { characterSpacing: 2 }) + 28,
+      WIDTH - 140,
+    );
+    doc.rect(LEFT, 56, brandWidth, 26).fill(BLACK);
+    write(brand, LEFT + 14, 63.5, {
+      font: "light",
+      color: "#ffffff",
+      spacing: 2,
+      width: brandWidth - 14,
+      singleLine: true,
+    });
+  }
   write(input.statusLabel.toUpperCase(), RIGHT - 130, 63.5, {
     font: "semibold",
     size: 8.5,
@@ -393,8 +398,11 @@ export async function buildWorkshopDocumentPdf(input: {
 
   // Rodapé em todas as páginas
   const place = [workshop.postalCode, workshop.city].filter(Boolean).join(" ");
-  const address =
-    [workshop.address, place].filter(Boolean).join(", ") || workshop.name;
+  const location = [workshop.address, place].filter(Boolean).join(", ");
+  // Com o logotipo no topo, o nome por extenso passa para o rodapé.
+  const address = input.logo
+    ? [workshop.name, location].filter(Boolean).join(" · ")
+    : location || workshop.name;
   const contacts = [
     workshop.phone,
     workshop.email,

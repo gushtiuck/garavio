@@ -1,4 +1,6 @@
 import { prisma } from "@/lib/db";
+import { readLogo } from "@/lib/file-storage";
+import { trimLogo } from "@/lib/logo-image";
 
 export function logoUrl(logoId: string | null | undefined) {
   return logoId ? `/api/logotipo/${logoId}` : null;
@@ -11,6 +13,22 @@ export async function logoUrlForWorkshop(workshopId: string) {
     select: { tenant: { select: { logoId: true } } },
   });
   return logoUrl(workshop?.tenant.logoId);
+}
+
+/** Imagem do logotipo para os PDF; null se não houver ou não se conseguir ler. */
+export async function documentLogo(tenantId: string) {
+  const tenant = await prisma.tenant.findUnique({
+    where: { id: tenantId },
+    select: { logoId: true },
+  });
+  if (!tenant?.logoId) return null;
+  try {
+    return await trimLogo(await readLogo(tenantId, tenant.logoId));
+  } catch (error) {
+    // Um logotipo em falta não pode impedir o documento de sair.
+    console.error("Logotipo ilegível para o PDF", error);
+    return null;
+  }
 }
 
 /**

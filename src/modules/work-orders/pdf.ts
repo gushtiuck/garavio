@@ -92,6 +92,7 @@ function partDetails(part: WorkOrderPartRecord) {
 
 export async function buildWorkOrderPdf(input: {
   workshop: WorkOrderPdfWorkshop;
+  logo?: Buffer | null;
   workOrder: WorkOrderRecord;
   customerName: string;
   customerNif: string | null;
@@ -138,6 +139,7 @@ export async function buildWorkOrderPdf(input: {
 
   return buildWorkshopDocumentPdf({
     workshop: input.workshop,
+    logo: input.logo,
     title: "Folha de obra",
     infoTitle: `Folha de obra ${workOrder.number}`,
     statusLabel: workOrderStatusLabel(workOrder.status),

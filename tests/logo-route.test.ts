@@ -7,7 +7,7 @@ import sharp from "sharp";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { DELETE, POST } from "@/app/api/logotipo/route";
 import { GET } from "@/app/api/logotipo/[id]/route";
-import { logoUrlForWorkshop } from "@/lib/branding";
+import { documentLogo, logoUrlForWorkshop } from "@/lib/branding";
 import { prisma } from "@/lib/db";
 import { PERMISSIONS } from "@/lib/permissions";
 
@@ -94,6 +94,7 @@ describe.skipIf(!process.env.DATABASE_URL)("rota do logotipo", () => {
     }
 
     const second = (await (await upload()).json()) as { id: string };
+    expect(await documentLogo(tenantId)).toBeInstanceOf(Buffer);
     session.current = null;
     expect((await show(second.id)).headers.get("Content-Type")).toBe(
       "image/png",
@@ -106,6 +107,7 @@ describe.skipIf(!process.env.DATABASE_URL)("rota do logotipo", () => {
     signIn([PERMISSIONS.WORKSHOP_WRITE]);
     expect((await DELETE()).status).toBe(200);
     expect(await logoUrlForWorkshop(workshops[1])).toBeNull();
+    expect(await documentLogo(tenantId)).toBeNull();
     expect((await show(second.id)).status).toBe(404);
     expect((await show("../../etc")).status).toBe(404);
   });

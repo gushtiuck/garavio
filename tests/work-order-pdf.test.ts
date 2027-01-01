@@ -1,5 +1,7 @@
 import { writeFileSync } from "node:fs";
+import sharp from "sharp";
 import { describe, expect, it } from "vitest";
+import { trimLogo } from "@/lib/logo-image";
 import { calculateQuoteLine, calculateQuoteTotals } from "@/lib/quotes";
 import { buildWorkOrderPdf } from "@/modules/work-orders/pdf";
 import type {
@@ -159,6 +161,27 @@ describe("PDF da folha de obra", () => {
 
   it("continua noutra página quando há muitas linhas", async () => {
     expect((await build("folha-longa", 14, true)).pages).toBeGreaterThan(1);
+  });
+
+  it("troca a caixa com o nome pelo logotipo, sem a margem vazia", async () => {
+    const mark = await sharp({
+      create: { width: 120, height: 40, channels: 3, background: "#c00" },
+    }).png().toBuffer();
+    const padded = process.env.PDF_LOGO
+      ? await sharp(process.env.PDF_LOGO).png().toBuffer()
+      : await sharp(mark).extend({ top: 90, bottom: 90, left: 20, right: 20, background: "#fff" }).png().toBuffer();
+    const logo = await trimLogo(padded);
+    if (!process.env.PDF_LOGO) {
+      expect(await sharp(logo).metadata()).toMatchObject({ width: 120, height: 40 });
+    }
+    const pdf = await buildWorkOrderPdf({ ...sample(1, true, false), logo });
+    if (process.env.PDF_OUT) writeFileSync(`${process.env.PDF_OUT}/folha-logo.pdf`, pdf);
+    expect(pdf.toString("latin1")).toContain("/Subtype /Image");
+    const { extractText } = await import("unpdf");
+    const { text, totalPages } = await extractText(new Uint8Array(pdf), { mergePages: true });
+    expect(totalPages).toBe(1);
+    expect(text.replace(/\s/g, "")).not.toContain("OFICINAEXEMPLO");
+    expect(text).toContain("Oficina Exemplo · Rua da Oficina, 12");
   });
 
   it("usa o título e o número da folha", async () => {

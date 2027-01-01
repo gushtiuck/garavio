@@ -3,6 +3,11 @@ import sharp from "sharp";
 const MAX_BYTES = 8 * 1024 * 1024;
 const FORMATS = new Set(["png", "jpeg", "webp"]);
 
+/** Sem a margem vazia à volta, para o logotipo não sair minúsculo num documento. */
+export function trimLogo(png: Buffer) {
+  return sharp(png).trim().png().toBuffer();
+}
+
 /**
  * Lê o logotipo enviado e devolve-o em PNG, com um tamanho razoável e a
  * transparência intacta. O formato é visto no conteúdo, não no nome do ficheiro.

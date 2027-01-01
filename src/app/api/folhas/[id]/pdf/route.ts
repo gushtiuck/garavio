@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { documentLogo } from "@/lib/branding";
 import { prisma } from "@/lib/db";
 import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 import { getSessionContext } from "@/lib/session-context";
@@ -32,7 +33,7 @@ export async function GET(
     return NextResponse.json({ error: "Folha de obra não encontrada." }, { status: 404 });
   }
 
-  const [customer, vehicle, services, parts, sessions, damages, mechanic, workshop] =
+  const [customer, vehicle, services, parts, sessions, damages, mechanic, workshop, logo] =
     await Promise.all([
       getCustomer(context, workOrder.customer_id),
       getVehicle(context, workOrder.vehicle_id),
@@ -55,10 +56,12 @@ export async function GET(
           email: true,
         },
       }),
+      documentLogo(context.tenantId),
     ]);
 
   const pdf = await buildWorkOrderPdf({
     workshop,
+    logo,
     workOrder,
     customerName: customer?.name ?? "Cliente",
     customerNif: customer?.nif ?? null,
