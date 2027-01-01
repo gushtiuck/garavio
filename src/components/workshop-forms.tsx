@@ -1,6 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useTransition } from "react";
+import { WeeklyHoursField } from "@/components/weekly-hours-field";
+import type { WeeklyHours } from "@/lib/weekly-hours";
 import {
   updateWorkshopAction,
   updateWorkshopSettingsAction,
@@ -18,15 +20,11 @@ type WorkshopValues = {
 };
 
 type SettingsValues = {
-  morningStart: string;
-  morningEnd: string;
-  afternoonStart: string;
-  afternoonEnd: string;
+  weeklyHours: WeeklyHours;
   capacityWarnPercent: number;
   capacityOverPercent: number;
   estimateSampleSize: number;
   identificationPhotoRetentionDays: number;
-  serviceDays: number[];
   pauseStart: string;
   pauseEnd: string;
   mechanicCount: number;
@@ -34,16 +32,6 @@ type SettingsValues = {
   bayCount: number;
   efficiencyPercent: number;
 };
-
-const WEEKDAYS = [
-  { value: 1, label: "Segunda" },
-  { value: 2, label: "Terça" },
-  { value: 3, label: "Quarta" },
-  { value: 4, label: "Quinta" },
-  { value: 5, label: "Sexta" },
-  { value: 6, label: "Sábado" },
-  { value: 7, label: "Domingo" },
-];
 
 function Field({
   label,
@@ -123,57 +111,26 @@ export function WorkshopForm({
 }
 
 export function SettingsForm({ values }: { values: SettingsValues }) {
+  const [pending, startTransition] = useTransition();
   const [message, setMessage] = useState<string | null>(null);
 
+  // onSubmit em vez de action: o React limpa o formulário depois de uma action,
+  // e um erro de validação apagava o que já estava escrito.
   return (
     <form
       className="space-y-3"
-      action={async (formData) => {
-        const result = await updateWorkshopSettingsAction(formData);
-        setMessage(result.error ?? "Definições operacionais guardadas.");
+      onSubmit={(event) => {
+        event.preventDefault();
+        const formData = new FormData(event.currentTarget);
+        setMessage(null);
+        startTransition(async () => {
+          const result = await updateWorkshopSettingsAction(formData);
+          setMessage(result.error ?? "Definições operacionais guardadas.");
+        });
       }}
     >
-      <fieldset className="space-y-2">
-        <legend className="text-sm font-medium text-slate-700">Dias de serviço</legend>
-        <div className="flex flex-wrap gap-3">
-          {WEEKDAYS.map((day) => (
-            <label key={day.value} className="flex items-center gap-2 text-sm">
-              <input
-                type="checkbox"
-                name="serviceDays"
-                value={day.value}
-                defaultChecked={values.serviceDays.includes(day.value)}
-              />
-              {day.label}
-            </label>
-          ))}
-        </div>
-      </fieldset>
+      <WeeklyHoursField hours={values.weeklyHours} />
       <div className="grid gap-3 sm:grid-cols-2">
-        <Field
-          label="Início da manhã"
-          name="morningStart"
-          type="time"
-          defaultValue={values.morningStart}
-        />
-        <Field
-          label="Fim da manhã"
-          name="morningEnd"
-          type="time"
-          defaultValue={values.morningEnd}
-        />
-        <Field
-          label="Início da tarde"
-          name="afternoonStart"
-          type="time"
-          defaultValue={values.afternoonStart}
-        />
-        <Field
-          label="Fim da tarde"
-          name="afternoonEnd"
-          type="time"
-          defaultValue={values.afternoonEnd}
-        />
         <Field
           label="Início da pausa"
           name="pauseStart"
@@ -240,15 +197,16 @@ export function SettingsForm({ values }: { values: SettingsValues }) {
         defaultValue={values.identificationPhotoRetentionDays}
       />
       <p className="text-sm text-slate-600">
-        O n.º de mecânicos a 0 usa a equipa ativa. A pausa reduz a janela útil
-        de cada turno. As fotografias não confirmadas são eliminadas ao fim do
+        O n.º de mecânicos a 0 usa a equipa ativa. A pausa aplica-se a todos os
+        dias e reduz a janela útil de cada turno. As fotografias não confirmadas são eliminadas ao fim do
         prazo indicado.
       </p>
       <button
         type="submit"
-        className="rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white"
+        disabled={pending}
+        className="rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-60"
       >
-        Guardar definições
+        {pending ? "A guardar..." : "Guardar definições"}
       </button>
       {message ? <p className="text-sm text-slate-600">{message}</p> : null}
     </form>

@@ -114,6 +114,22 @@ export async function listAppointmentsBetween(
 }
 
 /** Viaturas concluídas e ainda não entregues, seja qual for a data da marcação. */
+/** Marcações por dia a partir de uma data, sem contar as canceladas. */
+export async function countAppointmentsByDate(
+  context: WorkshopRef,
+  fromDate: string,
+) {
+  const db = await workshopDb(context);
+  const rows = await db.query<{ day: Date | string; total: number }>(
+    `SELECT appointment_date AS day, count(*)::int AS total
+     FROM ${db.table("appointments")}
+     WHERE appointment_date >= $1::date AND status <> 'cancelada'
+     GROUP BY appointment_date`,
+    fromDate,
+  );
+  return new Map(rows.map((row) => [isoDate(row.day), row.total]));
+}
+
 export async function listAppointmentsReadyForDelivery(context: WorkshopRef) {
   return queryBoardItems(context, "a.status = 'concluida'", "a.updated_at DESC, v.plate");
 }

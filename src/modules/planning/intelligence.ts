@@ -53,7 +53,10 @@ function mechanicAvailable(
     return false;
   }
   const weekday = weekdayFromIsoDate(isoDate);
-  const window = period === "tarde" ? windows.afternoon : windows.morning;
+  const window = windows.hoursOn(isoDate)[period];
+  if (!window) {
+    return false;
+  }
   const hasSlot = mechanic.availability.some(
     (slot) =>
       slot.weekday === weekday &&

@@ -1,10 +1,13 @@
 "use client";
 
 import { useState } from "react";
+import { PhotoInput } from "@/components/photo-input";
+import { uploadPhotoForm } from "@/lib/photo-upload";
 import { PHOTO_KINDS } from "@/lib/work-orders";
 
 export function WorkOrderPhotoForm({ workOrderId }: { workOrderId: string }) {
   const [message, setMessage] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
 
   return (
     <form
@@ -12,14 +15,16 @@ export function WorkOrderPhotoForm({ workOrderId }: { workOrderId: string }) {
       onSubmit={async (event) => {
         event.preventDefault();
         const form = event.currentTarget;
-        const formData = new FormData(form);
-        const response = await fetch(`/api/folhas/${workOrderId}/fotos`, {
-          method: "POST",
-          body: formData,
-        });
-        const payload = (await response.json()) as { error?: string };
-        if (!response.ok) {
-          setMessage(payload.error ?? "Não foi possível guardar a fotografia.");
+        setPending(true);
+        setMessage(null);
+        const result = await uploadPhotoForm(
+          `/api/folhas/${workOrderId}/fotos`,
+          form,
+          "Não foi possível guardar a fotografia.",
+        );
+        setPending(false);
+        if (result.error !== undefined) {
+          setMessage(result.error);
           return;
         }
         setMessage("Fotografia guardada.");
@@ -41,21 +46,13 @@ export function WorkOrderPhotoForm({ workOrderId }: { workOrderId: string }) {
           ))}
         </select>
       </label>
-      <label className="block text-sm font-medium text-slate-700">
-        Fotografia
-        <input
-          name="photo"
-          type="file"
-          accept="image/jpeg,image/png,image/webp"
-          required
-          className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5"
-        />
-      </label>
+      <PhotoInput label="Fotografia" required />
       <button
         type="submit"
-        className="rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white"
+        disabled={pending}
+        className="rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-60"
       >
-        Guardar fotografia
+        {pending ? "A guardar..." : "Guardar fotografia"}
       </button>
       {message ? <p className="text-sm text-slate-600">{message}</p> : null}
     </form>

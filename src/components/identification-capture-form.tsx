@@ -2,10 +2,11 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { PhotoInput } from "@/components/photo-input";
+import { uploadPhotoForm } from "@/lib/photo-upload";
 
 export function IdentificationCaptureForm() {
   const router = useRouter();
-  const [preview, setPreview] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
@@ -15,45 +16,22 @@ export function IdentificationCaptureForm() {
       onSubmit={async (event) => {
         event.preventDefault();
         const form = event.currentTarget;
-        const formData = new FormData(form);
         setPending(true);
         setMessage("A processar a identificação...");
-        const response = await fetch("/api/identificacao", {
-          method: "POST",
-          body: formData,
-        });
-        const payload = (await response.json()) as { id?: string; error?: string };
+        const result = await uploadPhotoForm(
+          "/api/identificacao",
+          form,
+          "Não foi possível processar a identificação.",
+        );
         setPending(false);
-        if (!response.ok || !payload.id) {
-          setMessage(payload.error ?? "Não foi possível processar a identificação.");
+        if (result.error !== undefined) {
+          setMessage(result.error);
           return;
         }
-        router.push(`/identificacao/${payload.id}`);
+        router.push(`/identificacao/${result.id}`);
       }}
     >
-      <label className="block text-sm font-medium text-slate-700">
-        Fotografia do veículo
-        <input
-          name="photo"
-          type="file"
-          accept="image/jpeg,image/png,image/webp"
-          capture="environment"
-          className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5"
-          onChange={(event) => {
-            const file = event.currentTarget.files?.[0];
-            if (preview) URL.revokeObjectURL(preview);
-            setPreview(file ? URL.createObjectURL(file) : null);
-          }}
-        />
-      </label>
-      {preview ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          src={preview}
-          alt="Pré-visualização da fotografia"
-          className="max-h-64 w-full rounded-2xl object-contain bg-slate-50"
-        />
-      ) : null}
+      <PhotoInput label="Fotografia do veículo" />
       <label className="block text-sm font-medium text-slate-700">
         Matrícula (opcional, se já a conhecer)
         <input

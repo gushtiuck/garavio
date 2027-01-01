@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { useActionRunner } from "@/components/action-runner";
 import { appointmentStatusLabel, statusTone } from "@/lib/appointments";
 import { addDaysIso, formatIsoDatePt, weekdayLabelPt, type Period } from "@/lib/workshop-time";
 import { CapacityBadge } from "@/components/capacity-badge";
@@ -21,6 +23,8 @@ export function AppointmentBoard({
   canWrite: boolean;
 }) {
   const router = useRouter();
+  const { run, dialog } = useActionRunner();
+  const [error, setError] = useState<string | null>(null);
   const days = Array.from({ length: 7 }, (_, index) => addDaysIso(startDate, index));
 
   async function move(id: string, appointmentDate: string, period: Period) {
@@ -28,12 +32,27 @@ export function AppointmentBoard({
     formData.set("id", id);
     formData.set("appointmentDate", appointmentDate);
     formData.set("period", period);
-    await moveAppointmentAction(formData);
+    setError(null);
+    const result = await run(moveAppointmentAction, formData);
+    if (result?.error) {
+      setError(result.error);
+      return;
+    }
     router.refresh();
   }
 
   return (
-    <div className="grid gap-3 lg:grid-cols-7">
+    <>
+      {dialog}
+      {error ? (
+        <p
+          role="alert"
+          className="sticky top-20 z-10 rounded-2xl border border-red-200 bg-red-50 p-3 text-sm text-red-800 shadow-sm"
+        >
+          Não foi possível mover: {error}
+        </p>
+      ) : null}
+      <div className="grid gap-3 lg:grid-cols-7">
       {days.map((date) => (
         <section key={date} className="rounded-2xl bg-white p-3 shadow-sm">
           <h3 className="text-sm font-semibold">{weekdayLabelPt(date)}</h3>
@@ -111,6 +130,7 @@ export function AppointmentBoard({
           })}
         </section>
       ))}
-    </div>
+      </div>
+    </>
   );
 }

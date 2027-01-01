@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { AuthError } from "next-auth";
 import { z } from "zod";
 import { signIn, signOut } from "@/auth";
@@ -56,7 +57,7 @@ export async function loginAction(
     await signIn("credentials", {
       email: parsed.data.email.toLowerCase(),
       password: parsed.data.password,
-      redirectTo: "/painel",
+      redirect: false,
     });
   } catch (error) {
     if (error instanceof AuthError) {
@@ -66,6 +67,8 @@ export async function loginAction(
     }
     throw error;
   }
+  // O Auth.js redireciona para o AUTH_URL; assim fica no endereço que foi aberto.
+  redirect("/painel");
 }
 
 export async function logoutAction() {
@@ -80,7 +83,8 @@ export async function logoutAction() {
       entityId: context.userId,
     });
   }
-  await signOut({ redirectTo: "/entrar" });
+  await signOut({ redirect: false });
+  redirect("/entrar");
 }
 
 export async function createUserAction(formData: FormData) {

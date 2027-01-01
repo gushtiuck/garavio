@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { ActionForm, Field, TextArea } from "@/components/action-form";
+import { ActionForm, TextArea } from "@/components/action-form";
 import { FreshForm } from "@/components/fresh-form";
 import {
   APPOINTMENT_STATUSES,
@@ -44,6 +44,7 @@ function AppointmentFormFields({
   vehicles,
   mechanics,
   services,
+  closures,
 }: {
   appointment?: {
     id: string;
@@ -62,6 +63,7 @@ function AppointmentFormFields({
   vehicles: VehicleOption[];
   mechanics: Option[];
   services: ServiceOption[];
+  closures: { date: string; name: string }[];
 }) {
   const [customerId, setCustomerId] = useState(appointment?.customer_id ?? "");
   const [vehicleId, setVehicleId] = useState(appointment?.vehicle_id ?? "");
@@ -70,6 +72,8 @@ function AppointmentFormFields({
     String(appointment?.estimated_minutes ?? 0),
   );
   const [suggestion, setSuggestion] = useState("");
+  const [date, setDate] = useState(appointment?.appointment_date ?? "");
+  const closure = closures.find((item) => item.date === date);
   const visibleVehicles = useMemo(
     () =>
       vehicles.filter(
@@ -162,13 +166,17 @@ function AppointmentFormFields({
         </select>
       </label>
       <div className="grid gap-3 sm:grid-cols-2">
-        <Field
-          label="Data"
-          name="appointmentDate"
-          type="date"
-          defaultValue={appointment?.appointment_date}
-          required
-        />
+        <label className="block text-sm font-medium text-slate-700">
+          Data
+          <input
+            name="appointmentDate"
+            type="date"
+            required
+            value={date}
+            onChange={(event) => setDate(event.target.value)}
+            className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-base"
+          />
+        </label>
         <label className="block text-sm font-medium text-slate-700">
           Período
           <select
@@ -184,6 +192,14 @@ function AppointmentFormFields({
           </select>
         </label>
       </div>
+      {closure ? (
+        <p
+          role="status"
+          className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900"
+        >
+          Atenção: nesse dia a oficina está encerrada ({closure.name}).
+        </p>
+      ) : null}
       <label className="block text-sm font-medium text-slate-700">
         Mecânico preferencial
         <select

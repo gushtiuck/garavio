@@ -121,6 +121,7 @@ model Workshop {
   tvDevices   TvDevice[]
   apiKeys     ApiKey[]
   whatsapp    WhatsappConnection?
+  closures    WorkshopClosure[]
 
   @@index([tenantId])
   @@map("workshops")
@@ -128,6 +129,7 @@ model Workshop {
 
 model WorkshopSettings {
   workshopId           String @id @map("workshop_id") @db.Uuid
+  /// Horário comum, usado só enquanto weeklyHours estiver a null.
   morningStart         String @default("08:00") @map("morning_start")
   morningEnd           String @default("13:00") @map("morning_end")
   afternoonStart       String @default("14:00") @map("afternoon_start")
@@ -137,6 +139,8 @@ model WorkshopSettings {
   estimateSampleSize   Int    @default(5) @map("estimate_sample_size")
   identificationPhotoRetentionDays Int @default(90) @map("identification_photo_retention_days")
   serviceDays          String @default("1,2,3,4,5") @map("service_days")
+  /// Horário por dia da semana (src/lib/weekly-hours.ts).
+  weeklyHours          Json?  @map("weekly_hours")
   pauseStart           String? @map("pause_start")
   pauseEnd             String? @map("pause_end")
   mechanicCount        Int    @default(0) @map("mechanic_count")
@@ -147,6 +151,19 @@ model WorkshopSettings {
   workshop Workshop @relation(fields: [workshopId], references: [id], onDelete: Cascade)
 
   @@map("workshop_settings")
+}
+
+model WorkshopClosure {
+  id         String   @id @default(uuid()) @db.Uuid
+  workshopId String   @map("workshop_id") @db.Uuid
+  date       DateTime @db.Date
+  name       String
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  workshop Workshop @relation(fields: [workshopId], references: [id], onDelete: Cascade)
+
+  @@unique([workshopId, date])
+  @@map("workshop_closures")
 }
 
 model WhatsappConnection {

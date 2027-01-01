@@ -6,6 +6,7 @@ import { listCustomerOptions } from "@/modules/customers/repo";
 import { listVehicleOptions } from "@/modules/appointments/repo";
 import { listMechanics } from "@/modules/mechanics/repo";
 import { listServices } from "@/modules/catalog/repo";
+import { listClosures } from "@/modules/workshops/closures";
 
 export const instant = false;
 
@@ -19,11 +20,12 @@ export default async function NewAppointmentPage() {
     );
   }
 
-  const [customers, vehicles, mechanics, services] = await Promise.all([
+  const [customers, vehicles, mechanics, services, closures] = await Promise.all([
     listCustomerOptions(context),
     listVehicleOptions(context),
     listMechanics(context),
     listServices(context),
+    listClosures(context.workshopId),
   ]);
 
   return (
@@ -33,6 +35,7 @@ export default async function NewAppointmentPage() {
           <BackToList href="/marcacoes" />
         </div>
       <AppointmentForm
+        closures={closures}
         customers={customers.map((item) => ({ id: item.id, name: item.name }))}
         vehicles={vehicles}
         mechanics={mechanics

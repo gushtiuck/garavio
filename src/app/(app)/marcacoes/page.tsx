@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { AppointmentBoard } from "@/components/appointment-board";
+import { AppointmentLegend, CapacityLegend } from "@/components/color-legend";
 import { ListFilter } from "@/components/list-filter";
 import { RecordList, RecordRow } from "@/components/list-page";
 import { RealtimeRefresh } from "@/components/realtime-refresh";
@@ -59,9 +60,17 @@ export default async function AppointmentsPage({
       <RealtimeRefresh workshopId={context.workshopId} />
       <section className="rounded-3xl bg-white p-5 shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 className="text-xl font-semibold">Marcações</h2>
-            <p className="text-sm text-slate-600">
+          <div className="min-w-0 grow basis-80">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+              <h2 className="text-xl font-semibold">Marcações</h2>
+              {capacity ? (
+                <>
+                  <AppointmentLegend />
+                  <CapacityLegend {...capacity.windows} />
+                </>
+              ) : null}
+            </div>
+            <p className="mt-1 text-sm text-slate-600">
               Compromissos com o cliente, separados do planeamento interno.
             </p>
           </div>

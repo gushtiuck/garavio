@@ -1,30 +1,11 @@
 "use client";
 
-import { unstable_rethrow, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
+import { useActionRunner, type FormAction } from "@/components/action-runner";
 import { BackToList } from "@/components/back-to-list";
 import { FreshForm } from "@/components/fresh-form";
-import { clientErrorMessage } from "@/lib/client-errors";
 import { listUrl } from "@/lib/list-return";
-
-type FormAction = (
-  formData: FormData,
-) => Promise<{ error?: string; ok?: boolean; message?: string } | void>;
-
-/** Uma falha no pedido aparece no formulário, sem deitar abaixo a página. */
-async function runAction(
-  action: FormAction,
-  formData: FormData,
-): ReturnType<FormAction> {
-  try {
-    return await action(formData);
-  } catch (error) {
-    // Os redirecionamentos do Next também chegam aqui como exceções.
-    unstable_rethrow(error);
-    console.error(error);
-    return { error: clientErrorMessage(error) };
-  }
-}
 
 export function ActionForm({
   action,
@@ -75,6 +56,7 @@ function ReturningForm({
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [message, setMessage] = useState<string | null>(null);
+  const { run, dialog } = useActionRunner();
 
   // onSubmit em vez de action: o React limpa o formulário depois de uma action,
   // e um erro de validação apagava o que já estava escrito.
@@ -86,9 +68,12 @@ function ReturningForm({
         const formData = new FormData(event.currentTarget);
         setMessage(null);
         startTransition(async () => {
-          const result = await runAction(action, formData);
+          const result = await run(action, formData);
           if (result?.error) {
             setMessage(result.error);
+            return;
+          }
+          if (result?.cancelled) {
             return;
           }
           router.push(listUrl(returnTo));
@@ -96,6 +81,7 @@ function ReturningForm({
       }}
     >
       {children}
+      {dialog}
       <div className="flex flex-wrap items-center gap-2">
         <button
           type="submit"
@@ -125,20 +111,24 @@ function StayingForm({
   children: React.ReactNode;
 }) {
   const [message, setMessage] = useState<string | null>(null);
+  const { run, dialog } = useActionRunner();
 
   return (
     <form
       className="space-y-3"
       action={async (formData) => {
-        const result = await runAction(action, formData);
+        const result = await run(action, formData);
         if (result?.error) {
           setMessage(result.error);
           return;
         }
-        setMessage(result?.message ?? "Guardado.");
+        setMessage(
+          result?.cancelled ? null : (result?.message ?? "Guardado."),
+        );
       }}
     >
       {children}
+      {dialog}
       <button
         type="submit"
         className="rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white"

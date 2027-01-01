@@ -1,19 +1,23 @@
 import { prisma } from "@/lib/db";
 import {
   computeWorkshopPeriodCapacity,
-  parseServiceDays,
   projectedCapacityLevel,
   type CapacitySnapshot,
-  type WorkshopCapacityConfig,
 } from "@/lib/capacity";
 import type { SessionContext } from "@/lib/session-context";
 import type { TvContext } from "@/lib/tv-context";
+import {
+  closedPeriodReason,
+  openWeekdays,
+  resolveWeeklyHours,
+} from "@/lib/weekly-hours";
 import { addDaysIso, weekdayFromIsoDate, type Period } from "@/lib/workshop-time";
 import {
   listAppointmentIdsForService,
   listCapacityMechanics,
   listWorkSchedulesBetween,
 } from "@/modules/planning/repo";
+import { closureNames, closureQuestion } from "@/modules/workshops/closures";
 
 type WorkshopRef = SessionContext | TvContext;
 
@@ -21,18 +25,12 @@ export async function getWorkshopWindows(workshopId: string) {
   const settings = await prisma.workshopSettings.findUnique({
     where: { workshopId },
   });
+  const weeklyHours = resolveWeeklyHours(settings);
   return {
-    morning: {
-      start: settings?.morningStart ?? "08:00",
-      end: settings?.morningEnd ?? "13:00",
-    },
-    afternoon: {
-      start: settings?.afternoonStart ?? "14:00",
-      end: settings?.afternoonEnd ?? "18:00",
-    },
+    hoursOn: (isoDate: string) => weeklyHours[weekdayFromIsoDate(isoDate)],
     warnPercent: settings?.capacityWarnPercent ?? 85,
     overPercent: settings?.capacityOverPercent ?? 100,
-    serviceDays: parseServiceDays(settings?.serviceDays),
+    serviceDays: openWeekdays(weeklyHours),
     pauseStart: settings?.pauseStart ?? null,
     pauseEnd: settings?.pauseEnd ?? null,
     mechanicCount: settings?.mechanicCount ?? 0,
@@ -40,15 +38,6 @@ export async function getWorkshopWindows(workshopId: string) {
     bayCount: settings?.bayCount ?? 4,
     efficiencyPercent: settings?.efficiencyPercent ?? 80,
   };
-}
-
-export async function getWorkshopCapacityConfig(
-  workshopId: string,
-): Promise<WorkshopCapacityConfig & {
-  morning: { start: string; end: string };
-  afternoon: { start: string; end: string };
-}> {
-  return getWorkshopWindows(workshopId);
 }
 
 export type CapacityRangeFilters = {
@@ -63,7 +52,8 @@ export async function capacityForRange(
   filters?: CapacityRangeFilters,
 ) {
   const windows = await getWorkshopWindows(context.workshopId);
-  const [mechanics, schedules, serviceAppointmentIds] = await Promise.all([
+  const [closures, mechanics, schedules, serviceAppointmentIds] = await Promise.all([
+    closureNames(context.workshopId, fromDate, toDate),
     listCapacityMechanics(context),
     listWorkSchedulesBetween(context, fromDate, toDate),
     filters?.serviceId
@@ -93,7 +83,7 @@ export async function capacityForRange(
     };
   }
 
-  return { windows, days };
+  return { windows, days, closures };
 
   function snapshotFor(date: string, period: Period) {
     const periodSchedules = scopedSchedules.filter(
@@ -103,45 +93,70 @@ export async function capacityForRange(
       (total, item) => total + item.duration_minutes,
       0,
     );
+    const hours = windows.hoursOn(date);
     return computeWorkshopPeriodCapacity({
       isoDate: date,
       period,
       timeZone: context.timezone,
-      morning: windows.morning,
-      afternoon: windows.afternoon,
+      morning: hours.manha,
+      afternoon: hours.tarde,
       mechanics: scopedMechanics,
       occupiedMinutes,
       occupiedJobs: periodSchedules.length,
       config: windows,
+      closure: closures.get(date) ?? closedPeriodReason(hours, period),
     });
   }
 }
 
-export async function capacityBlockReason(
+/** Motivo para a oficina não abrir nesse período da semana; null se abrir. */
+export async function outOfHoursReason(
+  workshopId: string,
+  isoDate: string,
+  period: Period,
+) {
+  const windows = await getWorkshopWindows(workshopId);
+  return closedPeriodReason(windows.hoursOn(isoDate), period);
+}
+
+/**
+ * Decide se um trabalho cabe no período. Um feriado só pede confirmação; um
+ * período fora do horário ou em sobrecarga é recusado.
+ */
+export async function checkWorkPeriod(
   context: WorkshopRef,
   isoDate: string,
   period: Period,
   extraMinutes: number,
-  extraJobs = 1,
-) {
+  formData: FormData,
+): Promise<{ error: string } | { confirm: string } | null> {
   const windows = await getWorkshopWindows(context.workshopId);
   const capacity = await capacityForRange(context, isoDate, isoDate);
   const snapshot = capacity.days[isoDate]?.[period];
   if (!snapshot) {
-    return "Não foi possível calcular a capacidade deste período.";
+    return { error: "Não foi possível calcular a capacidade deste período." };
   }
-  if (!windows.serviceDays.includes(weekdayFromIsoDate(isoDate))) {
-    return "Este dia não está configurado como dia de serviço.";
+  const outOfHours = closedPeriodReason(windows.hoursOn(isoDate), period);
+  if (outOfHours) {
+    return { error: outOfHours };
+  }
+  const closure = capacity.closures.get(isoDate);
+  if (closure) {
+    // Num dia encerrado a capacidade é zero: quem confirma decide.
+    return closureQuestion(isoDate, closure, formData);
   }
   const level = projectedCapacityLevel(
     snapshot,
     extraMinutes,
-    extraJobs,
+    1,
     windows.warnPercent,
     windows.overPercent,
   );
   if (level === "over") {
-    return "Este período ficaria em sobrecarga de horas-homem, elevadores ou lugares da oficina.";
+    return {
+      error:
+        "Este período ficaria em sobrecarga de horas-homem, elevadores ou lugares da oficina.",
+    };
   }
   return null;
 }

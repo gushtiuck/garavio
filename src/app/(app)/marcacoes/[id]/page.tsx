@@ -13,6 +13,7 @@ import {
 } from "@/modules/appointments/repo";
 import { listMechanics } from "@/modules/mechanics/repo";
 import { listServices } from "@/modules/catalog/repo";
+import { listClosures } from "@/modules/workshops/closures";
 import { listWorkSchedulesForAppointment } from "@/modules/planning/repo";
 
 export const instant = false;
@@ -41,7 +42,7 @@ export default async function AppointmentDetailPage({
     );
   }
 
-  const [servicesOnAppointment, customers, vehicles, mechanics, services, related] =
+  const [servicesOnAppointment, customers, vehicles, mechanics, services, related, closures] =
     await Promise.all([
       listAppointmentServices(context, appointment.id),
       listCustomerOptions(context),
@@ -49,6 +50,7 @@ export default async function AppointmentDetailPage({
       listMechanics(context),
       listServices(context),
       listWorkSchedulesForAppointment(context, appointment.id),
+      listClosures(context.workshopId),
     ]);
   const canWrite = hasPermission(
     context.permissions,
@@ -68,6 +70,7 @@ export default async function AppointmentDetailPage({
         </p>
         {canWrite ? (
           <AppointmentForm
+            closures={closures}
             appointment={appointment}
             selectedServiceIds={servicesOnAppointment
               .map((item) => item.service_id)

@@ -48,9 +48,17 @@ function centsToInput(cents: number) {
   return (cents / 100).toFixed(2);
 }
 
+let lineCount = 0;
+
+// crypto.randomUUID não existe no browser quando a página abre por IP sem HTTPS.
+function newLineKey() {
+  lineCount += 1;
+  return `linha-${lineCount}`;
+}
+
 function emptyLine(): LineState {
   return {
-    key: crypto.randomUUID(),
+    key: newLineKey(),
     serviceId: "",
     description: "",
     quantity: "1",
@@ -114,7 +122,7 @@ function QuoteFormFields({
   const [lineState, setLineState] = useState<LineState[]>(
     lines && lines.length > 0
       ? lines.map((line) => ({
-          key: crypto.randomUUID(),
+          key: newLineKey(),
           serviceId: line.service_id ?? "",
           description: line.description,
           quantity: String(Number(line.quantity)),

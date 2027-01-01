@@ -8,6 +8,14 @@ import {
 
 export type CapacityLevel = "ok" | "warn" | "over";
 
+export const CAPACITY_TONES: Record<CapacityLevel, string> = {
+  ok: "bg-emerald-50 text-emerald-900",
+  warn: "bg-amber-50 text-amber-900",
+  over: "bg-rose-50 text-rose-900",
+};
+
+export const CLOSED_TONE = "bg-slate-200 text-slate-700";
+
 export type MechanicCapacityInput = {
   id: string;
   active: boolean;
@@ -33,6 +41,8 @@ export type CapacitySnapshot = {
   occupiedJobs: number;
   limitingFactor: "mao_obra" | "elevadores" | "baias" | null;
   warnings: string[];
+  /** Motivo do encerramento; null num dia normal. */
+  closedReason: string | null;
 };
 
 export type WorkshopCapacityConfig = {
@@ -104,9 +114,7 @@ function mechanicWindowMinutes(
   const slots =
     mechanic.availability.length > 0
       ? mechanic.availability.filter((slot) => slot.weekday === weekday)
-      : weekday <= 5
-        ? [{ weekday, startTime: window.start, endTime: window.end }]
-        : [];
+      : [{ weekday, startTime: window.start, endTime: window.end }];
 
   return slots.reduce((total, slot) => {
     return (
@@ -147,11 +155,14 @@ export function availableMinutesForPeriod(input: {
   isoDate: string;
   period: Period;
   timeZone: string;
-  morning: PeriodWindow;
-  afternoon: PeriodWindow;
+  morning: PeriodWindow | null;
+  afternoon: PeriodWindow | null;
   mechanics: MechanicCapacityInput[];
 }) {
   const window = input.period === "tarde" ? input.afternoon : input.morning;
+  if (!window) {
+    return 0;
+  }
   return input.mechanics.reduce((total, mechanic) => {
     const available = mechanicWindowMinutes(mechanic, input.isoDate, window);
     const absent = absenceMinutes(mechanic, input.isoDate, window, input.timeZone);
@@ -193,6 +204,7 @@ export function buildCapacitySnapshot(input: {
     occupiedJobs: 0,
     limitingFactor: level === "ok" ? null : "mao_obra",
     warnings: [],
+    closedReason: null,
   };
 }
 
@@ -200,21 +212,28 @@ export function computeWorkshopPeriodCapacity(input: {
   isoDate: string;
   period: Period;
   timeZone: string;
-  morning: PeriodWindow;
-  afternoon: PeriodWindow;
+  morning: PeriodWindow | null;
+  afternoon: PeriodWindow | null;
   mechanics: MechanicCapacityInput[];
   occupiedMinutes: number;
   occupiedJobs: number;
   config: WorkshopCapacityConfig;
+  /** Motivo para estar fechado: feriado, encerramento ou período sem horário. */
+  closure?: string | null;
 }): CapacitySnapshot {
   const weekday = weekdayFromIsoDate(input.isoDate);
   const window = input.period === "tarde" ? input.afternoon : input.morning;
-  const open = input.config.serviceDays.includes(weekday);
-  const usableWindow = open
+  const closedReason =
+    input.closure ??
+    (input.config.serviceDays.includes(weekday)
+      ? null
+      : "Este dia não está configurado como dia de serviço.");
+  const open = closedReason === null;
+  const usableWindow = open && window
     ? windowMinutes(window, input.config.pauseStart, input.config.pauseEnd)
     : 0;
   const efficiency = Math.max(1, Math.min(100, input.config.efficiencyPercent)) / 100;
-  const fullWindow = windowMinutes(window);
+  const fullWindow = window ? windowMinutes(window) : 0;
   const rawManHours = open
     ? Math.round(
         availableMinutesForPeriod({
@@ -262,8 +281,8 @@ export function computeWorkshopPeriodCapacity(input: {
         : "ok";
   const level = worseLevel(worseLevel(man.level, lifts.level), bayLevel);
   const warnings: string[] = [];
-  if (!open) {
-    warnings.push("Este dia não está configurado como dia de serviço.");
+  if (closedReason) {
+    warnings.push(closedReason);
   }
   if (man.level !== "ok") {
     warnings.push("A capacidade de horas-homem está no limite ou em sobrecarga.");
@@ -293,6 +312,7 @@ export function computeWorkshopPeriodCapacity(input: {
     occupiedJobs: input.occupiedJobs,
     limitingFactor,
     warnings,
+    closedReason,
   };
 }
 

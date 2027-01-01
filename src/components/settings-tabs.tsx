@@ -5,6 +5,7 @@ import Link from "next/link";
 const TABS = [
   { id: "oficina", label: "Oficina" },
   { id: "capacidade", label: "Capacidade & Horários" },
+  { id: "feriados", label: "Feriados & Encerramentos" },
   { id: "interconexao", label: "Interconexão & Integrações" },
 ] as const;
 

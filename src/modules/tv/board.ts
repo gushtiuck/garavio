@@ -1,7 +1,7 @@
 import { appointmentProgress, isAppointmentDelayed } from "@/lib/appointments";
 import type { TvContext } from "@/lib/tv-context";
 import { summarizeTvMechanics, tvLayout, visibleTvDays, type TvJob } from "@/lib/tv-board";
-import { nowMinutesInTimeZone, todayInTimeZone } from "@/lib/workshop-time";
+import { addDaysIso, nowMinutesInTimeZone, todayInTimeZone } from "@/lib/workshop-time";
 import {
   listAppointmentsBetween,
   listAppointmentsReadyForDelivery,
@@ -9,6 +9,7 @@ import {
 } from "@/modules/appointments/repo";
 import { capacityForRange, getWorkshopWindows } from "@/modules/planning/capacity";
 import { listBusyMechanicIds, listCapacityMechanics } from "@/modules/planning/repo";
+import { listClosures } from "@/modules/workshops/closures";
 
 export async function loadTvBoard(
   context: TvContext,
@@ -17,8 +18,15 @@ export async function loadTvBoard(
 ) {
   const today = todayInTimeZone(context.timezone);
   const selected = date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : today;
-  const windows = await getWorkshopWindows(context.workshopId);
-  const { days, focusDays } = tvLayout(view, selected, windows.serviceDays);
+  const [windows, closures] = await Promise.all([
+    getWorkshopWindows(context.workshopId),
+    listClosures(context.workshopId, {
+      from: addDaysIso(selected, -14),
+      to: addDaysIso(selected, 21),
+    }),
+  ]);
+  const closed = new Set(closures.map((closure) => closure.date));
+  const { days, focusDays } = tvLayout(view, selected, windows.serviceDays, closed);
   const fromDate = days[0] ?? selected;
   const toDate = days[days.length - 1] ?? selected;
 
@@ -31,6 +39,7 @@ export async function loadTvBoard(
   ]);
 
   const nowMinutes = nowMinutesInTimeZone(context.timezone);
+  const hoursToday = windows.hoursOn(today);
   const toJob = (item: AppointmentBoardItem): TvJob => ({
     id: item.id,
     date: item.appointment_date,
@@ -48,8 +57,9 @@ export async function loadTvBoard(
       period: item.period,
       today,
       nowMinutes,
-      morningEnd: windows.morning.end,
-      afternoonEnd: windows.afternoon.end,
+      // Num período sem horário, só conta como atraso no dia seguinte.
+      morningEnd: hoursToday.manha?.end ?? "23:59",
+      afternoonEnd: hoursToday.tarde?.end ?? "23:59",
     }),
   });
 
@@ -59,7 +69,7 @@ export async function loadTvBoard(
     view,
     today,
     selected,
-    days: view === "week" ? visibleTvDays(days, windows.serviceDays, jobs) : days,
+    days: view === "week" ? visibleTvDays(days, windows.serviceDays, jobs, closed) : days,
     focusDays,
     workshopName: context.workshopName,
     jobs,
@@ -70,9 +80,11 @@ export async function loadTvBoard(
       busyIds,
       now: new Date(),
       timeZone: context.timezone,
-      serviceDays: windows.serviceDays,
-      morning: windows.morning,
-      afternoon: windows.afternoon,
+      serviceDays: closures.some((closure) => closure.date === today)
+        ? []
+        : windows.serviceDays,
+      morning: hoursToday.manha,
+      afternoon: hoursToday.tarde,
     }),
   };
 }

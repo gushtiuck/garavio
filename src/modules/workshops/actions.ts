@@ -6,7 +6,10 @@ import { z } from "zod";
 import { writeAuditLog } from "@/lib/audit";
 import { prisma } from "@/lib/db";
 import { PERMISSIONS } from "@/lib/permissions";
+import { publishWorkshopChange } from "@/lib/realtime";
 import { requirePermission } from "@/lib/session-context";
+import { serializeServiceDays } from "@/lib/capacity";
+import { openWeekdays, readWeeklyHours } from "@/lib/weekly-hours";
 import {
   ensureWorkshopSchema,
   schemaNameForWorkshop,
@@ -26,15 +29,10 @@ const workshopSchema = z.object({
 });
 
 const settingsSchema = z.object({
-  morningStart: z.string().regex(timePattern, "Hora de manhã inválida."),
-  morningEnd: z.string().regex(timePattern, "Hora de manhã inválida."),
-  afternoonStart: z.string().regex(timePattern, "Hora de tarde inválida."),
-  afternoonEnd: z.string().regex(timePattern, "Hora de tarde inválida."),
   capacityWarnPercent: z.coerce.number().int().min(1).max(200),
   capacityOverPercent: z.coerce.number().int().min(1).max(300),
   estimateSampleSize: z.coerce.number().int().min(1).max(50),
   identificationPhotoRetentionDays: z.coerce.number().int().min(1).max(3650),
-  serviceDays: z.string().regex(/^[1-7](,[1-7])*$/, "Indique os dias de serviço."),
   pauseStart: z.string().regex(timePattern).nullable(),
   pauseEnd: z.string().regex(timePattern).nullable(),
   mechanicCount: z.coerce.number().int().min(0).max(200),
@@ -108,18 +106,17 @@ export async function updateWorkshopAction(formData: FormData) {
 
 export async function updateWorkshopSettingsAction(formData: FormData) {
   const context = await requirePermission(PERMISSIONS.SETTINGS_WRITE);
+  const weekly = readWeeklyHours(formData.get("weeklyHours"));
+  if ("error" in weekly) {
+    return { error: weekly.error };
+  }
   const parsed = settingsSchema.safeParse({
-    morningStart: formData.get("morningStart"),
-    morningEnd: formData.get("morningEnd"),
-    afternoonStart: formData.get("afternoonStart"),
-    afternoonEnd: formData.get("afternoonEnd"),
     capacityWarnPercent: formData.get("capacityWarnPercent"),
     capacityOverPercent: formData.get("capacityOverPercent"),
     estimateSampleSize: formData.get("estimateSampleSize"),
     identificationPhotoRetentionDays: formData.get(
       "identificationPhotoRetentionDays",
     ),
-    serviceDays: formData.getAll("serviceDays").join(",") || "1,2,3,4,5",
     pauseStart: String(formData.get("pauseStart") || "") || null,
     pauseEnd: String(formData.get("pauseEnd") || "") || null,
     mechanicCount: formData.get("mechanicCount"),
@@ -132,10 +129,12 @@ export async function updateWorkshopSettingsAction(formData: FormData) {
     return { error: parsed.error.issues[0]?.message ?? "Dados inválidos." };
   }
 
+  const serviceDays = serializeServiceDays(openWeekdays(weekly.hours));
+  const data = { ...parsed.data, serviceDays, weeklyHours: weekly.hours };
   await prisma.workshopSettings.upsert({
     where: { workshopId: context.workshopId },
-    update: parsed.data,
-    create: { workshopId: context.workshopId, ...parsed.data },
+    update: data,
+    create: { workshopId: context.workshopId, ...data },
   });
 
   await writeAuditLog({
@@ -146,7 +145,8 @@ export async function updateWorkshopSettingsAction(formData: FormData) {
     entity: "workshop_settings",
     entityId: context.workshopId,
     metadata: {
-      serviceDays: parsed.data.serviceDays,
+      serviceDays,
+      weeklyHours: weekly.hours,
       mechanicCount: parsed.data.mechanicCount,
       liftCount: parsed.data.liftCount,
       bayCount: parsed.data.bayCount,
@@ -159,6 +159,8 @@ export async function updateWorkshopSettingsAction(formData: FormData) {
   revalidatePath("/planeamento");
   revalidatePath("/disponibilidade");
   revalidatePath("/painel");
+  revalidatePath("/tv");
+  publishWorkshopChange(context.workshopId);
   return { ok: true };
 }
 

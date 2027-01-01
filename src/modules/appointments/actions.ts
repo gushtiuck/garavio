@@ -26,7 +26,8 @@ import {
   insertWorkSchedule,
 } from "@/modules/planning/repo";
 import { notifyOperationalEvent } from "@/modules/communications/service";
-import { capacityBlockReason } from "@/modules/planning/capacity";
+import { checkWorkPeriod, outOfHoursReason } from "@/modules/planning/capacity";
+import { closureNames, closureQuestion } from "@/modules/workshops/closures";
 
 const appointmentSchema = z.object({
   customerId: z.string().uuid("Escolha o cliente."),
@@ -149,14 +150,15 @@ export async function createAppointmentAction(formData: FormData) {
       ? input.estimatedMinutes
       : services.reduce((total, service) => total + service.durationMinutes, 0);
 
-  const capacityError = await capacityBlockReason(
+  const blocked = await checkWorkPeriod(
     context,
     input.appointmentDate,
     input.period,
     estimatedMinutes,
+    formData,
   );
-  if (capacityError) {
-    return { error: capacityError };
+  if (blocked) {
+    return blocked;
   }
 
   const id = await insertAppointment(context, {
@@ -241,6 +243,32 @@ export async function updateAppointmentAction(formData: FormData) {
       ? input.estimatedMinutes
       : services.reduce((total, service) => total + service.durationMinutes, 0);
 
+  const slotChanged =
+    input.appointmentDate !== previous.appointment_date ||
+    input.period !== previous.period;
+  if (slotChanged && input.status !== "cancelada") {
+    const reason = await outOfHoursReason(
+      context.workshopId,
+      input.appointmentDate,
+      input.period,
+    );
+    if (reason) {
+      return { error: reason };
+    }
+  }
+
+  if (
+    input.appointmentDate !== previous.appointment_date &&
+    input.status !== "cancelada"
+  ) {
+    const date = input.appointmentDate;
+    const closures = await closureNames(context.workshopId, date, date);
+    const question = closureQuestion(date, closures.get(date), formData);
+    if (question) {
+      return question;
+    }
+  }
+
   await updateAppointment(context, id, { ...input, estimatedMinutes, services });
   if (input.status === "cancelada") {
     await cancelWorkSchedulesForAppointment(context, id);
@@ -308,14 +336,15 @@ export async function moveAppointmentAction(formData: FormData) {
 
   const previousDate = String(previous.appointment_date).slice(0, 10);
   if (previousDate !== appointmentDate || previous.period !== period) {
-    const capacityError = await capacityBlockReason(
+    const blocked = await checkWorkPeriod(
       context,
       appointmentDate,
       period,
       previous.estimated_minutes,
+      formData,
     );
-    if (capacityError) {
-      return { error: capacityError };
+    if (blocked) {
+      return blocked;
     }
   }
 

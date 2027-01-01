@@ -23,16 +23,22 @@ export function NewLink({ href, label }: { href: string; label: string }) {
 export function ListHeader({
   title,
   description,
+  legend,
   children,
 }: {
   title: string;
   description?: string;
+  /** Significado das cores, ao lado do título. */
+  legend?: React.ReactNode;
   children?: React.ReactNode;
 }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <div>
-        <h2 className="text-xl font-semibold">{title}</h2>
+      <div className={legend ? "min-w-0 grow basis-80" : undefined}>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <h2 className="text-xl font-semibold">{title}</h2>
+          {legend}
+        </div>
         {description ? (
           <p className="text-sm text-slate-600">{description}</p>
         ) : null}

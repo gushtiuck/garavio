@@ -1,3 +1,4 @@
+import { CapacityLegend } from "@/components/color-legend";
 import { ListFilter } from "@/components/list-filter";
 import {
   ListHeader,
@@ -44,7 +45,10 @@ export default async function AvailabilityPage({
   return (
     <div className="space-y-4">
       <section className="rounded-3xl bg-white p-5 shadow-sm">
-        <h2 className="text-xl font-semibold">Disponibilidade</h2>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <h2 className="text-xl font-semibold">Disponibilidade</h2>
+          <CapacityLegend {...capacity.windows} />
+        </div>
         <p className="mt-2 text-sm text-slate-600">
           Os horários semanais definem-se na ficha de cada mecânico. Aqui
           registam-se férias, faltas e indisponibilidades. A capacidade dos

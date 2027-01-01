@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { CapacityLegend } from "@/components/color-legend";
 import { ListFilter } from "@/components/list-filter";
 import {
   ListHeader,
@@ -76,6 +77,7 @@ export default async function PlanningPage({
         <ListHeader
           title="Planeamento"
           description="Organização interna dos trabalhos. Mover um trabalho não altera a marcação do cliente."
+          legend={board ? <CapacityLegend {...board.capacity.windows} /> : null}
         >
           {canWrite ? (
             <NewLink href="/planeamento/novo" label="Novo trabalho" />

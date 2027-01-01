@@ -38,10 +38,14 @@ export function isTvJobDone(status: string) {
 }
 
 /** Próximo dia de serviço depois da data indicada (no máximo uma semana à frente). */
-export function nextServiceDay(isoDate: string, serviceDays: number[]) {
+export function nextServiceDay(
+  isoDate: string,
+  serviceDays: number[],
+  closed: ReadonlySet<string> = new Set(),
+) {
   for (let offset = 1; offset <= 7; offset += 1) {
     const date = addDaysIso(isoDate, offset);
-    if (serviceDays.includes(weekdayFromIsoDate(date))) {
+    if (serviceDays.includes(weekdayFromIsoDate(date)) && !closed.has(date)) {
       return date;
     }
   }
@@ -53,13 +57,19 @@ export function nextServiceDay(isoDate: string, serviceDays: number[]) {
  * e o próximo dia de serviço, mesmo que este já seja da semana seguinte. Se a oficina
  * estiver fechada no dia escolhido, o destaque começa no próximo dia de serviço.
  */
-export function tvLayout(view: "day" | "week", selected: string, serviceDays: number[]) {
+export function tvLayout(
+  view: "day" | "week",
+  selected: string,
+  serviceDays: number[],
+  closed: ReadonlySet<string> = new Set(),
+) {
   if (view === "day") {
     return { days: [selected], focusDays: [selected] };
   }
-  const open = serviceDays.includes(weekdayFromIsoDate(selected));
-  const first = open ? selected : nextServiceDay(selected, serviceDays);
-  const next = nextServiceDay(first, serviceDays);
+  const open =
+    serviceDays.includes(weekdayFromIsoDate(selected)) && !closed.has(selected);
+  const first = open ? selected : nextServiceDay(selected, serviceDays, closed);
+  const next = nextServiceDay(first, serviceDays, closed);
   const monday = startOfWeekIso(first);
   const week = Array.from({ length: 7 }, (_, index) => addDaysIso(monday, index));
   const days = [...new Set([selected, ...week, next])].sort();
@@ -71,10 +81,12 @@ export function visibleTvDays(
   days: string[],
   serviceDays: number[],
   jobs: Pick<TvJob, "date">[],
+  closed: ReadonlySet<string> = new Set(),
 ) {
   return days.filter(
     (date) =>
-      serviceDays.includes(weekdayFromIsoDate(date)) || jobs.some((job) => job.date === date),
+      (serviceDays.includes(weekdayFromIsoDate(date)) && !closed.has(date)) ||
+      jobs.some((job) => job.date === date),
   );
 }
 
@@ -130,8 +142,8 @@ export function summarizeTvMechanics(input: {
   now: Date;
   timeZone: string;
   serviceDays: number[];
-  morning: PeriodWindow;
-  afternoon: PeriodWindow;
+  morning: PeriodWindow | null;
+  afternoon: PeriodWindow | null;
 }): TvMechanicSummary {
   const { date, minutes } = zonedDateTimeParts(input.now, input.timeZone);
   const weekday = weekdayFromIsoDate(date);
@@ -139,7 +151,9 @@ export function summarizeTvMechanics(input: {
     minutes >= parseTimeToMinutes(start) && minutes < parseTimeToMinutes(end);
   const workshopOpen =
     input.serviceDays.includes(weekday) &&
-    [input.morning, input.afternoon].some((window) => inside(window.start, window.end));
+    [input.morning, input.afternoon].some(
+      (window) => window !== null && inside(window.start, window.end),
+    );
 
   const summary: TvMechanicSummary = { working: 0, free: 0, off: 0 };
   for (const mechanic of input.mechanics) {
@@ -158,7 +172,7 @@ export function summarizeTvMechanics(input: {
         ? mechanic.availability.some(
             (slot) => slot.weekday === weekday && inside(slot.startTime, slot.endTime),
           )
-        : weekday <= 5;
+        : true;
     if (workshopOpen && onShift && !absent) {
       summary.free += 1;
     } else {

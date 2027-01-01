@@ -1,14 +1,24 @@
-import { formatHours, type CapacitySnapshot } from "@/lib/capacity";
-
-const TONES = {
-  ok: "bg-emerald-50 text-emerald-900",
-  warn: "bg-amber-50 text-amber-900",
-  over: "bg-rose-50 text-rose-900",
-} as const;
+import {
+  CAPACITY_TONES,
+  CLOSED_TONE,
+  formatHours,
+  type CapacitySnapshot,
+} from "@/lib/capacity";
 
 export function CapacityBadge({ snapshot }: { snapshot: CapacitySnapshot }) {
+  if (snapshot.closedReason) {
+    return (
+      <div className={`rounded-xl px-3 py-2 text-xs ${CLOSED_TONE}`}>
+        <p className="font-semibold">Encerrado</p>
+        <p>{snapshot.closedReason}</p>
+        {snapshot.occupiedMinutes > 0 ? (
+          <p>Trabalho planeado: {formatHours(snapshot.occupiedMinutes)}</p>
+        ) : null}
+      </div>
+    );
+  }
   return (
-    <div className={`rounded-xl px-3 py-2 text-xs ${TONES[snapshot.level]}`}>
+    <div className={`rounded-xl px-3 py-2 text-xs ${CAPACITY_TONES[snapshot.level]}`}>
       <p className="font-semibold">{snapshot.occupancyPercent}% ocupado</p>
       <p>
         {formatHours(snapshot.occupiedMinutes)} / {formatHours(snapshot.availableMinutes)}

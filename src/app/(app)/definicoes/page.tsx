@@ -4,6 +4,7 @@ import {
   SmtpTestForm,
   WebhookTestForm,
 } from "@/components/connection-test-forms";
+import { ClosureSettings } from "@/components/closure-settings";
 import { CreateWorkshopForm } from "@/components/create-workshop-form";
 import { SettingsTabs } from "@/components/settings-tabs";
 import { TvDeviceForms } from "@/components/tv-device-forms";
@@ -14,16 +15,19 @@ import {
 } from "@/components/whatsapp-forms";
 import { SettingsForm, WorkshopForm } from "@/components/workshop-forms";
 import { API_DOCUMENTATION } from "@/lib/api-docs";
-import { parseServiceDays } from "@/lib/capacity";
 import { communicationChannelLabel } from "@/lib/communications";
 import { prisma } from "@/lib/db";
 import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 import { maskConfiguredSecret, maskTokenPrefix } from "@/lib/secrets";
 import { requireSessionContext } from "@/lib/session-context";
+import { resolveWeeklyHours } from "@/lib/weekly-hours";
+import { todayInTimeZone } from "@/lib/workshop-time";
+import { countAppointmentsByDate } from "@/modules/appointments/repo";
 import { listIntegrationErrors, listWebhookEvents } from "@/modules/billing/repo";
 import { listChannelAvailability, smtpConfigured } from "@/modules/communications/providers";
 import { getWhatsappConnection } from "@/modules/communications/whatsapp";
 import { billingWebhookConfigured } from "@/modules/integrations/webhook";
+import { listClosures } from "@/modules/workshops/closures";
 
 export const instant = false;
 
@@ -52,7 +56,9 @@ export default async function SettingsPage({
 
   const { tab } = await searchParams;
   const currentTab =
-    tab === "capacidade" || tab === "interconexao" ? tab : "oficina";
+    tab === "capacidade" || tab === "feriados" || tab === "interconexao"
+      ? tab
+      : "oficina";
 
   const workshop = await prisma.workshop.findFirst({
     where: { id: context.workshopId, tenantId: context.tenantId },
@@ -86,6 +92,14 @@ export default async function SettingsPage({
         orderBy: { createdAt: "desc" },
       })
     : [];
+  const today = todayInTimeZone(context.timezone);
+  const [closures, appointmentCounts] =
+    currentTab === "feriados"
+      ? await Promise.all([
+          listClosures(context.workshopId, { from: today }),
+          countAppointmentsByDate(context, today),
+        ])
+      : [[], new Map<string, number>()];
   const whatsapp = await getWhatsappConnection(context.workshopId);
   const [apiKeys, errors, events] = canManageIntegrations
     ? await Promise.all([
@@ -142,16 +156,12 @@ export default async function SettingsPage({
           <h2 className="mb-4 text-xl font-semibold">Capacidade & Horários</h2>
           <SettingsForm
             values={{
-              morningStart: workshop.settings?.morningStart ?? "08:00",
-              morningEnd: workshop.settings?.morningEnd ?? "13:00",
-              afternoonStart: workshop.settings?.afternoonStart ?? "14:00",
-              afternoonEnd: workshop.settings?.afternoonEnd ?? "18:00",
+              weeklyHours: resolveWeeklyHours(workshop.settings),
               capacityWarnPercent: workshop.settings?.capacityWarnPercent ?? 85,
               capacityOverPercent: workshop.settings?.capacityOverPercent ?? 100,
               estimateSampleSize: workshop.settings?.estimateSampleSize ?? 5,
               identificationPhotoRetentionDays:
                 workshop.settings?.identificationPhotoRetentionDays ?? 90,
-              serviceDays: parseServiceDays(workshop.settings?.serviceDays),
               pauseStart: workshop.settings?.pauseStart ?? "",
               pauseEnd: workshop.settings?.pauseEnd ?? "",
               mechanicCount: workshop.settings?.mechanicCount ?? 0,
@@ -161,6 +171,14 @@ export default async function SettingsPage({
             }}
           />
         </section>
+      ) : null}
+
+      {currentTab === "feriados" ? (
+        <ClosureSettings
+          closures={closures}
+          appointmentCounts={appointmentCounts}
+          canWrite={canWriteSettings}
+        />
       ) : null}
 
       {currentTab === "interconexao" ? (

@@ -17,7 +17,7 @@ import {
   insertWorkSchedule,
   updateWorkSchedule,
 } from "@/modules/planning/repo";
-import { capacityBlockReason } from "@/modules/planning/capacity";
+import { checkWorkPeriod } from "@/modules/planning/capacity";
 
 const scheduleSchema = z.object({
   appointmentId: z.string().uuid().nullable(),
@@ -74,14 +74,15 @@ export async function createWorkScheduleAction(formData: FormData) {
     }
   }
 
-  const capacityError = await capacityBlockReason(
+  const blocked = await checkWorkPeriod(
     context,
     parsed.data.workDate,
     parsed.data.period,
     parsed.data.durationMinutes,
+    formData,
   );
-  if (capacityError) {
-    return { error: capacityError };
+  if (blocked) {
+    return blocked;
   }
 
   const id = await insertWorkSchedule(context, parsed.data);
@@ -134,14 +135,15 @@ export async function updateWorkScheduleAction(formData: FormData) {
     parsed.data.durationMinutes -
     (sameSlot && previous.status !== "cancelado" ? previous.duration_minutes : 0);
   if (parsed.data.status !== "cancelado" && addedMinutes > 0) {
-    const capacityError = await capacityBlockReason(
+    const blocked = await checkWorkPeriod(
       context,
       parsed.data.workDate,
       parsed.data.period,
       addedMinutes,
+      formData,
     );
-    if (capacityError) {
-      return { error: capacityError };
+    if (blocked) {
+      return blocked;
     }
   }
 
@@ -174,14 +176,15 @@ export async function moveWorkScheduleAction(formData: FormData) {
 
   const previousDate = String(previous.work_date).slice(0, 10);
   if (previousDate !== workDate || previous.period !== period) {
-    const capacityError = await capacityBlockReason(
+    const blocked = await checkWorkPeriod(
       context,
       workDate,
       period,
       previous.duration_minutes,
+      formData,
     );
-    if (capacityError) {
-      return { error: capacityError };
+    if (blocked) {
+      return blocked;
     }
   }
 
