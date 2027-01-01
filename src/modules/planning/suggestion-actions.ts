@@ -5,7 +5,9 @@ import { writeAuditLog } from "@/lib/audit";
 import { PERMISSIONS } from "@/lib/permissions";
 import { publishWorkshopChange } from "@/lib/realtime";
 import { requirePermission } from "@/lib/session-context";
+import { checkWorkPeriod } from "@/modules/planning/capacity";
 import { getWorkSchedule, updateWorkSchedule } from "@/modules/planning/repo";
+import { isPeriod } from "@/lib/workshop-time";
 import {
   decidePlanningSuggestion,
   getPlanningSuggestion,
@@ -33,13 +35,44 @@ export async function approvePlanningSuggestionAction(formData: FormData) {
     return { error: "Trabalho planeado não encontrado." };
   }
 
+  const workDate = String(suggestion.suggested_date ?? schedule.work_date).slice(0, 10);
+  const period = suggestion.suggested_period ?? schedule.period;
+  const durationMinutes =
+    suggestion.suggested_duration_minutes ?? schedule.duration_minutes;
+  const mechanicId = suggestion.suggested_mechanic_id ?? schedule.mechanic_id;
+  if (!isPeriod(period)) {
+    return { error: "O período sugerido é inválido." };
+  }
+  const previousDate = String(schedule.work_date).slice(0, 10);
+  const sameSlot = previousDate === workDate && schedule.period === period;
+  const addedMinutes =
+    durationMinutes - (sameSlot && schedule.status !== "cancelado" ? schedule.duration_minutes : 0);
+  if (schedule.status !== "cancelado") {
+    const blocked = await checkWorkPeriod(
+      context,
+      workDate,
+      period,
+      Math.max(0, addedMinutes),
+      formData,
+      {
+        extraJobs: sameSlot ? 0 : 1,
+        mechanicId,
+        mechanicMinutes: durationMinutes,
+        ignoreScheduleId: schedule.id,
+        skipWorkshop: sameSlot && addedMinutes <= 0,
+      },
+    );
+    if (blocked) {
+      return blocked;
+    }
+  }
+
   await updateWorkSchedule(context, schedule.id, {
-    mechanicId: suggestion.suggested_mechanic_id ?? schedule.mechanic_id,
-    workDate: suggestion.suggested_date ?? schedule.work_date,
-    period: suggestion.suggested_period ?? schedule.period,
+    mechanicId,
+    workDate,
+    period,
     title: schedule.title,
-    durationMinutes:
-      suggestion.suggested_duration_minutes ?? schedule.duration_minutes,
+    durationMinutes,
     status: schedule.status,
     notes: schedule.notes,
   });

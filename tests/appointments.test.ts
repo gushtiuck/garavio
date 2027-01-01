@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  appointmentManualNext,
   appointmentProgress,
+  canManuallyChangeAppointmentStatus,
   isAppointmentDelayed,
+  isCreateAppointmentStatus,
+  MECHANIC_STATUSES,
   NEXT_STATUSES,
 } from "@/lib/appointments";
 import { startOfWeekIso, weekdayFromIsoDate } from "@/lib/workshop-time";
@@ -18,6 +22,18 @@ describe("marcações", () => {
     expect(NEXT_STATUSES.confirmada).toEqual(["veiculo_recebido"]);
     expect(NEXT_STATUSES.em_execucao).toContain("concluida");
     expect(NEXT_STATUSES.concluida).toEqual(["entregue"]);
+  });
+
+  it("no servidor, a receção só avança um passo ou cancela", () => {
+    expect(isCreateAppointmentStatus("pendente")).toBe(true);
+    expect(isCreateAppointmentStatus("concluida")).toBe(false);
+    expect(canManuallyChangeAppointmentStatus("pendente", "confirmada")).toBe(true);
+    expect(canManuallyChangeAppointmentStatus("pendente", "em_execucao")).toBe(false);
+    expect(canManuallyChangeAppointmentStatus("confirmada", "entregue")).toBe(false);
+    expect(appointmentManualNext("confirmada")).toContain("cancelada");
+    expect(appointmentManualNext("concluida")).not.toContain("cancelada");
+    expect(MECHANIC_STATUSES.em_execucao).toEqual(["aguarda_pecas"]);
+    expect(Object.values(MECHANIC_STATUSES).flat()).not.toContain("concluida");
   });
 
   it("assinala atraso depois do fim do período", () => {

@@ -5,6 +5,7 @@ import { useState, useTransition } from "react";
 import { runAction } from "@/components/action-runner";
 import {
   addFindingAction,
+  addFindingForMechanicAction,
   resolveFindingAction,
 } from "@/modules/findings/actions";
 
@@ -12,9 +13,12 @@ import {
 export function AddFindingForm({
   appointmentId,
   plate,
+  mechanic,
 }: {
   appointmentId: string;
   plate: string;
+  /** Quando a nota é escrita por outra pessoa, em nome do mecânico. */
+  mechanic?: { id: string; name: string };
 }) {
   const router = useRouter();
   const [text, setText] = useState("");
@@ -34,19 +38,26 @@ export function AddFindingForm({
           const formData = new FormData();
           formData.set("appointmentId", appointmentId);
           formData.set("description", text);
-          const result = await runAction(addFindingAction, formData);
+          if (mechanic) formData.set("mechanicId", mechanic.id);
+          const result = await runAction(
+            mechanic ? addFindingForMechanicAction : addFindingAction,
+            formData,
+          );
           if (result?.error) {
             setMessage({ text: result.error, error: true });
             return;
           }
           setText("");
-          setMessage({ text: "Nota enviada à receção.", error: false });
+          setMessage({
+            text: mechanic ? "Nota guardada." : "Nota enviada à receção.",
+            error: false,
+          });
           router.refresh();
         });
       }}
     >
       <label className="block text-sm font-medium text-slate-700">
-        Detetou mais alguma coisa?
+        {mechanic ? "O que foi detetado" : "Detetou mais alguma coisa?"}
         <textarea
           aria-label={`Nota sobre ${plate}`}
           value={text}
@@ -62,7 +73,7 @@ export function AddFindingForm({
         disabled={pending}
         className="min-h-11 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-60"
       >
-        {pending ? "A enviar..." : "Enviar nota"}
+        {pending ? "A enviar..." : mechanic ? "Guardar nota" : "Enviar nota"}
       </button>
       {message ? (
         <p

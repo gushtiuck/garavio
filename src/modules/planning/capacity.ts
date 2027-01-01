@@ -1,6 +1,8 @@
 import { prisma } from "@/lib/db";
 import {
+  availableMinutesForPeriod,
   computeWorkshopPeriodCapacity,
+  mechanicWouldOverload,
   projectedCapacityLevel,
   type CapacitySnapshot,
 } from "@/lib/capacity";
@@ -127,39 +129,117 @@ export async function outOfHoursReason(
  * Decide se um trabalho cabe no período. Um feriado ou um período fora do horário
  * só pede confirmação; um período em sobrecarga é recusado.
  */
+export type WorkPeriodCheck = {
+  extraJobs?: number;
+  mechanicId?: string | null;
+  /** Minutos deste trabalho no mecânico; por omissão usa extraMinutes. */
+  mechanicMinutes?: number;
+  ignoreAppointmentId?: string | null;
+  ignoreScheduleId?: string | null;
+  /** Só o mecânico: o período da oficina já conta este trabalho. */
+  skipWorkshop?: boolean;
+};
+
 export async function checkWorkPeriod(
   context: WorkshopRef,
   isoDate: string,
   period: Period,
   extraMinutes: number,
   formData: FormData,
+  options: WorkPeriodCheck = {},
 ): Promise<{ error: string } | { confirm: string } | null> {
+  if (!options.skipWorkshop) {
+    const windows = await getWorkshopWindows(context.workshopId);
+    const capacity = await capacityForRange(context, isoDate, isoDate);
+    const snapshot = capacity.days[isoDate]?.[period];
+    if (!snapshot) {
+      return { error: "Não foi possível calcular a capacidade deste período." };
+    }
+    // Com a oficina encerrada a capacidade é zero: quem confirma decide.
+    const closure = capacity.closures.get(isoDate);
+    if (closure) {
+      return closureQuestion(isoDate, closure, formData);
+    }
+    const outOfHours = closedPeriodReason(windows.hoursOn(isoDate), period);
+    if (outOfHours) {
+      return outOfHoursQuestion(isoDate, outOfHours, formData);
+    }
+    const level = projectedCapacityLevel(
+      snapshot,
+      extraMinutes,
+      options.extraJobs ?? 1,
+      windows.warnPercent,
+      windows.overPercent,
+    );
+    if (level === "over") {
+      return {
+        error:
+          "Este período ficaria em sobrecarga de horas-homem, elevadores ou lugares da oficina.",
+      };
+    }
+  }
+  if (options.mechanicId) {
+    const mechanicBlock = await checkMechanicPeriod(
+      context,
+      isoDate,
+      period,
+      options.mechanicId,
+      options.mechanicMinutes ?? extraMinutes,
+      options,
+    );
+    if (mechanicBlock) {
+      return mechanicBlock;
+    }
+  }
+  return null;
+}
+
+async function checkMechanicPeriod(
+  context: WorkshopRef,
+  isoDate: string,
+  period: Period,
+  mechanicId: string,
+  jobMinutes: number,
+  options: WorkPeriodCheck,
+) {
   const windows = await getWorkshopWindows(context.workshopId);
-  const capacity = await capacityForRange(context, isoDate, isoDate);
-  const snapshot = capacity.days[isoDate]?.[period];
-  if (!snapshot) {
-    return { error: "Não foi possível calcular a capacidade deste período." };
+  const hours = windows.hoursOn(isoDate);
+  const [mechanics, schedules] = await Promise.all([
+    listCapacityMechanics(context),
+    listWorkSchedulesBetween(context, isoDate, isoDate),
+  ]);
+  const mechanic = mechanics.find((item) => item.id === mechanicId);
+  if (!mechanic) {
+    return { error: "Mecânico não encontrado." };
   }
-  // Com a oficina encerrada a capacidade é zero: quem confirma decide.
-  const closure = capacity.closures.get(isoDate);
-  if (closure) {
-    return closureQuestion(isoDate, closure, formData);
-  }
-  const outOfHours = closedPeriodReason(windows.hoursOn(isoDate), period);
-  if (outOfHours) {
-    return outOfHoursQuestion(isoDate, outOfHours, formData);
-  }
-  const level = projectedCapacityLevel(
-    snapshot,
-    extraMinutes,
-    1,
-    windows.warnPercent,
-    windows.overPercent,
+  const efficiency = Math.max(1, Math.min(100, windows.efficiencyPercent)) / 100;
+  const available = Math.round(
+    availableMinutesForPeriod({
+      isoDate,
+      period,
+      timeZone: context.timezone,
+      morning: hours.manha,
+      afternoon: hours.tarde,
+      mechanics: [mechanic],
+    }) * efficiency,
   );
-  if (level === "over") {
+  const occupied = schedules
+    .filter((item) => {
+      if (item.mechanic_id !== mechanicId || item.period !== period) {
+        return false;
+      }
+      if (options.ignoreScheduleId && item.id === options.ignoreScheduleId) {
+        return false;
+      }
+      if (options.ignoreAppointmentId && item.appointment_id === options.ignoreAppointmentId) {
+        return false;
+      }
+      return true;
+    })
+    .reduce((total, item) => total + item.duration_minutes, 0);
+  if (mechanicWouldOverload(available, occupied, jobMinutes)) {
     return {
-      error:
-        "Este período ficaria em sobrecarga de horas-homem, elevadores ou lugares da oficina.",
+      error: "Este mecânico já não tem horas livres neste período para este trabalho.",
     };
   }
   return null;

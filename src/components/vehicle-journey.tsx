@@ -1,11 +1,13 @@
 import Link from "next/link";
 import { Check } from "lucide-react";
+import { AddFindingForm } from "@/components/finding-forms";
 import { FindingList } from "@/components/finding-list";
 import { RealtimeRefresh } from "@/components/realtime-refresh";
 import {
   ArrivalForm,
   JourneyButton,
   NoteForm,
+  PartForm,
   RepairServices,
 } from "@/components/vehicle-journey-actions";
 import { appointmentStatusLabel } from "@/lib/appointments";
@@ -14,18 +16,25 @@ import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 import { mechanicStatus, rankMechanics, suggestedMechanic } from "@/lib/reception";
 import type { SessionContext } from "@/lib/session-context";
 import {
+  findVisit,
   JOURNEY_STEPS,
   repairProgress,
   type JourneyStep,
   type Visit,
 } from "@/lib/vehicle-journey";
 import { formatDuration, workOrderStatusLabel } from "@/lib/work-orders";
-import { formatIsoDatePt, periodLabel, zonedDateTimeParts } from "@/lib/workshop-time";
+import {
+  formatIsoDatePt,
+  periodLabel,
+  todayInTimeZone,
+  zonedDateTimeParts,
+} from "@/lib/workshop-time";
 import { changeAppointmentStatusAction } from "@/modules/appointments/actions";
 import { listServices } from "@/modules/catalog/repo";
 import { loadReceptionMechanics } from "@/modules/reception/repo";
 import { loadVehicleVisits, loadVisitNotes } from "@/modules/vehicles/journey";
 import { completeWorkOrderAction, deliverVehicleAction } from "@/modules/work-orders/actions";
+import { listWorkOrderParts } from "@/modules/work-orders/repo";
 
 const LINK =
   "inline-flex min-h-11 items-center rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700";
@@ -48,10 +57,12 @@ export async function VehicleJourney({
   const canAppointments = can(PERMISSIONS.APPOINTMENTS_WRITE);
   if (!can(PERMISSIONS.WORK_ORDERS_READ) && !can(PERMISSIONS.APPOINTMENTS_READ)) return null;
 
-  const now = new Date();
-  const clock = zonedDateTimeParts(now, context.timezone);
-  const visits = await loadVehicleVisits(context, vehicle.id, clock.date);
-  const visit = visits.find((item) => item.id === selectedId) ?? visits[0];
+  const visits = await loadVehicleVisits(
+    context,
+    vehicle.id,
+    todayInTimeZone(context.timezone),
+  );
+  const visit = findVisit(visits, selectedId) ?? visits[0];
 
   if (!visit) {
     return (
@@ -76,13 +87,58 @@ export async function VehicleJourney({
     );
   }
 
+  return (
+    <div className="mb-5 space-y-2">
+      <RealtimeRefresh workshopId={context.workshopId} />
+      <VisitPanel context={context} vehicle={vehicle} visit={visit} />
+      {visits.length > 1 ? (
+        <nav aria-label="Outras visitas" className="text-sm text-slate-700">
+          Também em aberto:{" "}
+          {visits
+            .filter((item) => item.id !== visit.id)
+            .map((item, index) => (
+              <span key={item.id}>
+                {index > 0 ? ", " : ""}
+                <Link
+                  href={`/veiculos/${vehicle.id}?visita=${item.id}`}
+                  className="font-semibold underline"
+                >
+                  {visitName(item)}
+                </Link>
+              </span>
+            ))}
+        </nav>
+      ) : null}
+    </div>
+  );
+}
+
+/** Os passos de uma visita e as ações de cada um. Com `mechanic`, trata-se por ele. */
+export async function VisitPanel({
+  context,
+  vehicle,
+  visit,
+  mechanic,
+}: {
+  context: SessionContext;
+  vehicle: { id: string; plate: string; mileage: number | null };
+  visit: Visit;
+  mechanic?: { id: string; name: string };
+}) {
+  const can = (permission: (typeof PERMISSIONS)[keyof typeof PERMISSIONS]) =>
+    hasPermission(context.permissions, permission);
+  const canOrders = can(PERMISSIONS.WORK_ORDERS_WRITE);
+  const canAppointments = can(PERMISSIONS.APPOINTMENTS_WRITE);
+  const now = new Date();
+  const clock = zonedDateTimeParts(now, context.timezone);
   const { appointment, order, step } = visit;
   const arriving = visit.needsReception && canOrders && step !== "pronta";
   const repairing = Boolean(order) && (step === "recebida" || step === "reparacao");
-  const [{ notes, findings }, mechanics, catalog] = await Promise.all([
+  const [{ notes, findings }, mechanics, catalog, parts] = await Promise.all([
     loadVisitNotes(context, visit),
     arriving || repairing ? loadReceptionMechanics(context, clock.date, clock.minutes) : [],
     arriving && !order ? listServices(context) : [],
+    order && repairing ? listWorkOrderParts(context, order.id) : [],
   ]);
   const progress = repairProgress(order?.services ?? [], now);
   const stamp = (value: string | null) =>
@@ -119,13 +175,17 @@ export async function VehicleJourney({
 
   return (
     <section
-      aria-label="Acompanhamento da viatura"
-      className="mb-5 space-y-4 rounded-2xl bg-[#F4FFFC] p-4"
+      aria-label={`Acompanhamento de ${vehicle.plate}`}
+      className="space-y-4 rounded-2xl bg-[#F4FFFC] p-4"
     >
-      <RealtimeRefresh workshopId={context.workshopId} />
       <Steps current={step} details={details} />
 
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-700">
+        {mechanic ? (
+          <Link href={`/veiculos/${vehicle.id}`} className="font-semibold underline">
+            {vehicle.plate}
+          </Link>
+        ) : null}
         {order ? (
           <Link href={`/folhas/${order.id}`} className="font-semibold underline">
             {order.number}
@@ -194,6 +254,7 @@ export async function VehicleJourney({
               }))}
             mechanics={rankedMechanics}
             initialMechanicId={
+              active(mechanic?.id) ??
               active(order?.mechanicId) ??
               active(appointment?.mechanicId) ??
               suggestedMechanic(mechanics)?.id ??
@@ -255,9 +316,10 @@ export async function VehicleJourney({
             </div>
           </div>
           <RepairServices
+            key={visit.id}
             services={order.services}
             mechanics={rankedMechanics}
-            initialMechanicId={active(order.mechanicId)}
+            initialMechanicId={active(mechanic?.id) ?? active(order.mechanicId)}
             canExecute={can(PERMISSIONS.WORK_ORDERS_EXECUTE)}
           />
           <div className="flex flex-wrap items-start gap-2">
@@ -281,9 +343,29 @@ export async function VehicleJourney({
               />
             ) : null}
             <Link href={`/folhas/${order.id}`} className={LINK}>
-              Peças, fotos e danos
+              Fotos, danos e folha completa
             </Link>
           </div>
+          {canOrders ? (
+            <details className="border-t border-slate-100 pt-3">
+              <summary className="cursor-pointer text-sm font-semibold">
+                Peças extra{parts.length > 0 ? ` (${parts.length})` : ""}
+              </summary>
+              {parts.length > 0 ? (
+                <ul className="mt-2 divide-y divide-slate-100">
+                  {parts.map((part) => (
+                    <li key={part.id} className="flex justify-between gap-3 py-2 text-sm">
+                      <span className="min-w-0 break-words">
+                        {Number(part.quantity).toLocaleString("pt-PT")} × {part.description}
+                      </span>
+                      <span>{formatEuros(part.net_cents)}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+              <PartForm key={visit.id} workOrderId={order.id} />
+            </details>
+          ) : null}
         </div>
       ) : null}
 
@@ -304,6 +386,22 @@ export async function VehicleJourney({
         </div>
       ) : null}
 
+      {mechanic && appointment && canAppointments && step !== "marcada" ? (
+        <details className="rounded-2xl border border-slate-200 bg-white p-4">
+          <summary className="cursor-pointer text-base font-semibold">
+            {mechanic.name} detetou mais alguma coisa?
+          </summary>
+          <div className="mt-3">
+            <AddFindingForm
+              key={appointment.id}
+              appointmentId={appointment.id}
+              plate={vehicle.plate}
+              mechanic={mechanic}
+            />
+          </div>
+        </details>
+      ) : null}
+
       {order || findings.length > 0 ? (
         <div className="rounded-2xl border border-slate-200 bg-white p-4">
           <h3 className="text-base font-semibold">Notas da reparação</h3>
@@ -314,7 +412,7 @@ export async function VehicleJourney({
               timeZone={context.timezone}
             />
           ) : null}
-          {order && canOrders ? <NoteForm workOrderId={order.id} /> : null}
+          {order && canOrders ? <NoteForm key={order.id} workOrderId={order.id} /> : null}
           {notes.length > 0 ? (
             <ul className="mt-3 divide-y divide-slate-100">
               {notes.map((note) => (
@@ -328,25 +426,6 @@ export async function VehicleJourney({
             </ul>
           ) : null}
         </div>
-      ) : null}
-
-      {visits.length > 1 ? (
-        <nav aria-label="Outras visitas" className="text-sm text-slate-700">
-          Também em aberto:{" "}
-          {visits
-            .filter((item) => item.id !== visit.id)
-            .map((item, index) => (
-              <span key={item.id}>
-                {index > 0 ? ", " : ""}
-                <Link
-                  href={`/veiculos/${vehicle.id}?visita=${item.id}`}
-                  className="font-semibold underline"
-                >
-                  {visitName(item)}
-                </Link>
-              </span>
-            ))}
-        </nav>
       ) : null}
     </section>
   );

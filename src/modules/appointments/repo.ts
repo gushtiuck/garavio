@@ -316,11 +316,12 @@ export async function updateAppointment(
     status: string;
     estimatedMinutes: number;
     notes: string | null;
+    previousStatus: string;
     services: { serviceId: string | null; name: string; durationMinutes: number }[];
   },
 ) {
   const db = await withWorkshopSchema(context);
-  await db.execute(
+  const updated = await db.execute(
     `UPDATE ${db.table("appointments")}
      SET customer_id = $2,
          vehicle_id = $3,
@@ -332,7 +333,7 @@ export async function updateAppointment(
          estimated_minutes = $9,
          notes = $10,
          updated_at = now()
-     WHERE id = $1`,
+     WHERE id = $1 AND status = $11`,
     id,
     input.customerId,
     input.vehicleId,
@@ -343,7 +344,11 @@ export async function updateAppointment(
     input.status,
     input.estimatedMinutes,
     input.notes,
+    input.previousStatus,
   );
+  if (updated === 0) {
+    return 0;
+  }
 
   await db.execute(
     `DELETE FROM ${db.table("appointment_services")} WHERE appointment_id = $1`,
@@ -361,6 +366,7 @@ export async function updateAppointment(
       service.durationMinutes,
     );
   }
+  return updated;
 }
 
 export async function moveAppointment(
@@ -384,13 +390,15 @@ export async function updateAppointmentStatus(
   context: SessionContext,
   id: string,
   status: string,
+  previousStatus: string,
 ) {
   const db = await withWorkshopSchema(context);
-  await db.execute(
+  return db.execute(
     `UPDATE ${db.table("appointments")}
      SET status = $2, updated_at = now()
-     WHERE id = $1`,
+     WHERE id = $1 AND status = $3`,
     id,
     status,
+    previousStatus,
   );
 }

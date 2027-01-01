@@ -27,6 +27,7 @@ import {
   insertBillingDocument,
   insertIntegrationError,
   insertWebhookEvent,
+  updateWebhookEvent,
   markWorkOrderBillingValidated,
   updateBillingDocument,
   type WorkshopRef,
@@ -82,26 +83,59 @@ export async function buildBillingPayload(
         plate: vehicle.plate,
         vin: vehicle.vin,
       },
-      services: services.map((service) => ({
-        description: service.description,
-        quantity: asNumber(service.quantity),
-        unitCents: service.final_labor_cents ?? service.labor_cents,
-        discountCents: service.discount_cents,
-        vatRate: asNumber(service.vat_rate),
-        netCents: service.net_cents,
-        vatCents: service.vat_cents,
-        totalCents: service.total_cents,
-      })),
-      parts: parts.map((part) => ({
-        description: part.description,
-        quantity: asNumber(part.quantity),
-        unitCents: part.unit_cents,
-        discountCents: 0,
-        vatRate: asNumber(part.vat_rate),
-        netCents: part.net_cents,
-        vatCents: part.vat_cents,
-        totalCents: part.total_cents,
-      })),
+      services: services.map((service) => {
+        const quantity = asNumber(service.quantity);
+        const laborCents = service.final_labor_cents ?? service.labor_cents;
+        const laborGross = Math.round(laborCents * quantity);
+        const discountCents = Math.min(service.discount_cents, laborGross);
+        const netCents = laborGross - discountCents;
+        const vatRate = asNumber(service.vat_rate);
+        const vatCents = Math.round(netCents * (vatRate / 100));
+        return {
+          description: service.description,
+          quantity,
+          unitCents: laborCents,
+          discountCents,
+          vatRate,
+          netCents,
+          vatCents,
+          totalCents: netCents + vatCents,
+        };
+      }),
+      parts: [
+        ...services.flatMap((service) => {
+          const partsCents = service.final_parts_cents ?? service.parts_cents;
+          if (partsCents <= 0) {
+            return [];
+          }
+          const quantity = asNumber(service.quantity);
+          const netCents = Math.round(partsCents * quantity);
+          const vatRate = asNumber(service.vat_rate);
+          const vatCents = Math.round(netCents * (vatRate / 100));
+          return [
+            {
+              description: service.parts_description?.trim() || `Peças de ${service.description}`,
+              quantity,
+              unitCents: partsCents,
+              discountCents: 0,
+              vatRate,
+              netCents,
+              vatCents,
+              totalCents: netCents + vatCents,
+            },
+          ];
+        }),
+        ...parts.map((part) => ({
+          description: part.description,
+          quantity: asNumber(part.quantity),
+          unitCents: part.unit_cents,
+          discountCents: 0,
+          vatRate: asNumber(part.vat_rate),
+          netCents: part.net_cents,
+          vatCents: part.vat_cents,
+          totalCents: part.total_cents,
+        })),
+      ],
       discountCents: workOrder.discount_cents,
       netCents: workOrder.net_cents,
       vatCents: workOrder.vat_cents,
@@ -318,16 +352,26 @@ export async function processBillingWebhook(
   },
 ) {
   const existing = await getWebhookEvent(context, input.eventId);
-  if (existing) {
+  if (existing?.status === "processado") {
     return { duplicated: true, event: existing };
   }
 
+  const recordEvent = async (status: string, error: string | null) => {
+    if (existing) {
+      await updateWebhookEvent(context, input.eventId, {
+        eventType: input.eventType,
+        externalId: input.externalId,
+        payloadJson: input.payloadJson,
+        status,
+        error,
+      });
+      return;
+    }
+    await insertWebhookEvent(context, { ...input, status, error });
+  };
+
   if (!input.externalId) {
-    await insertWebhookEvent(context, {
-      ...input,
-      status: "falhado",
-      error: "O webhook não indicou o identificador externo da fatura.",
-    });
+    await recordEvent("falhado", "O webhook não indicou o identificador externo da fatura.");
     await insertIntegrationError(context, {
       source: "webhook",
       entityType: "billing_webhook",
@@ -340,11 +384,10 @@ export async function processBillingWebhook(
 
   const document = await getBillingDocumentByExternalId(context, input.externalId);
   if (!document) {
-    await insertWebhookEvent(context, {
-      ...input,
-      status: "falhado",
-      error: "Não existe pedido de faturação com este identificador externo.",
-    });
+    await recordEvent(
+      "falhado",
+      "Não existe pedido de faturação com este identificador externo.",
+    );
     await insertIntegrationError(context, {
       source: "webhook",
       entityType: "billing_webhook",
@@ -360,11 +403,10 @@ export async function processBillingWebhook(
     externalId: input.externalId,
     providerConfirmed: true,
   })) {
-    await insertWebhookEvent(context, {
-      ...input,
-      status: "falhado",
-      error: "A fatura não pode ser considerada emitida sem confirmação externa.",
-    });
+    await recordEvent(
+      "falhado",
+      "A fatura não pode ser considerada emitida sem confirmação externa.",
+    );
     return { error: "Confirmação externa insuficiente." };
   }
 
@@ -375,10 +417,6 @@ export async function processBillingWebhook(
     error: issued ? null : document.error,
     confirmedAt: issued ? new Date().toISOString() : null,
   });
-  await insertWebhookEvent(context, {
-    ...input,
-    status: "processado",
-    error: null,
-  });
+  await recordEvent("processado", null);
   return { duplicated: false, documentId: document.id, issued };
 }

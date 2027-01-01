@@ -114,6 +114,8 @@ export const ROLE_PERMISSIONS: Record<string, PermissionCode[]> = {
     PERMISSIONS.QUOTES_APPROVE,
     PERMISSIONS.WORK_ORDERS_READ,
     PERMISSIONS.WORK_ORDERS_WRITE,
+    // Conta o tempo e conclui serviços em nome dos mecânicos.
+    PERMISSIONS.WORK_ORDERS_EXECUTE,
     PERMISSIONS.ESTIMATES_READ,
     PERMISSIONS.IDENTIFICATION_READ,
     PERMISSIONS.IDENTIFICATION_WRITE,
@@ -139,7 +141,7 @@ export const ROLE_DESCRIPTIONS: Record<string, string> = {
   GESTOR:
     "Gere a oficina toda, incluindo planeamento, produtividade e definições. Não gere utilizadores.",
   RECECIONISTA:
-    "Clientes, veículos, marcações, receção, orçamentos, comunicações e faturação.",
+    "Clientes, veículos, marcações, receção, orçamentos, comunicações e faturação. Atualiza as reparações pelos mecânicos.",
   MECANICO:
     "Só os veículos que tem para hoje: muda o estado, conta o tempo e deixa notas.",
   TV: "Só o quadro da televisão.",

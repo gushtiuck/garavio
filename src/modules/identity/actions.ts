@@ -19,6 +19,7 @@ import {
   insertMechanic,
   linkMechanicToUser,
 } from "@/modules/mechanics/repo";
+import { schemaNameForWorkshop } from "@/lib/workshop-schema";
 
 const loginSchema = z.object({
   email: z.string().trim().email("Indique um email válido."),
@@ -94,6 +95,36 @@ export async function logoutAction() {
   }
   await signOut({ redirect: false });
   redirect("/entrar");
+}
+
+function membershipVisible(
+  membership: { workshopId: string | null },
+  context: SessionContext,
+) {
+  return membership.workshopId === null || membership.workshopId === context.workshopId;
+}
+
+async function workshopContextForMembership(
+  context: SessionContext,
+  workshopId: string | null,
+): Promise<SessionContext | { error: string }> {
+  const id = workshopId ?? context.workshopId;
+  if (id === context.workshopId) {
+    return context;
+  }
+  const workshop = await prisma.workshop.findFirst({
+    where: { id, tenantId: context.tenantId, active: true },
+  });
+  if (!workshop) {
+    return { error: "A oficina deste utilizador já não está disponível." };
+  }
+  return {
+    ...context,
+    workshopId: workshop.id,
+    workshopName: workshop.name,
+    schemaName: schemaNameForWorkshop(workshop.id),
+    timezone: workshop.timezone,
+  };
 }
 
 /** Um mecânico precisa de uma ficha: é por ela que se sabe o trabalho dele. */
@@ -214,8 +245,15 @@ export async function updateUserAction(formData: FormData) {
     where: { id: String(formData.get("id") ?? ""), tenantId: context.tenantId },
     include: { role: true, user: { include: { memberships: true } } },
   });
-  if (!membership) {
+  if (!membership || !membershipVisible(membership, context)) {
     return { error: "Utilizador não encontrado." };
+  }
+  const workshopContext = await workshopContextForMembership(
+    context,
+    membership.workshopId,
+  );
+  if ("error" in workshopContext) {
+    return workshopContext;
   }
 
   const parsed = updateUserSchema.safeParse({
@@ -272,7 +310,7 @@ export async function updateUserAction(formData: FormData) {
 
   const mechanicChoice = String(formData.get("mechanicId") ?? "");
   const mechanicError = await checkMechanicChoice(
-    context,
+    workshopContext,
     parsed.data.roleCode,
     mechanicChoice,
     user.id,
@@ -302,7 +340,7 @@ export async function updateUserAction(formData: FormData) {
   ]);
 
   await saveMechanicChoice(
-    context,
+    workshopContext,
     { id: user.id, name: parsed.data.name, email, roleCode: role.code },
     mechanicChoice,
   );

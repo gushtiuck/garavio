@@ -264,6 +264,36 @@ export async function getWebhookEvent(context: WorkshopRef, eventId: string) {
   return rows[0] ?? null;
 }
 
+export async function updateWebhookEvent(
+  context: WorkshopRef,
+  eventId: string,
+  input: {
+    eventType: string;
+    externalId: string | null;
+    payloadJson: string;
+    status: string;
+    error: string | null;
+  },
+) {
+  const db = await withWorkshopSchema(context);
+  await db.execute(
+    `UPDATE ${db.table("billing_webhook_events")}
+     SET event_type = $2,
+         external_id = $3,
+         payload_json = $4,
+         status = $5,
+         error = $6,
+         processed_at = CASE WHEN $5 = 'processado' THEN now() ELSE processed_at END
+     WHERE event_id = $1`,
+    eventId,
+    input.eventType,
+    input.externalId,
+    input.payloadJson,
+    input.status,
+    input.error,
+  );
+}
+
 export async function insertWebhookEvent(
   context: WorkshopRef,
   input: {

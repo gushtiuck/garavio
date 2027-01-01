@@ -6,6 +6,9 @@ import { FreshForm } from "@/components/fresh-form";
 import { ServicePicker } from "@/components/service-picker";
 import {
   APPOINTMENT_STATUSES,
+  appointmentManualNext,
+  CREATE_APPOINTMENT_STATUSES,
+  isAppointmentStatus,
   PRIORITIES,
 } from "@/lib/appointments";
 import { PERIODS } from "@/lib/workshop-time";
@@ -261,7 +264,16 @@ function AppointmentFormFields({
             defaultValue={appointment?.status ?? "pendente"}
             className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5"
           >
-            {APPOINTMENT_STATUSES.map((status) => (
+            {APPOINTMENT_STATUSES.filter((status) => {
+              const current = appointment?.status;
+              if (!current || !isAppointmentStatus(current)) {
+                return CREATE_APPOINTMENT_STATUSES.includes(status.value);
+              }
+              return (
+                status.value === current ||
+                appointmentManualNext(current).includes(status.value)
+              );
+            }).map((status) => (
               <option key={status.value} value={status.value}>
                 {status.label}
               </option>

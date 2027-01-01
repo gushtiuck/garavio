@@ -27,7 +27,10 @@ export default async function UsersPage({
   const { q } = await searchParams;
   const memberships = (
     await prisma.membership.findMany({
-      where: { tenantId: context.tenantId },
+      where: {
+        tenantId: context.tenantId,
+        OR: [{ workshopId: context.workshopId }, { workshopId: null }],
+      },
       include: { user: true, role: true },
       orderBy: { createdAt: "asc" },
     })

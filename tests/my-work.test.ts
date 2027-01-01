@@ -5,9 +5,9 @@ import { MECHANIC_STATUSES } from "@/lib/appointments";
 import type { SessionContext } from "@/lib/session-context";
 
 describe("estados do mecânico", () => {
-  it("só deixa marcar em execução, aguarda peças e pronto", () => {
+  it("só deixa marcar em execução e aguarda peças", () => {
     expect(new Set(Object.values(MECHANIC_STATUSES).flat())).toEqual(
-      new Set(["em_execucao", "aguarda_pecas", "concluida"]),
+      new Set(["em_execucao", "aguarda_pecas"]),
     );
     expect(MECHANIC_STATUSES.entregue).toEqual([]);
     expect(MECHANIC_STATUSES.cancelada).toEqual([]);
@@ -146,6 +146,116 @@ describe.skipIf(!process.env.DATABASE_URL)("trabalho do mecânico", () => {
     );
     expect(await plates(ana)).toContain("REPLANEADO");
     expect(await plates(rui)).not.toContain("REPLANEADO");
+  });
+
+  it("mostra sempre a viatura que está na oficina com folha a seu cargo", async () => {
+    const { getMechanicJob, listJobServices, listMechanicJobs } = await import(
+      "@/modules/my-work/repo"
+    );
+    const order = async (
+      vehicle: string,
+      input: { appointment?: string; status?: string; completedAt?: string; worker?: string },
+    ) => {
+      const id = randomUUID();
+      await run(
+        `INSERT INTO ${table("work_orders")}
+          (id, number, customer_id, vehicle_id, appointment_id, mechanic_id, status, received_at, completed_at)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,now(),$8::timestamptz)`,
+        id, `FO-${id}`, customer, vehicle, input.appointment ?? null, rui,
+        input.status ?? "em_execucao", input.completedAt ?? null,
+      );
+      await run(
+        `INSERT INTO ${table("work_order_services")}
+          (id, work_order_id, description, quantity, estimated_minutes, labor_cents, parts_cents,
+           discount_cents, vat_rate, net_cents, vat_cents, total_cents, sort_order, mechanic_id)
+         VALUES ($1,$2,'Travões',1,60,0,0,0,23,0,0,0,0,$3)`,
+        randomUUID(), id, input.worker ?? null,
+      );
+      return id;
+    };
+    const other = { mechanic: ana, date: "2027-01-20" };
+    const closed = await appointment("FECHADA", { ...other, status: "entregue" });
+    const future = await appointment("CHEGOU-CEDO", { ...other, status: "em_execucao" });
+    const walkIn = await appointment("SEM-MARCACAO", other);
+    const wrong = await appointment("OUTRO-CARRO", other);
+    const today = await appointment("UMA-SO-VEZ", { mechanic: rui });
+    const done = await appointment("FEITA-ONTEM", other);
+    const booked = await appointment("POR-CHEGAR", other);
+    const id = await order(closed.vehicle, { appointment: closed.id });
+    await order(future.vehicle, { appointment: future.id });
+    await order(walkIn.vehicle, { worker: ana });
+    await order(wrong.vehicle, { appointment: today.id });
+    await order(today.vehicle, { appointment: today.id });
+    await order(done.vehicle, { status: "concluida", completedAt: "2026-12-31T10:00:00Z" });
+    await order(booked.vehicle, { status: "aberta" });
+
+    const mine = await plates(rui);
+    for (const plate of ["FECHADA", "CHEGOU-CEDO", "SEM-MARCACAO", "OUTRO-CARRO"]) {
+      expect(mine).toContain(plate);
+    }
+    expect(mine.filter((plate) => plate === "UMA-SO-VEZ")).toHaveLength(1);
+    expect(mine).not.toContain("FEITA-ONTEM");
+    expect(mine).not.toContain("POR-CHEGAR");
+    expect(await plates(ana)).toContain("SEM-MARCACAO");
+    expect(await plates(ana)).not.toContain("FECHADA");
+
+    expect(await getMechanicJob(context, rui, TODAY, id)).toMatchObject({ plate: "FECHADA", source: "folha" });
+    expect(await getMechanicJob(context, ana, TODAY, id)).toBeNull();
+    const services = await listJobServices(context, await listMechanicJobs(context, rui, TODAY));
+    expect(services.filter((item) => item.job_id === id)).toMatchObject([{ description: "Travões" }]);
+  });
+
+  it("passa para o histórico o que já não tem serviços por fazer", async () => {
+    const { isJobDone, listJobServices, listMechanicHistory, listMechanicJobs } = await import(
+      "@/modules/my-work/repo"
+    );
+    const rita = randomUUID();
+    await run(`INSERT INTO ${table("mechanics")} (id, name) VALUES ($1,'Rita')`, rita);
+    const order = async (plate: string, status: string, service: string, completedAt: string | null, owner = rita) => {
+      const { vehicle } = await appointment(plate, { date: "2026-01-01" });
+      const id = randomUUID();
+      const serviceId = randomUUID();
+      await run(
+        `INSERT INTO ${table("work_orders")}
+          (id, number, customer_id, vehicle_id, mechanic_id, status, received_at, completed_at)
+         VALUES ($1,$2,$3,$4,$5,$6,now(),$7::timestamptz)`,
+        id, `H-${plate}`, customer, vehicle, owner, status, completedAt,
+      );
+      await run(
+        `INSERT INTO ${table("work_order_services")}
+          (id, work_order_id, description, quantity, estimated_minutes, labor_cents, parts_cents,
+           discount_cents, vat_rate, net_cents, vat_cents, total_cents, sort_order, status)
+         VALUES ($1,$2,'Óleo',1,60,0,0,0,23,0,0,0,0,$3)`,
+        serviceId, id, service,
+      );
+      return serviceId;
+    };
+    await order("A-FAZER", "em_execucao", "pendente", null);
+    await order("POR-FECHAR", "em_execucao", "concluido", null);
+    await order("FECHOU-HOJE", "concluida", "concluido", "2027-01-01T10:00:00Z");
+    await order("ANTIGA", "concluida", "concluido", "2026-11-01T10:00:00Z");
+    const helped = await order("AJUDOU", "concluida", "concluido", "2026-10-01T10:00:00Z", ana);
+    await run(
+      `INSERT INTO ${table("work_sessions")}
+        (id, work_order_service_id, mechanic_id, started_at, ended_at, duration_seconds, status)
+       VALUES ($1,$2,$3,now(),now(),900,'concluida')`,
+      randomUUID(), helped, rita,
+    );
+
+    const jobs = await listMechanicJobs(context, rita, TODAY);
+    const services = await listJobServices(context, jobs);
+    expect(jobs.filter((job) => !isJobDone(job, services)).map((job) => job.plate)).toEqual(["A-FAZER"]);
+
+    const history = await listMechanicHistory(context, rita, TODAY);
+    expect(
+      Object.fromEntries(history.map((item) => [item.plate, [item.seconds, item.can_note]])),
+    ).toEqual({
+      "POR-FECHAR": [0, true],
+      "FECHOU-HOJE": [0, true],
+      ANTIGA: [0, false],
+      AJUDOU: [900, false],
+    });
+    expect(history.slice(-3).map((item) => item.plate)).toEqual(["FECHOU-HOJE", "ANTIGA", "AJUDOU"]);
   });
 
   it("ignora um planeamento anterior à data da marcação", async () => {

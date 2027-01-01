@@ -44,16 +44,20 @@ export default async function AuditPage({
         dateSql("l.created_at"),
       ],
     },
-    2,
+    4,
   );
   const logs = await prisma.$queryRawUnsafe<AuditRow[]>(
     `SELECT l.id, l.action, l.entity, l.entity_id, l.created_at, u.name AS user_name
      FROM audit_logs l
      LEFT JOIN users u ON u.id = l.user_id
-     WHERE l.tenant_id = $1::uuid AND ${search.sql}
+     WHERE l.tenant_id = $1::uuid
+       AND (l.workshop_id = $2::uuid OR (l.workshop_id IS NULL AND $3::boolean))
+       AND ${search.sql}
      ORDER BY l.created_at DESC
      LIMIT ${LIST_CAP}`,
     context.tenantId,
+    context.workshopId,
+    context.roleCode === "ADMINISTRADOR",
     ...search.values,
   );
 

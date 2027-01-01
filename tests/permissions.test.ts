@@ -61,13 +61,13 @@ describe("permissões", () => {
     ).toBe(false);
   });
 
-  it("separa receção e execução das folhas de obra", () => {
+  it("deixa a receção executar as folhas pelos mecânicos, mas não o contrário", () => {
     expect(
       hasPermission(ROLE_PERMISSIONS.RECECIONISTA, PERMISSIONS.WORK_ORDERS_WRITE),
     ).toBe(true);
     expect(
       hasPermission(ROLE_PERMISSIONS.RECECIONISTA, PERMISSIONS.WORK_ORDERS_EXECUTE),
-    ).toBe(false);
+    ).toBe(true);
     expect(
       hasPermission(ROLE_PERMISSIONS.MECANICO, PERMISSIONS.WORK_ORDERS_EXECUTE),
     ).toBe(true);

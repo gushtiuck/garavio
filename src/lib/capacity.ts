@@ -347,6 +347,15 @@ export function projectedCapacityLevel(
   return worseLevel(worseLevel(man.level, lifts.level), bayLevel);
 }
 
+/** O mecânico não cabe neste período se o trabalho novo passar as horas dele. */
+export function mechanicWouldOverload(
+  availableMinutes: number,
+  occupiedMinutes: number,
+  extraMinutes: number,
+) {
+  return occupiedMinutes + extraMinutes > Math.max(0, availableMinutes);
+}
+
 export function formatHours(minutes: number) {
   const hours = minutes / 60;
   return `${hours.toLocaleString("pt-PT", {

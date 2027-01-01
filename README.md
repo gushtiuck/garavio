@@ -33,7 +33,7 @@ npm run dev
 
 Abra [http://localhost:3000](http://localhost:3000) e entre com `SEED_ADMIN_EMAIL` e `SEED_ADMIN_PASSWORD`.
 
-As permissões de cada papel estão em `src/lib/permissions.ts` e têm efeito assim que a aplicação é atualizada. Um mecânico só vê a página «O meu trabalho», com os veículos que lhe estão atribuídos para o dia; para isso a conta tem de estar ligada à ficha de mecânico, em Utilizadores. Os schemas das oficinas são atualizados automaticamente quando a aplicação os usa.
+As permissões de cada papel estão em `src/lib/permissions.ts` e têm efeito assim que a aplicação é atualizada. Um mecânico só vê a página «O meu trabalho», com os veículos que lhe estão atribuídos para o dia e todos os que tem na oficina com folha de obra aberta; para isso a conta tem de estar ligada à ficha de mecânico, em Utilizadores. Os schemas das oficinas são atualizados automaticamente quando a aplicação os usa.
 
 ## Docker
 
@@ -145,5 +145,9 @@ As ligações externas, dispositivos TV, chaves da API e testes de SMTP/webhook 
 A receção (`/rececao`) tem uma só pesquisa: matrícula, cliente, telefone ou número da folha. Escolher uma folha ou uma marcação de hoje preenche o cliente, a viatura, o mecânico e as notas. O cliente e a viatura novos criam-se no mesmo ecrã, à mão ou a partir de uma fotografia, e ficam gravados com a folha numa única transação. O mecânico sugerido é o que fica livre mais cedo, contando o horário, as ausências, o planeamento e as folhas que já tem; pode sempre escolher-se outro.
 
 A ficha da viatura abre com o acompanhamento da visita: marcação, chegada, reparação, pronta e entregue. Dali dá-se entrada, contam-se os tempos dos serviços, acrescentam-se notas, conclui-se a folha e regista-se a entrega. A marcação acompanha sempre a folha de obra, sem andar para trás, e cada aviso ao cliente sai uma só vez.
+
+A ficha do mecânico tem um separador com as reparações que lhe estão atribuídas, com os mesmos passos. A receção e a gestão podem ali dar entrada, contar ou registar tempo, acrescentar peças e notas, concluir e entregar, em nome do mecânico.
+
+A ficha do cliente junta, em separadores, os dados, as viaturas, as folhas de obra com os documentos prontos a imprimir, as notas das reparações, os documentos digitalizados e as comunicações.
 
 As estimativas usam a mediana de folhas concluídas e nunca atualizam o catálogo automaticamente. O operador pode sempre ajustar o tempo e o preço sugeridos. A confirmação digital da receção também fica para mais tarde. O email depende da configuração SMTP em Integrações. SMS, WhatsApp e Telegram ficam preparados até existir fornecedor contratado. A consulta externa de matrícula ou VIN fica inativa até existir fornecedor aprovado. A faturação externa também fica indisponível até existir software e credenciais em Integrações. O calendário e o ecrã `/tv` atualizam por WebSocket, com atualização periódica se a ligação falhar. O `/tv` abre na vista semanal (hoje e o próximo dia de serviço em destaque, mais as viaturas prontas para entrega); `/tv?vista=dia` mostra só o dia. As colunas que não cabem no ecrã rodam sozinhas.

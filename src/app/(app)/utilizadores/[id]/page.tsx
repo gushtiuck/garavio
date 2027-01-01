@@ -19,7 +19,10 @@ export default async function EditUserPage({
 
   const { id } = await params;
   const memberships = await prisma.membership.findMany({
-    where: { tenantId: context.tenantId },
+    where: {
+      tenantId: context.tenantId,
+      OR: [{ workshopId: context.workshopId }, { workshopId: null }],
+    },
     include: { user: true, role: true },
   });
   const membership = memberships.find((item) => item.id === id);

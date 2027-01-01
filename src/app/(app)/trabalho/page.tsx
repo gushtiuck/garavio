@@ -3,6 +3,7 @@ import { AddFindingForm } from "@/components/finding-forms";
 import { FreshForm } from "@/components/fresh-form";
 import { NoAccess } from "@/components/list-page";
 import { RealtimeRefresh } from "@/components/realtime-refresh";
+import { TabSheet } from "@/components/tab-sheet";
 import { WorkSessionActions } from "@/components/work-session-actions";
 import {
   appointmentStatusLabel,
@@ -13,7 +14,11 @@ import {
 } from "@/lib/appointments";
 import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 import { requireSessionContext } from "@/lib/session-context";
-import { workOrderServiceStatusLabel } from "@/lib/work-orders";
+import {
+  formatDuration,
+  workOrderServiceStatusLabel,
+  workOrderStatusLabel,
+} from "@/lib/work-orders";
 import {
   formatIsoDatePt,
   periodLabel,
@@ -27,15 +32,24 @@ import {
 import { findMechanicByUserId } from "@/modules/mechanics/repo";
 import { changeMyJobStatusAction } from "@/modules/my-work/actions";
 import {
+  HISTORY_LIMIT,
+  isJobDone,
+  listJobNotes,
   listJobServices,
+  listMechanicHistory,
   listMechanicJobs,
   type JobService,
+  type MechanicHistoryItem,
   type MechanicJob,
 } from "@/modules/my-work/repo";
 
 export const instant = false;
 
-export default async function MyWorkPage() {
+export default async function MyWorkPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ tab?: string }>;
+}) {
   const context = await requireSessionContext();
   if (!hasPermission(context.permissions, PERMISSIONS.MY_WORK)) {
     return <NoAccess>Esta página é só para mecânicos.</NoAccess>;
@@ -52,20 +66,40 @@ export default async function MyWorkPage() {
   }
 
   const today = todayInTimeZone(context.timezone);
-  const jobs = await listMechanicJobs(context, mechanic.id, today);
-  const ids = jobs.map((job) => job.id);
-  const [services, findings] = await Promise.all([
-    listJobServices(context, ids),
-    listFindingsForAppointments(context, ids),
+  const [allJobs, history, { tab }] = await Promise.all([
+    listMechanicJobs(context, mechanic.id, today),
+    listMechanicHistory(context, mechanic.id, today),
+    searchParams,
+  ]);
+  const services = await listJobServices(context, allJobs);
+  const jobs = allJobs.filter((job) => !isJobDone(job, services));
+  // Marcações fechadas hoje sem folha de obra: só se sabem pela própria marcação.
+  const closedBookings = allJobs.filter(
+    (job) =>
+      job.source === "marcacao" &&
+      isJobDone(job, services) &&
+      !history.some((item) => item.appointment_id === job.id),
+  );
+  const booked = jobs.filter((job) => job.source === "marcacao");
+  const [findings, notes] = await Promise.all([
+    listFindingsForAppointments(
+      context,
+      booked.map((job) => job.id),
+    ),
+    listJobNotes(context, jobs),
   ]);
   const groups = [
     {
+      title: "Na oficina",
+      jobs: jobs.filter((job) => job.source === "folha"),
+    },
+    {
       title: "De dias anteriores",
-      jobs: jobs.filter((job) => job.appointment_date < today),
+      jobs: booked.filter((job) => job.appointment_date < today),
     },
     ...(["manha", "tarde"] as const).map((period) => ({
       title: periodLabel(period),
-      jobs: jobs.filter(
+      jobs: booked.filter(
         (job) => job.appointment_date === today && job.period === period,
       ),
     })),
@@ -79,30 +113,115 @@ export default async function MyWorkPage() {
         <p className="mt-1 text-sm text-slate-600">
           {mechanic.name} · {weekdayLabelPt(today)}, {formatIsoDatePt(today)}
         </p>
-        {jobs.length === 0 ? (
-          <p className="mt-3 text-sm text-slate-700">
-            Não tem veículos atribuídos para hoje.
-          </p>
-        ) : null}
       </section>
-      {groups.map((group) => (
-        <section key={group.title} className="space-y-3">
-          <h3 className="px-1 text-base font-semibold">{group.title}</h3>
-          {group.jobs.map((job) => (
-            <JobCard
-              key={job.id}
-              job={job}
-              services={services.filter(
-                (item) => item.appointment_id === job.id,
-              )}
-              findings={findings.filter(
-                (item) => item.appointment_id === job.id,
-              )}
+      <TabSheet
+        label="O meu trabalho"
+        prefix="trabalho"
+        tabs={[
+          { id: "fazer", label: `Por fazer (${jobs.length})` },
+          { id: "historico", label: "Histórico" },
+        ]}
+        initialTab={tab === "historico" ? "historico" : "fazer"}
+        panels={{
+          historico: (
+            <HistoryList
+              items={history}
+              bookings={closedBookings}
+              timeZone={context.timezone}
             />
-          ))}
-        </section>
-      ))}
+          ),
+          fazer: (
+            <div className="space-y-4">
+              {jobs.length === 0 ? (
+                <p className="rounded-3xl bg-white p-5 text-sm text-slate-700 shadow-sm">
+                  Não tem trabalho por fazer.
+                </p>
+              ) : null}
+              {groups.map((group) => (
+                <section key={group.title} className="space-y-3">
+                  <h3 className="px-1 text-base font-semibold">{group.title}</h3>
+                  {group.jobs.map((job) => (
+                    <JobCard
+                      key={job.id}
+                      job={job}
+                      services={services.filter((item) => item.job_id === job.id)}
+                      notes={notes.filter((item) => item.job_id === job.id)}
+                      findings={findings.filter(
+                        (item) => item.appointment_id === job.id,
+                      )}
+                    />
+                  ))}
+                </section>
+              ))}
+            </div>
+          ),
+        }}
+      />
     </div>
+  );
+}
+
+function HistoryList({
+  items,
+  bookings,
+  timeZone,
+}: {
+  items: MechanicHistoryItem[];
+  bookings: MechanicJob[];
+  timeZone: string;
+}) {
+  if (items.length + bookings.length === 0) {
+    return (
+      <p className="rounded-3xl bg-white p-5 text-sm text-slate-700 shadow-sm">
+        Ainda não tem trabalhos concluídos.
+      </p>
+    );
+  }
+  const stamp = new Intl.DateTimeFormat("pt-PT", {
+    dateStyle: "short",
+    timeStyle: "short",
+    timeZone,
+  });
+
+  return (
+    <section className="rounded-3xl bg-white p-5 shadow-sm">
+      <ul className="divide-y divide-slate-100">
+        {bookings.map((job) => (
+          <li key={job.id} className="py-3 text-sm first:pt-0">
+            <p className="text-base font-semibold">{job.plate}</p>
+            <p className="break-words">{job.services || "Sem serviços"}</p>
+            <p className="text-slate-600">{appointmentStatusLabel(job.status)}</p>
+          </li>
+        ))}
+        {items.map((item) => (
+          <li key={item.id} className="space-y-1 py-3 text-sm first:pt-0 last:pb-0">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+              <p className="text-base font-semibold">{item.plate}</p>
+              <p className="text-slate-600">{stamp.format(item.done_at)}</p>
+            </div>
+            <p className="break-words">{item.services || "Sem serviços"}</p>
+            <p className="text-slate-600">
+              {[item.brand, item.model].filter(Boolean).join(" ")} · {item.number}
+              {item.seconds > 0 ? ` · ${formatDuration(item.seconds)} de trabalho` : ""}
+              {item.status === "concluida" ? "" : " · à espera que a receção feche a folha"}
+            </p>
+            {item.can_note ? (
+              <details>
+                <summary className="cursor-pointer font-semibold">Deixar uma nota</summary>
+                <div className="mt-2">
+                  <AddFindingForm appointmentId={item.id} plate={item.plate} />
+                </div>
+              </details>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+      {items.length === HISTORY_LIMIT ? (
+        <p className="mt-3 text-sm text-slate-600">
+          São mostrados os {HISTORY_LIMIT} trabalhos mais recentes.
+        </p>
+      ) : null}
+    </section>
   );
 }
 
@@ -110,12 +229,16 @@ function JobCard({
   job,
   services,
   findings,
+  notes,
 }: {
   job: MechanicJob;
   services: JobService[];
+  notes: { id: string; text: string }[];
   findings: Finding[];
 }) {
-  const steps = isAppointmentStatus(job.status)
+  const fromOrder = job.source === "folha";
+  // O estado de uma folha muda sozinho, com os serviços.
+  const steps = !fromOrder && isAppointmentStatus(job.status)
     ? MECHANIC_STATUSES[job.status]
     : [];
   const urgent = job.priority === "alta" || job.priority === "urgente";
@@ -128,7 +251,9 @@ function JobCard({
           <span
             className={`rounded-full border border-slate-200 px-3 py-1 text-sm font-medium ${statusTone(job.status)}`}
           >
-            {appointmentStatusLabel(job.status)}
+            {fromOrder
+              ? workOrderStatusLabel(job.status)
+              : appointmentStatusLabel(job.status)}
           </span>
         </div>
         <p className="text-sm text-slate-600">
@@ -166,7 +291,10 @@ function JobCard({
       ) : null}
 
       {services.length > 0 ? (
-        <details className="rounded-2xl border border-slate-200 p-3">
+        <details
+          open={fromOrder}
+          className="rounded-2xl border border-slate-200 p-3"
+        >
           <summary className="cursor-pointer text-sm font-semibold">
             Contar o tempo por serviço
           </summary>
@@ -203,6 +331,18 @@ function JobCard({
                     ? "Tratada pela receção"
                     : "Enviada à receção"}
                 </p>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        {notes.length > 0 ? (
+          <ul className="space-y-2">
+            {notes.map((note) => (
+              <li
+                key={note.id}
+                className="rounded-2xl bg-slate-50 p-3 text-sm whitespace-pre-wrap"
+              >
+                {note.text}
               </li>
             ))}
           </ul>

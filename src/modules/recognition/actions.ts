@@ -12,7 +12,8 @@ import {
 } from "@/lib/plate";
 import { PERMISSIONS } from "@/lib/permissions";
 import { requirePermission } from "@/lib/session-context";
-import { emptyToNull } from "@/lib/workshop-db";
+import { emptyToNull, withWorkshopTransaction } from "@/lib/workshop-db";
+import { lockKey } from "@/modules/capture/repo";
 import { getCustomer } from "@/modules/customers/repo";
 import { parseVisualSuggestions } from "@/lib/identification";
 import {
@@ -207,52 +208,63 @@ export async function confirmCreateVehicleAction(formData: FormData) {
     }
   }
 
-  const vehicleId = await insertVehicle(context, input);
   const visual = parseVisualSuggestions(identification.visual_json);
-  await markIdentificationConfirmed(context, {
-    id,
-    plate: input.plate,
-    vin: input.vin,
-    vehicleId,
-    fieldOriginsJson: JSON.stringify({
-      plate: {
-        value: input.plate,
-        source:
-          identification.suggested_plate_source === "ocr" &&
-          identification.suggested_plate_normalized === input.plateNormalized
-            ? "ocr"
-            : "introducao_manual",
-        provisional: false,
-      },
-      vin: input.vin
-        ? { value: input.vin, source: "introducao_manual", provisional: false }
-        : null,
-      brand: input.brand
-        ? {
-            value: input.brand,
-            source:
-              visual?.brand?.value === input.brand
-                ? visual.brand.source
-                : "introducao_manual",
-            provisional: false,
-          }
-        : null,
-      model: input.model
-        ? { value: input.model, source: "introducao_manual", provisional: false }
-        : null,
-      color: input.color
-        ? {
-            value: input.color,
-            source:
-              visual?.color?.value === input.color
-                ? visual.color.source
-                : "introducao_manual",
-            provisional: false,
-          }
-        : null,
-    }),
+  const vehicleId = await withWorkshopTransaction(context, async () => {
+    await lockKey(context, `identificacao:${id}`);
+    const current = await getIdentification(context, id);
+    if (!current || current.status === "confirmada") {
+      return null;
+    }
+    const createdId = await insertVehicle(context, input);
+    await markIdentificationConfirmed(context, {
+      id,
+      plate: input.plate,
+      vin: input.vin,
+      vehicleId: createdId,
+      fieldOriginsJson: JSON.stringify({
+        plate: {
+          value: input.plate,
+          source:
+            identification.suggested_plate_source === "ocr" &&
+            identification.suggested_plate_normalized === input.plateNormalized
+              ? "ocr"
+              : "introducao_manual",
+          provisional: false,
+        },
+        vin: input.vin
+          ? { value: input.vin, source: "introducao_manual", provisional: false }
+          : null,
+        brand: input.brand
+          ? {
+              value: input.brand,
+              source:
+                visual?.brand?.value === input.brand
+                  ? visual.brand.source
+                  : "introducao_manual",
+              provisional: false,
+            }
+          : null,
+        model: input.model
+          ? { value: input.model, source: "introducao_manual", provisional: false }
+          : null,
+        color: input.color
+          ? {
+              value: input.color,
+              source:
+                visual?.color?.value === input.color
+                  ? visual.color.source
+                  : "introducao_manual",
+              provisional: false,
+            }
+          : null,
+      }),
+    });
+    await attachPhotoToVehicle(context, id, createdId);
+    return createdId;
   });
-  await attachPhotoToVehicle(context, id, vehicleId);
+  if (!vehicleId) {
+    return { error: "Esta fotografia já foi usada para criar uma ficha." };
+  }
   await writeAuditLog({
     tenantId: context.tenantId,
     workshopId: context.workshopId,

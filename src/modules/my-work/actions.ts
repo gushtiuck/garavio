@@ -23,7 +23,9 @@ export async function changeMyJobStatusAction(formData: FormData) {
   ) {
     return { error: "O estado deste veículo já mudou. Atualize a página." };
   }
+  if (status === "concluida" || status === "entregue") {
+    return { error: "A viatura só fica pronta quando a folha de obra for concluída." };
+  }
 
-  await applyAppointmentStatus(context, appointment, status);
-  return { ok: true };
+  return applyAppointmentStatus(context, appointment, status);
 }

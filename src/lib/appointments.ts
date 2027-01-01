@@ -38,17 +38,39 @@ export const NEXT_STATUSES: Record<AppointmentStatus, AppointmentStatus[]> = {
   cancelada: [],
 };
 
-/** Estados que o próprio mecânico pode marcar. Receber e entregar é da receção. */
+/** Estados com que uma marcação nova pode nascer. O resto do ciclo vem depois. */
+export const CREATE_APPOINTMENT_STATUSES: AppointmentStatus[] = ["pendente", "confirmada"];
+
+/** Estados que o próprio mecânico pode marcar. Receber, dar como pronta e entregar é da receção. */
 export const MECHANIC_STATUSES: Record<AppointmentStatus, AppointmentStatus[]> = {
   pendente: ["em_execucao"],
   confirmada: ["em_execucao"],
   veiculo_recebido: ["em_execucao"],
-  em_execucao: ["aguarda_pecas", "concluida"],
-  aguarda_pecas: ["em_execucao", "concluida"],
-  concluida: ["em_execucao"],
+  em_execucao: ["aguarda_pecas"],
+  aguarda_pecas: ["em_execucao"],
+  concluida: [],
   entregue: [],
   cancelada: [],
 };
+
+/** Passos que a receção pode marcar à mão, incluindo cancelar enquanto a visita não acabou. */
+export function appointmentManualNext(current: AppointmentStatus): AppointmentStatus[] {
+  if (current === "entregue" || current === "cancelada" || current === "concluida") {
+    return [...NEXT_STATUSES[current]];
+  }
+  return [...NEXT_STATUSES[current], "cancelada"];
+}
+
+export function canManuallyChangeAppointmentStatus(current: string, next: string) {
+  if (!isAppointmentStatus(current) || !isAppointmentStatus(next)) {
+    return false;
+  }
+  return current === next || appointmentManualNext(current).includes(next);
+}
+
+export function isCreateAppointmentStatus(value: string): value is AppointmentStatus {
+  return CREATE_APPOINTMENT_STATUSES.includes(value as AppointmentStatus);
+}
 
 /**
  * O que a folha de obra pode mudar na marcação. Nunca anda para trás: só voltar ao

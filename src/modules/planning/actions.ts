@@ -81,6 +81,10 @@ export async function createWorkScheduleAction(formData: FormData) {
     parsed.data.period,
     parsed.data.durationMinutes,
     formData,
+    {
+      mechanicId: parsed.data.mechanicId,
+      mechanicMinutes: parsed.data.durationMinutes,
+    },
   );
   if (blocked) {
     return blocked;
@@ -135,13 +139,24 @@ export async function updateWorkScheduleAction(formData: FormData) {
   const addedMinutes =
     parsed.data.durationMinutes -
     (sameSlot && previous.status !== "cancelado" ? previous.duration_minutes : 0);
-  if (parsed.data.status !== "cancelado" && addedMinutes > 0) {
+  const mechanicChanged = parsed.data.mechanicId !== previous.mechanic_id;
+  if (
+    parsed.data.status !== "cancelado" &&
+    (addedMinutes > 0 || mechanicChanged || !sameSlot)
+  ) {
     const blocked = await checkWorkPeriod(
       context,
       parsed.data.workDate,
       parsed.data.period,
-      addedMinutes,
+      Math.max(0, addedMinutes),
       formData,
+      {
+        extraJobs: sameSlot ? 0 : 1,
+        mechanicId: parsed.data.mechanicId,
+        mechanicMinutes: parsed.data.durationMinutes,
+        ignoreScheduleId: id,
+        skipWorkshop: sameSlot && addedMinutes <= 0,
+      },
     );
     if (blocked) {
       return blocked;
@@ -183,6 +198,11 @@ export async function moveWorkScheduleAction(formData: FormData) {
       period,
       previous.duration_minutes,
       formData,
+      {
+        mechanicId: previous.mechanic_id,
+        mechanicMinutes: previous.duration_minutes,
+        ignoreScheduleId: id,
+      },
     );
     if (blocked) {
       return blocked;

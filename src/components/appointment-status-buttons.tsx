@@ -5,6 +5,7 @@ import { useState, useTransition } from "react";
 import { runAction, type FormAction } from "@/components/action-runner";
 import {
   APPOINTMENT_STATUSES,
+  appointmentManualNext,
   isAppointmentStatus,
   NEXT_STATUSES,
   statusTone,
@@ -54,6 +55,12 @@ export function AppointmentStatusButtons({
     return null;
   }
   const size = steps ? LARGE : SIZE;
+  const extraStatuses = APPOINTMENT_STATUSES.filter(
+    (item) =>
+      item.value !== "cancelada" &&
+      !NEXT_STATUSES[status].includes(item.value) &&
+      appointmentManualNext(status).includes(item.value),
+  );
 
   function change(next: AppointmentStatus) {
     setAsking(false);
@@ -125,7 +132,7 @@ export function AppointmentStatusButtons({
             {SHORT_LABELS[next]}
           </button>
         ))}
-        {steps ? null : (
+        {!steps && extraStatuses.length > 0 ? (
           <select
             aria-label={`Outro estado para ${plate}`}
             disabled={pending}
@@ -140,15 +147,13 @@ export function AppointmentStatusButtons({
             <option value="">
               {pending ? "A guardar..." : "Outro estado"}
             </option>
-            {APPOINTMENT_STATUSES.filter(
-              (item) => item.value !== status && item.value !== "cancelada",
-            ).map((item) => (
+            {extraStatuses.map((item) => (
               <option key={item.value} value={item.value}>
                 {SHORT_LABELS[item.value]}
               </option>
             ))}
           </select>
-        )}
+        ) : null}
       </div>
       {error ? (
         <p

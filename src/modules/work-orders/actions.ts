@@ -22,6 +22,7 @@ import {
   findOpenSessionForService,
   getWorkOrder,
   getWorkOrderService,
+  insertFinishedWorkSession,
   insertWorkOrderDamage,
   insertWorkOrderEvent,
   insertWorkOrderPart,
@@ -41,6 +42,7 @@ function refreshWorkOrders(id?: string) {
   revalidatePath("/rececao");
   revalidatePath("/painel");
   revalidatePath("/trabalho");
+  revalidatePath("/mecanicos/[id]", "page");
   if (id) {
     revalidatePath(`/folhas/${id}`);
   }
@@ -136,7 +138,11 @@ async function ownMechanic(
 ) {
   if (hasPermission(context.permissions, PERMISSIONS.WORK_ORDERS_READ)) return null;
   const workOrder = await getWorkOrder(context, workOrderId);
-  const own = await requireOwnJob(context, workOrder?.appointment_id ?? null);
+  const own = await requireOwnJob(
+    context,
+    workOrder?.id ?? null,
+    workOrder?.appointment_id ?? null,
+  );
   return "error" in own ? { error: own.error } : { id: own.mechanic.id };
 }
 
@@ -243,6 +249,66 @@ export async function pauseWorkSessionAction(formData: FormData) {
   return { ok: true };
 }
 
+async function getRequestedMechanic(
+  context: Awaited<ReturnType<typeof requirePermission>>,
+  value: FormDataEntryValue | null,
+) {
+  const id = emptyToNull(value);
+  return id ? getMechanic(context, id) : null;
+}
+
+const MAX_LOGGED_MINUTES = 24 * 60;
+
+/** Tempo que o mecânico fez sem o contar, registado depois por quem gere as folhas. */
+export async function logWorkTimeAction(formData: FormData) {
+  const context = await requirePermission(PERMISSIONS.WORK_ORDERS_EXECUTE);
+  if (!hasPermission(context.permissions, PERMISSIONS.WORK_ORDERS_WRITE)) {
+    return { error: "Não tem permissão para registar tempo por outra pessoa." };
+  }
+  const service = await getWorkOrderService(context, String(formData.get("serviceId") ?? ""));
+  if (!service) return { error: "Serviço da folha não encontrado." };
+  const workOrder = await getWorkOrder(context, service.work_order_id);
+  if (!workOrder || !isWorkOrderOpen(workOrder.status) || workOrder.status === "aberta") {
+    return { error: "A folha de obra não permite registar tempo." };
+  }
+  if (service.status === "concluido") return { error: "Este serviço já está concluído." };
+  const minutes = Number(String(formData.get("minutes") ?? "").trim());
+  if (!Number.isInteger(minutes) || minutes < 1 || minutes > MAX_LOGGED_MINUTES) {
+    return { error: "Indique os minutos, entre 1 e 1440." };
+  }
+  const mechanic = await getRequestedMechanic(context, formData.get("mechanicId"));
+  if (!mechanic) return { error: "Escolha o mecânico que fez o trabalho." };
+  if (await findOpenSessionForService(context, service.id)) {
+    return { error: "Este serviço está a contar tempo. Pause-o primeiro." };
+  }
+
+  await insertFinishedWorkSession(context, {
+    serviceId: service.id,
+    mechanicId: mechanic.id,
+    minutes,
+  });
+  const actual = await refreshServiceMinutes(context, service.id);
+  await updateWorkOrderServiceStatus(context, service.id, {
+    status: "pausado",
+    mechanicId: mechanic.id,
+    actualMinutes: actual.minutes,
+    actualSeconds: actual.seconds,
+  });
+  if (workOrder.status === "recebida") {
+    await updateWorkOrderStatus(context, workOrder.id, "pausada");
+    await followWorkOrder(context, workOrder.appointment_id, "em_execucao");
+  }
+  await insertWorkOrderEvent(
+    context,
+    workOrder.id,
+    "folha.tempo",
+    `${service.description}: ${minutes} min de ${mechanic.name}`,
+  );
+  await audit(context, "work_order.time.add", workOrder.id);
+  refreshWorkOrders(workOrder.id);
+  return { ok: true };
+}
+
 export async function completeWorkServiceAction(formData: FormData) {
   const context = await requirePermission(PERMISSIONS.WORK_ORDERS_EXECUTE);
   const serviceId = String(formData.get("serviceId") ?? "");
@@ -257,9 +323,15 @@ export async function completeWorkServiceAction(formData: FormData) {
   if (session) {
     await closeWorkSession(context, session.id, "concluida");
   }
+  // Concluído sem se ter contado tempo: fica em nome de quem o fez.
+  const mechanic =
+    own || service.mechanic_id
+      ? null
+      : await getRequestedMechanic(context, formData.get("mechanicId"));
   const actual = await refreshServiceMinutes(context, service.id);
   await updateWorkOrderServiceStatus(context, service.id, {
     status: "concluido",
+    mechanicId: own?.id ?? mechanic?.id,
     actualMinutes: actual.minutes,
     actualSeconds: actual.seconds,
   });

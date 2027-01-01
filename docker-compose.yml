@@ -50,6 +50,20 @@ services:
       timeout: 5s
       retries: 10
 
+  # Caixa de correio de testes: recebe os emails sem os enviar. http://localhost:8025
+  # Para a usar, o servidor SMTP da oficina é «mailpit», porta 1025, sem segurança.
+  mailpit:
+    image: axllent/mailpit
+    restart: unless-stopped
+    environment:
+      MP_DATABASE: /data/mailpit.db
+    ports:
+      - "1025:1025"
+      - "8025:8025"
+    volumes:
+      - garavio_mailpit:/data
+
 volumes:
   garavio_pg:
   garavio_files:
+  garavio_mailpit:

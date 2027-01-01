@@ -168,7 +168,18 @@ async function receive(context: SessionContext, input: ReceptionInput) {
     if (appointment.vehicle_id !== vehicleId || appointment.customer_id !== customerId) {
       throw new ReceptionError("A marcação não corresponde ao cliente e à viatura.");
     }
+    if (["cancelada", "concluida", "entregue"].includes(appointment.status)) {
+      throw new ReceptionError("Esta marcação já não pode receber a viatura.");
+    }
   }
+  if (
+    order?.appointment_id &&
+    input.appointmentId &&
+    order.appointment_id !== input.appointmentId
+  ) {
+    throw new ReceptionError("Esta folha já está ligada a outra marcação.");
+  }
+  const appointmentId = input.appointmentId ?? order?.appointment_id ?? null;
 
   let workOrderId = order?.id ?? null;
   const notes = input.notes.trim() || null;
@@ -186,7 +197,7 @@ async function receive(context: SessionContext, input: ReceptionInput) {
       await insertWorkOrder(context, {
         customerId,
         vehicleId,
-        appointmentId: input.appointmentId,
+        appointmentId,
         quoteId: null,
         notes,
         services: built.lines,
@@ -197,7 +208,7 @@ async function receive(context: SessionContext, input: ReceptionInput) {
 
   await recordVehicleMileage(context, vehicleId, mileageIn);
   await updateWorkOrderReception(context, workOrderId, {
-    appointmentId: input.appointmentId,
+    appointmentId,
     mechanicId: input.mechanicId,
     mileageIn,
     receivedAt: input.receivedAt,
@@ -207,7 +218,7 @@ async function receive(context: SessionContext, input: ReceptionInput) {
     notes,
   });
   await insertWorkOrderEvent(context, workOrderId, "folha.receber", `Entrada com ${mileageIn} km`);
-  return { customerId, vehicleId, workOrderId, created, ownerChanged };
+  return { customerId, vehicleId, workOrderId, created, ownerChanged, appointmentId };
 }
 
 async function createCustomer(

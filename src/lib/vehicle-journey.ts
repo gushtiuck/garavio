@@ -11,11 +11,14 @@ export type JourneyStep = (typeof JOURNEY_STEPS)[number]["id"];
 
 export type JourneyAppointment = {
   id: string;
+  vehicleId: string;
   date: string;
   period: string;
   status: string;
   customerId: string;
   mechanicId: string | null;
+  /** Quem o planeamento tem para o trabalho, do dia da marcação em diante. */
+  plannedMechanicIds: string[];
   notes: string | null;
   services: { serviceId: string | null; name: string }[];
 };
@@ -35,6 +38,7 @@ export type JourneyService = {
 
 export type JourneyOrder = {
   id: string;
+  vehicleId: string;
   number: string;
   status: string;
   appointmentId: string | null;
@@ -143,6 +147,32 @@ export function openVisits(
         (rank(left) === 3 ? 1 : -1) *
           (left.appointment?.date ?? "").localeCompare(right.appointment?.date ?? ""),
     );
+}
+
+/** A visita pedida. Ao dar entrada, a marcação passa a folha e muda de identificador. */
+export function findVisit(visits: readonly Visit[], id: string | undefined) {
+  return id
+    ? visits.find((visit) => visit.id === id || visit.appointment?.id === id)
+    : undefined;
+}
+
+/**
+ * Se a visita é trabalho deste mecânico. O responsável é o da folha; sem ele, o do
+ * planeamento; sem ele, o da marcação. Um serviço por acabar também conta.
+ */
+export function isMechanicVisit({ order, appointment }: Visit, mechanicId: string) {
+  if (
+    order?.services.some(
+      (item) => item.mechanicId === mechanicId && item.status !== "concluido",
+    )
+  ) {
+    return true;
+  }
+  if (order?.mechanicId) return order.mechanicId === mechanicId;
+  if (appointment?.plannedMechanicIds.length) {
+    return appointment.plannedMechanicIds.includes(mechanicId);
+  }
+  return appointment?.mechanicId === mechanicId;
 }
 
 /** Serviços feitos e tempo gasto, contando o que está a decorrer. */

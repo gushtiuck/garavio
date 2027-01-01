@@ -213,6 +213,60 @@ export async function updateWorkOrderDetails(
   );
 }
 
+export type TvWorkOrderItem = {
+  id: string;
+  appointment_id: string | null;
+  appointment_status: string | null;
+  status: string;
+  received_at: Date | string | null;
+  completed_at: Date | string | null;
+  delivered_at: Date | string | null;
+  estimated_minutes: number;
+  plate: string;
+  brand: string | null;
+  model: string | null;
+  mechanic_name: string | null;
+  services: string;
+};
+
+/** Folhas já recebidas e ainda na oficina, incluindo as que entraram sem marcação. */
+export async function listTvWorkOrders(context: {
+  workshopId: string;
+  schemaName: string;
+}) {
+  const db = await withWorkshopSchema(context);
+  return db.query<TvWorkOrderItem>(
+    `SELECT w.id,
+            w.appointment_id,
+            a.status AS appointment_status,
+            w.status,
+            w.received_at,
+            w.completed_at,
+            w.delivered_at,
+            COALESCE((
+              SELECT SUM(s.estimated_minutes)::int
+              FROM ${db.table("work_order_services")} s
+              WHERE s.work_order_id = w.id
+            ), 0) AS estimated_minutes,
+            v.plate,
+            v.brand,
+            v.model,
+            m.name AS mechanic_name,
+            COALESCE((
+              SELECT string_agg(s.description, ', ' ORDER BY s.sort_order)
+              FROM ${db.table("work_order_services")} s
+              WHERE s.work_order_id = w.id
+            ), '') AS services
+     FROM ${db.table("work_orders")} w
+     JOIN ${db.table("vehicles")} v ON v.id = w.vehicle_id
+     LEFT JOIN ${db.table("mechanics")} m ON m.id = w.mechanic_id
+     LEFT JOIN ${db.table("appointments")} a ON a.id = w.appointment_id
+     WHERE w.delivered_at IS NULL
+       AND w.status <> 'aberta'
+     ORDER BY w.received_at NULLS LAST, v.plate`,
+  );
+}
+
 export async function listOpenWorkOrders(context: SessionContext) {
   const db = await withWorkshopSchema(context);
   return db.query<WorkOrderListItem>(
@@ -238,6 +292,19 @@ export async function listWorkOrdersByVehicle(
      WHERE w.vehicle_id = $1
      ORDER BY COALESCE(w.completed_at, w.received_at, w.created_at) DESC`,
     vehicleId,
+  );
+}
+
+export async function listWorkOrdersByAppointment(
+  context: { workshopId: string; schemaName: string },
+  appointmentId: string,
+) {
+  const db = await withWorkshopSchema(context);
+  return db.query<WorkOrderRecord>(
+    `SELECT * FROM ${db.table("work_orders")}
+     WHERE appointment_id = $1
+     ORDER BY created_at`,
+    appointmentId,
   );
 }
 
@@ -609,6 +676,23 @@ export async function insertWorkSession(
     input.mechanicId,
   );
   return id;
+}
+
+/** Uma sessão já acabada agora, com a duração indicada. */
+export async function insertFinishedWorkSession(
+  context: SessionContext,
+  input: { serviceId: string; mechanicId: string; minutes: number },
+) {
+  const db = await withWorkshopSchema(context);
+  await db.execute(
+    `INSERT INTO ${db.table("work_sessions")}
+      (id, work_order_service_id, mechanic_id, started_at, ended_at, duration_seconds, status)
+     VALUES ($1,$2,$3,now() - make_interval(mins => $4::int),now(),$4::int * 60,'concluida')`,
+    randomUUID(),
+    input.serviceId,
+    input.mechanicId,
+    input.minutes,
+  );
 }
 
 export async function closeWorkSession(

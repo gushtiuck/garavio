@@ -1,6 +1,7 @@
 import type { SessionContext } from "@/lib/session-context";
 import { withWorkshopSchema } from "@/lib/workshop-db";
 import { toIsoDate } from "@/lib/workshop-time";
+import { NOTE_ACTION } from "@/modules/vehicles/journey";
 
 type WorkshopRef = Pick<
   SessionContext,
@@ -8,7 +9,10 @@ type WorkshopRef = Pick<
 >;
 
 export type MechanicJob = {
+  /** Da marcação ou, quando o trabalho vem só da folha de obra, da folha. */
   id: string;
+  source: "marcacao" | "folha";
+  vehicle_id: string;
   appointment_date: string;
   period: string;
   status: string;
@@ -24,10 +28,82 @@ export type MechanicJob = {
 
 export type JobService = {
   id: string;
-  appointment_id: string;
+  job_id: string;
   description: string;
   status: string;
 };
+
+/**
+ * O trabalho de um mecânico: as marcações de hoje e as folhas de obra que tem
+ * abertas. Uma viatura na oficina aparece sempre, mesmo sem marcação ou com a
+ * marcação noutro dia ou já fechada.
+ */
+export async function listMechanicJobs(
+  context: WorkshopRef,
+  mechanicId: string,
+  today: string,
+): Promise<MechanicJob[]> {
+  const [booked, orders] = await Promise.all([
+    listAppointmentJobs(context, mechanicId, today),
+    listOrderJobs(context, mechanicId, today),
+  ]);
+  return [
+    ...orders
+      .filter(
+        (order) =>
+          !booked.some(
+            (job) =>
+              job.id === order.appointment_id && job.vehicle_id === order.vehicle_id,
+          ),
+      )
+      .map((order) => order.job),
+    ...booked,
+  ];
+}
+
+/** Folhas já recebidas e por concluir, ou concluídas hoje, a cargo do mecânico. */
+async function listOrderJobs(
+  context: WorkshopRef,
+  mechanicId: string,
+  today: string,
+  workOrderId: string | null = null,
+) {
+  const db = await withWorkshopSchema(context);
+  const services = db.table("work_order_services");
+  const rows = await db.query<
+    Omit<MechanicJob, "source" | "priority"> & { appointment_id: string | null }
+  >(
+    `SELECT w.id, w.appointment_id, w.vehicle_id, w.status, w.notes,
+            v.plate, v.brand, v.model, v.color,
+            to_char(COALESCE(w.received_at, w.created_at) AT TIME ZONE $4, 'YYYY-MM-DD') AS appointment_date,
+            'manha' AS period,
+            COALESCE((SELECT sum(s.estimated_minutes)::int FROM ${services} s
+                      WHERE s.work_order_id = w.id), 0) AS estimated_minutes,
+            COALESCE((SELECT string_agg(s.description, ', ' ORDER BY s.sort_order, s.description)
+                      FROM ${services} s WHERE s.work_order_id = w.id), '') AS services
+     FROM ${db.table("work_orders")} w
+     JOIN ${db.table("vehicles")} v ON v.id = w.vehicle_id
+     LEFT JOIN ${db.table("appointments")} a ON a.id = w.appointment_id
+     WHERE ($3::uuid IS NULL OR w.id = $3::uuid)
+       AND (w.status NOT IN ('aberta', 'concluida')
+            OR (w.status = 'concluida'
+                AND (w.completed_at AT TIME ZONE $4)::date = $2::date))
+       AND (COALESCE(w.mechanic_id, a.preferred_mechanic_id) = $1::uuid
+            OR EXISTS (SELECT 1 FROM ${services} s
+                       WHERE s.work_order_id = w.id AND s.mechanic_id = $1::uuid
+                         AND s.status <> 'concluido'))
+     ORDER BY (w.status = 'concluida'), w.received_at, v.plate`,
+    mechanicId,
+    today,
+    workOrderId,
+    context.timezone,
+  );
+  return rows.map(({ appointment_id, ...row }) => ({
+    appointment_id,
+    vehicle_id: row.vehicle_id,
+    job: { ...row, priority: "normal", source: "folha" as const },
+  }));
+}
 
 /**
  * Veículos que um mecânico tem para hoje: os marcados ou planeados para o dia e
@@ -37,7 +113,7 @@ export type JobService = {
  * o da marcação. Um planeamento anterior à data da marcação ficou desatualizado e
  * não conta. Quem tem um serviço da folha por acabar também vê o veículo.
  */
-export async function listMechanicJobs(
+async function listAppointmentJobs(
   context: WorkshopRef,
   mechanicId: string,
   today: string,
@@ -47,9 +123,9 @@ export async function listMechanicJobs(
   const schedules = db.table("work_schedules");
   const workOrders = db.table("work_orders");
   const rows = await db.query<
-    Omit<MechanicJob, "appointment_date"> & { appointment_date: Date | string }
+    Omit<MechanicJob, "appointment_date" | "source"> & { appointment_date: Date | string }
   >(
-    `SELECT a.id, a.appointment_date, a.period, a.status, a.priority,
+    `SELECT a.id, a.vehicle_id, a.appointment_date, a.period, a.status, a.priority,
             a.estimated_minutes, a.notes, v.plate, v.brand, v.model, v.color,
             COALESCE((SELECT string_agg(s.name, ', ' ORDER BY s.name)
                       FROM ${db.table("appointment_services")} s
@@ -101,6 +177,7 @@ export async function listMechanicJobs(
   );
   return rows.map((row) => ({
     ...row,
+    source: "marcacao" as const,
     appointment_date: toIsoDate(row.appointment_date),
   }));
 }
@@ -109,32 +186,118 @@ export async function getMechanicJob(
   context: WorkshopRef,
   mechanicId: string,
   today: string,
-  appointmentId: string,
-) {
-  if (!/^[0-9a-f-]{36}$/i.test(appointmentId)) return null;
-  const jobs = await listMechanicJobs(
-    context,
-    mechanicId,
-    today,
-    appointmentId,
-  );
-  return jobs[0] ?? null;
+  /** Da marcação ou da folha de obra. */
+  id: string,
+): Promise<MechanicJob | null> {
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
+  const [booked, orders] = await Promise.all([
+    listAppointmentJobs(context, mechanicId, today, id),
+    listOrderJobs(context, mechanicId, today, id),
+  ]);
+  return booked[0] ?? orders[0]?.job ?? null;
 }
 
 /** Serviços das folhas já recebidas e por concluir, para contar o tempo. */
 export async function listJobServices(
   context: WorkshopRef,
-  appointmentIds: string[],
+  jobs: Pick<MechanicJob, "id" | "source">[],
 ) {
-  if (appointmentIds.length === 0) return [];
+  if (jobs.length === 0) return [];
+  const ids = (source: MechanicJob["source"]) =>
+    jobs.filter((job) => job.source === source).map((job) => job.id);
   const db = await withWorkshopSchema(context);
   return db.query<JobService>(
-    `SELECT s.id, w.appointment_id, s.description, s.status
+    `SELECT s.id, s.description, s.status,
+            CASE WHEN w.id = ANY($2::uuid[]) THEN w.id ELSE w.appointment_id END AS job_id
      FROM ${db.table("work_order_services")} s
      JOIN ${db.table("work_orders")} w ON w.id = s.work_order_id
-     WHERE w.appointment_id = ANY($1::uuid[])
+     WHERE (w.appointment_id = ANY($1::uuid[]) OR w.id = ANY($2::uuid[]))
        AND w.status NOT IN ('aberta', 'concluida')
      ORDER BY w.created_at, s.sort_order, s.description`,
-    appointmentIds,
+    ids("marcacao"),
+    ids("folha"),
+  );
+}
+
+/** Notas já escritas nas folhas, da mais antiga para a mais recente. */
+export async function listJobNotes(context: WorkshopRef, jobs: MechanicJob[]) {
+  const ids = jobs.filter((job) => job.source === "folha").map((job) => job.id);
+  if (ids.length === 0) return [];
+  const db = await withWorkshopSchema(context);
+  return db.query<{ id: string; job_id: string; text: string }>(
+    `SELECT id, work_order_id AS job_id, details AS text
+     FROM ${db.table("work_order_events")}
+     WHERE work_order_id = ANY($1::uuid[]) AND action = $2 AND details IS NOT NULL
+     ORDER BY created_at`,
+    ids,
+    NOTE_ACTION,
+  );
+}
+
+/** Se o mecânico já não tem nada a fazer: viatura pronta ou serviços todos feitos. */
+export function isJobDone(job: Pick<MechanicJob, "id" | "status">, services: JobService[]) {
+  if (job.status === "concluida" || job.status === "entregue") return true;
+  const own = services.filter((item) => item.job_id === job.id);
+  return own.length > 0 && own.every((item) => item.status === "concluido");
+}
+
+export type MechanicHistoryItem = {
+  id: string;
+  appointment_id: string | null;
+  number: string;
+  status: string;
+  plate: string;
+  brand: string | null;
+  model: string | null;
+  services: string;
+  done_at: Date;
+  /** Tempo contado a este mecânico. */
+  seconds: number;
+  /** Ainda pode deixar notas: é o responsável e a folha está aberta ou fechou hoje. */
+  can_note: boolean;
+};
+
+export const HISTORY_LIMIT = 50;
+
+/** Folhas em que o mecânico trabalhou e onde já não há serviços por fazer. */
+export async function listMechanicHistory(
+  context: WorkshopRef,
+  mechanicId: string,
+  today: string,
+) {
+  const db = await withWorkshopSchema(context);
+  const services = db.table("work_order_services");
+  const sessions = db.table("work_sessions");
+  return db.query<MechanicHistoryItem>(
+    `SELECT w.id, w.appointment_id, w.number, w.status, v.plate, v.brand, v.model,
+            COALESCE((SELECT string_agg(s.description, ', ' ORDER BY s.sort_order, s.description)
+                      FROM ${services} s WHERE s.work_order_id = w.id), '') AS services,
+            COALESCE(w.completed_at, t.last_at, w.updated_at) AS done_at,
+            COALESCE(t.seconds, 0)::int AS seconds,
+            COALESCE(COALESCE(w.mechanic_id, a.preferred_mechanic_id) = $1::uuid, false)
+              AND (w.status <> 'concluida'
+                   OR COALESCE((w.completed_at AT TIME ZONE $3)::date = $2::date, false)) AS can_note
+     FROM ${db.table("work_orders")} w
+     JOIN ${db.table("vehicles")} v ON v.id = w.vehicle_id
+     LEFT JOIN ${db.table("appointments")} a ON a.id = w.appointment_id
+     LEFT JOIN LATERAL (
+       SELECT max(x.ended_at) AS last_at, sum(x.duration_seconds) AS seconds
+       FROM ${sessions} x JOIN ${services} s ON s.id = x.work_order_service_id
+       WHERE s.work_order_id = w.id AND x.mechanic_id = $1::uuid
+     ) t ON true
+     WHERE (w.status = 'concluida'
+            OR (w.status <> 'aberta'
+                AND EXISTS (SELECT 1 FROM ${services} s WHERE s.work_order_id = w.id)
+                AND NOT EXISTS (SELECT 1 FROM ${services} s
+                                WHERE s.work_order_id = w.id AND s.status <> 'concluido')))
+       AND (COALESCE(w.mechanic_id, a.preferred_mechanic_id) = $1::uuid
+            OR t.last_at IS NOT NULL
+            OR EXISTS (SELECT 1 FROM ${services} s
+                       WHERE s.work_order_id = w.id AND s.mechanic_id = $1::uuid))
+     ORDER BY done_at DESC, w.number DESC
+     LIMIT ${HISTORY_LIMIT}`,
+    mechanicId,
+    today,
+    context.timezone,
   );
 }

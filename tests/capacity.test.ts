@@ -3,6 +3,7 @@ import {
   availableMinutesForPeriod,
   buildCapacitySnapshot,
   computeWorkshopPeriodCapacity,
+  mechanicWouldOverload,
   projectedCapacityLevel,
 } from "@/lib/capacity";
 
@@ -152,5 +153,11 @@ describe("capacidade da oficina", () => {
 
     expect(snapshot.availableMinutes).toBe(0);
     expect(snapshot.warnings[0]).toMatch(/dia de serviço/);
+  });
+
+  it("recusa o mesmo mecânico quando o trabalho passa as horas dele", () => {
+    expect(mechanicWouldOverload(240, 180, 60)).toBe(false);
+    expect(mechanicWouldOverload(240, 180, 90)).toBe(true);
+    expect(mechanicWouldOverload(0, 0, 30)).toBe(true);
   });
 });

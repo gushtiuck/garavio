@@ -10,6 +10,7 @@ import {
 } from "@/modules/appointments/repo";
 import { notifyOperationalEvent } from "@/modules/communications/service";
 import { cancelWorkSchedulesForAppointment } from "@/modules/planning/repo";
+import { listWorkOrdersByAppointment } from "@/modules/work-orders/repo";
 
 /** Estados que avisam o cliente. */
 const STATUS_EVENTS = {
@@ -26,6 +27,34 @@ export function refreshBoards() {
   revalidatePath("/tv");
 }
 
+/**
+ * Pronto e entregue só avançam quando a folha de obra já o permite.
+ * Sem folha, a entrega ainda pode fechar uma marcação que já estava concluída.
+ */
+export async function appointmentHandoverBlock(
+  context: SessionContext,
+  appointmentId: string,
+  next: AppointmentStatus,
+) {
+  if (next !== "concluida" && next !== "entregue") {
+    return null;
+  }
+  const orders = await listWorkOrdersByAppointment(context, appointmentId);
+  if (next === "concluida") {
+    if (orders.length === 0) {
+      return "Conclua a folha de obra para avisar que a viatura está pronta.";
+    }
+    if (orders.some((order) => order.status !== "concluida")) {
+      return "A folha de obra ainda está aberta. Conclua-a antes de marcar a viatura como pronta.";
+    }
+    return null;
+  }
+  if (orders.some((order) => !order.delivered_at)) {
+    return "Registe a entrega na folha de obra.";
+  }
+  return null;
+}
+
 /** Muda o estado, avisa o cliente se for caso disso e atualiza os quadros. */
 export async function applyAppointmentStatus(
   context: SessionContext,
@@ -35,7 +64,10 @@ export async function applyAppointmentStatus(
   { notify = true }: { notify?: boolean } = {},
 ) {
   const { id } = appointment;
-  await updateAppointmentStatus(context, id, status);
+  const updated = await updateAppointmentStatus(context, id, status, appointment.status);
+  if (updated === 0) {
+    return { error: "O estado desta marcação já mudou. Atualize a página." };
+  }
   if (status === "cancelada") {
     await cancelWorkSchedulesForAppointment(context, id);
   }
@@ -66,6 +98,7 @@ export async function applyAppointmentStatus(
   publishWorkshopChange(context.workshopId);
   refreshBoards();
   revalidatePath(`/marcacoes/${id}`);
+  return { ok: true as const };
 }
 
 /** A marcação acompanha a folha de obra, sempre para a frente. Devolve o estado que tinha. */

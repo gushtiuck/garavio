@@ -36,7 +36,7 @@ export async function receiveVehicleAction(
     return { error: "Não foi possível gravar. Nada ficou criado: tente de novo." };
   }
 
-  const { customerId, vehicleId, workOrderId, created, ownerChanged } = result;
+  const { customerId, vehicleId, workOrderId, created, ownerChanged, appointmentId } = result;
   for (const [applies, action, entity, entityId] of [
     [created.customer, "customer.create", "customer", customerId],
     [created.vehicle, "vehicle.create", "vehicle", vehicleId],
@@ -54,7 +54,7 @@ export async function receiveVehicleAction(
       entityId,
     });
   }
-  await followWorkOrder(context, input.appointmentId, "veiculo_recebido");
+  await followWorkOrder(context, appointmentId, "veiculo_recebido");
   if (input.captureId) {
     const formData = new FormData();
     formData.set("captureId", input.captureId);

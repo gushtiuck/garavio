@@ -10,7 +10,7 @@ import { buildQuotePdf } from "@/modules/quotes/pdf";
 import { getQuote, listQuoteLines, updateQuoteStatus } from "@/modules/quotes/repo";
 
 export async function GET(
-  _request: Request,
+  request: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
   const context = await getSessionContext();
@@ -67,10 +67,12 @@ export async function GET(
     lines,
   });
 
+  // Com `abrir`, o PDF abre no browser, pronto a imprimir, em vez de descarregar.
+  const disposition = new URL(request.url).searchParams.has("abrir") ? "inline" : "attachment";
   return new NextResponse(new Uint8Array(pdf), {
     headers: {
       "Content-Type": "application/pdf",
-      "Content-Disposition": `attachment; filename="${quote.number}.pdf"`,
+      "Content-Disposition": `${disposition}; filename="${quote.number}.pdf"`,
     },
   });
 }

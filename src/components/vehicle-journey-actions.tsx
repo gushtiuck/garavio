@@ -12,7 +12,9 @@ import { workOrderServiceStatusLabel } from "@/lib/work-orders";
 import { receiveVehicleAction } from "@/modules/reception/actions";
 import {
   addWorkOrderNoteAction,
+  addWorkOrderPartAction,
   completeWorkServiceAction,
+  logWorkTimeAction,
   pauseWorkSessionAction,
   startWorkSessionAction,
 } from "@/modules/work-orders/actions";
@@ -302,7 +304,7 @@ export function RepairServices({
                 >
                   {workOrderServiceStatusLabel(item.status)}
                 </span>
-                {item.runningBy ? ` ${item.runningBy}` : ""}
+                {` ${item.runningBy ?? mechanics.find((one) => one.id === item.mechanicId)?.name ?? ""}`}
               </p>
             </div>
             {canExecute && item.status !== "concluido" ? (
@@ -332,7 +334,9 @@ export function RepairServices({
                   type="button"
                   disabled={pending}
                   aria-label={`Concluir ${item.description}`}
-                  onClick={() => run(completeWorkServiceAction, { serviceId: item.id })}
+                  onClick={() => 
+                    run(completeWorkServiceAction, { serviceId: item.id, mechanicId })
+                  }
                   className={SECONDARY}
                 >
                   Concluir
@@ -343,7 +347,117 @@ export function RepairServices({
         ))}
       </ul>
       <ErrorText>{error}</ErrorText>
+      {canExecute && toStart ? (
+        <WorkTimeForm
+          services={services.filter((item) => ["pendente", "pausado"].includes(item.status))}
+          mechanicId={mechanicId}
+        />
+      ) : null}
     </div>
+  );
+}
+
+/** Tempo que ninguém contou na altura. */
+function WorkTimeForm({
+  services,
+  mechanicId,
+}: {
+  services: JourneyService[];
+  mechanicId: string;
+}) {
+  const { run, pending, error } = useJourneyAction();
+  const [chosen, setChosen] = useState("");
+  const [minutes, setMinutes] = useState("");
+  const serviceId = services.some((item) => item.id === chosen) ? chosen : services[0]!.id;
+
+  return (
+    <details className="mt-2 border-t border-slate-100 pt-3">
+      <summary className="cursor-pointer text-sm font-semibold">Registar tempo já feito</summary>
+      <form
+        className="mt-3 flex flex-wrap items-end gap-2"
+        onSubmit={(event) => {
+          event.preventDefault();
+          run(logWorkTimeAction, { serviceId, mechanicId, minutes }, () => setMinutes(""));
+        }}
+      >
+        <label className="min-w-0 flex-1 basis-56 text-sm font-medium text-slate-700">
+          Serviço
+          <select
+            value={serviceId}
+            onChange={(event) => setChosen(event.target.value)}
+            className={INPUT}
+          >
+            {services.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.description}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="w-32 text-sm font-medium text-slate-700">
+          Minutos
+          <input
+            value={minutes}
+            onChange={(event) => setMinutes(event.target.value)}
+            inputMode="numeric"
+            autoComplete="off"
+            className={INPUT}
+          />
+        </label>
+        <button
+          type="submit"
+          disabled={pending || !mechanicId || !minutes.trim()}
+          className={SECONDARY}
+        >
+          {pending ? "A guardar..." : "Registar tempo"}
+        </button>
+      </form>
+      <ErrorText>{error}</ErrorText>
+    </details>
+  );
+}
+
+const EMPTY_PART = { description: "", quantity: "1", unitPrice: "", vatRate: "23" };
+
+export function PartForm({ workOrderId }: { workOrderId: string }) {
+  const { run, pending, error } = useJourneyAction();
+  const [part, setPart] = useState(EMPTY_PART);
+  const field = (name: keyof typeof EMPTY_PART, label: string, width: string) => (
+    <label className={`text-sm font-medium text-slate-700 ${width}`}>
+      {label}
+      <input
+        value={part[name]}
+        onChange={(event) => setPart({ ...part, [name]: event.target.value })}
+        inputMode={name === "description" ? "text" : "decimal"}
+        autoComplete="off"
+        className={INPUT}
+      />
+    </label>
+  );
+
+  return (
+    <form
+      className="mt-3"
+      onSubmit={(event) => {
+        event.preventDefault();
+        run(addWorkOrderPartAction, { workOrderId, ...part }, () => setPart(EMPTY_PART));
+      }}
+    >
+      <div className="flex flex-wrap items-end gap-2">
+        {field("description", "Peça", "min-w-0 flex-1 basis-56")}
+        {field("quantity", "Quantidade", "w-28")}
+        {field("unitPrice", "Preço (€)", "w-28")}
+        {field("vatRate", "IVA (%)", "w-24")}
+        <button
+          type="submit"
+          disabled={pending || !part.description.trim() || !part.unitPrice.trim()}
+          className={SECONDARY}
+        >
+          {pending ? "A guardar..." : "Acrescentar peça"}
+        </button>
+      </div>
+      <ErrorText>{error}</ErrorText>
+    </form>
   );
 }
 

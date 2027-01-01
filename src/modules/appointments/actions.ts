@@ -2,12 +2,18 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { isAppointmentStatus, isPeriodSafe } from "@/modules/appointments/validate";
+import {
+  canManuallyChangeAppointmentStatus,
+  isAppointmentStatus,
+  isCreateAppointmentStatus,
+} from "@/lib/appointments";
+import { isPeriodSafe } from "@/modules/appointments/validate";
 import { writeAuditLog } from "@/lib/audit";
 import { PERMISSIONS } from "@/lib/permissions";
 import { publishWorkshopChange } from "@/lib/realtime";
 import { requirePermission } from "@/lib/session-context";
-import { emptyToNull } from "@/lib/workshop-db";
+import { emptyToNull, withWorkshopTransaction } from "@/lib/workshop-db";
+import { lockKey } from "@/modules/capture/repo";
 import { getService } from "@/modules/catalog/repo";
 import { getCustomer } from "@/modules/customers/repo";
 import { getMechanic } from "@/modules/mechanics/repo";
@@ -22,6 +28,7 @@ import {
 } from "@/modules/appointments/repo";
 import {
   applyAppointmentStatus,
+  appointmentHandoverBlock,
   refreshBoards,
 } from "@/modules/appointments/status";
 import {
@@ -31,12 +38,7 @@ import {
   reassignPlannedWork,
 } from "@/modules/planning/repo";
 import { notifyOperationalEvent } from "@/modules/communications/service";
-import { checkWorkPeriod, outOfHoursReason } from "@/modules/planning/capacity";
-import {
-  closureNames,
-  closureQuestion,
-  outOfHoursQuestion,
-} from "@/modules/workshops/closures";
+import { checkWorkPeriod } from "@/modules/planning/capacity";
 
 const appointmentSchema = z.object({
   customerId: z.string().uuid("Escolha o cliente."),
@@ -172,34 +174,61 @@ export async function createAppointmentAction(formData: FormData) {
       ? input.estimatedMinutes
       : services.reduce((total, service) => total + service.durationMinutes, 0);
 
+  if (!isCreateAppointmentStatus(input.status)) {
+    return { error: "Uma marcação nova só pode nascer pendente ou confirmada." };
+  }
+
+  const capacityOptions = {
+    mechanicId: input.preferredMechanicId,
+    mechanicMinutes: estimatedMinutes,
+  };
   const blocked = await checkWorkPeriod(
     context,
     input.appointmentDate,
     input.period,
     estimatedMinutes,
     formData,
+    capacityOptions,
   );
   if (blocked) {
     return blocked;
   }
 
-  const id = await insertAppointment(context, {
-    ...input,
-    estimatedMinutes,
-    services,
+  const created = await withWorkshopTransaction(context, async () => {
+    await lockKey(context, `capacidade:${input.appointmentDate}:${input.period}`);
+    const again = await checkWorkPeriod(
+      context,
+      input.appointmentDate,
+      input.period,
+      estimatedMinutes,
+      formData,
+      capacityOptions,
+    );
+    if (again) {
+      return again;
+    }
+    const id = await insertAppointment(context, {
+      ...input,
+      estimatedMinutes,
+      services,
+    });
+    await insertWorkSchedule(context, {
+      appointmentId: id,
+      vehicleId: input.vehicleId,
+      mechanicId: input.preferredMechanicId,
+      workDate: input.appointmentDate,
+      period: input.period,
+      title: services.map((service) => service.name).join(", ") || "Trabalho da marcação",
+      durationMinutes: estimatedMinutes,
+      status: "planeado",
+      notes: "Criado a partir da marcação. Pode ser reagendado no planeamento.",
+    });
+    return { id };
   });
-
-  await insertWorkSchedule(context, {
-    appointmentId: id,
-    vehicleId: input.vehicleId,
-    mechanicId: input.preferredMechanicId,
-    workDate: input.appointmentDate,
-    period: input.period,
-    title: services.map((service) => service.name).join(", ") || "Trabalho da marcação",
-    durationMinutes: estimatedMinutes,
-    status: "planeado",
-    notes: "Criado a partir da marcação. Pode ser reagendado no planeamento.",
-  });
+  if (!("id" in created)) {
+    return created;
+  }
+  const id = created.id;
 
   await writeAuditLog({
     tenantId: context.tenantId,
@@ -265,26 +294,56 @@ export async function updateAppointmentAction(formData: FormData) {
       ? input.estimatedMinutes
       : services.reduce((total, service) => total + service.durationMinutes, 0);
 
-  const slotChanged =
-    input.appointmentDate !== previous.appointment_date ||
-    input.period !== previous.period;
-  if (slotChanged && input.status !== "cancelada") {
-    const date = input.appointmentDate;
-    const [closures, outOfHours] = await Promise.all([
-      closureNames(context.workshopId, date, date),
-      outOfHoursReason(context.workshopId, date, input.period),
-    ]);
-    const closure =
-      date !== previous.appointment_date ? closures.get(date) : undefined;
-    const question =
-      closureQuestion(date, closure, formData) ??
-      outOfHoursQuestion(date, outOfHours, formData);
-    if (question) {
-      return question;
+  if (!canManuallyChangeAppointmentStatus(previous.status, input.status)) {
+    return { error: "Este passo não é permitido a partir do estado atual da marcação." };
+  }
+  if (input.status !== previous.status && isAppointmentStatus(input.status)) {
+    const handover = await appointmentHandoverBlock(context, id, input.status);
+    if (handover) {
+      return { error: handover };
     }
   }
 
-  await updateAppointment(context, id, { ...input, estimatedMinutes, services });
+  const slotChanged =
+    input.appointmentDate !== previous.appointment_date ||
+    input.period !== previous.period;
+  if (input.status !== "cancelada") {
+    const sameSlot = !slotChanged;
+    const extraMinutes = sameSlot
+      ? Math.max(0, estimatedMinutes - previous.estimated_minutes)
+      : estimatedMinutes;
+    const mechanicChanged =
+      input.preferredMechanicId !== previous.preferred_mechanic_id;
+    if (extraMinutes > 0 || !sameSlot || mechanicChanged) {
+      const blocked = await checkWorkPeriod(
+        context,
+        input.appointmentDate,
+        input.period,
+        extraMinutes,
+        formData,
+        {
+          extraJobs: sameSlot ? 0 : 1,
+          mechanicId: input.preferredMechanicId,
+          mechanicMinutes: estimatedMinutes,
+          ignoreAppointmentId: id,
+          skipWorkshop: sameSlot && extraMinutes === 0,
+        },
+      );
+      if (blocked) {
+        return blocked;
+      }
+    }
+  }
+
+  const saved = await updateAppointment(context, id, {
+    ...input,
+    estimatedMinutes,
+    services,
+    previousStatus: previous.status,
+  });
+  if (saved === 0) {
+    return { error: "O estado desta marcação já mudou. Atualize a página." };
+  }
   if (input.preferredMechanicId !== previous.preferred_mechanic_id) {
     await reassignPlannedWork(context, id, input.preferredMechanicId);
   }
@@ -365,6 +424,11 @@ export async function moveAppointmentAction(formData: FormData) {
       period,
       previous.estimated_minutes,
       formData,
+      {
+        mechanicId: previous.preferred_mechanic_id,
+        mechanicMinutes: previous.estimated_minutes,
+        ignoreAppointmentId: id,
+      },
     );
     if (blocked) {
       return blocked;
@@ -401,7 +465,13 @@ export async function changeAppointmentStatusAction(formData: FormData) {
   if (!previous) {
     return { error: "Marcação não encontrada." };
   }
+  if (!canManuallyChangeAppointmentStatus(previous.status, status) || previous.status === status) {
+    return { error: "Este passo não é permitido a partir do estado atual da marcação." };
+  }
+  const handover = await appointmentHandoverBlock(context, id, status);
+  if (handover) {
+    return { error: handover };
+  }
 
-  await applyAppointmentStatus(context, previous, status);
-  return { ok: true };
+  return applyAppointmentStatus(context, previous, status);
 }
