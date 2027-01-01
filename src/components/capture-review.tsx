@@ -37,6 +37,7 @@ type Line = {
   description: string;
   quantity: string;
   unitPrice: string;
+  vatRate: string;
   /** Leitura ou correspondência pouco segura, ainda por confirmar. */
   unsure: boolean;
 };
@@ -215,6 +216,12 @@ export function CaptureReview({
         break;
       }
     }
+    for (const line of parts) {
+      if (![0, 6, 13, 23].includes(decimal(line.vatRate))) {
+        problems.push("Indique o IVA de todas as peças.");
+        break;
+      }
+    }
   }
   const waiting = pending.length + unsureLines;
 
@@ -275,6 +282,7 @@ export function CaptureReview({
       description: item.description,
       quantity: decimal(item.quantity),
       unitPrice: item.unitPrice.trim() ? decimal(item.unitPrice) : null,
+      vatRate: decimal(item.vatRate),
     });
     try {
       const result = await confirmCaptureAction({
@@ -323,6 +331,7 @@ export function CaptureReview({
       description: "",
       quantity: "1",
       unitPrice: "",
+      vatRate: "",
       unsure: false,
     };
   }
@@ -968,6 +977,20 @@ function Lines({
                 onChange={(event) => update(line.key, { unitPrice: event.target.value })}
                 className="self-start rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
               />
+              {!catalog ? (
+                <select
+                  aria-label={label("IVA")}
+                  value={line.vatRate}
+                  onChange={(event) => update(line.key, { vatRate: event.target.value })}
+                  className="self-start rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+                >
+                  <option value="">Escolha o IVA</option>
+                  <option value="23">IVA 23%</option>
+                  <option value="13">IVA 13%</option>
+                  <option value="6">IVA 6%</option>
+                  <option value="0">IVA 0%</option>
+                </select>
+              ) : null}
               <button
                 type="button"
                 aria-label={label("Retirar")}

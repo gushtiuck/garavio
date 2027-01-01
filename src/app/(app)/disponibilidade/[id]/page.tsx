@@ -29,6 +29,7 @@ export default async function EditAbsencePage({
     <FormSection title="Editar ausência" backTo="/disponibilidade">
       <AbsenceForm
         absence={absence}
+        timeZone={context.timezone}
         mechanics={mechanics.map((item) => ({ id: item.id, name: item.name }))}
       />
     </FormSection>

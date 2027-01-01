@@ -471,7 +471,7 @@ export async function markIdentificationConfirmed(
   },
 ) {
   const db = await withWorkshopSchema(context);
-  await db.execute(
+  const updated = await db.execute(
     `UPDATE ${db.table("vehicle_identifications")}
      SET status = 'confirmada',
          confirmed_plate = $2,
@@ -479,13 +479,14 @@ export async function markIdentificationConfirmed(
          confirmed_vehicle_id = $4,
          field_origins_json = $5,
          updated_at = now()
-     WHERE id = $1`,
+     WHERE id = $1 AND status <> 'confirmada'`,
     input.id,
     input.plate,
     input.vin,
     input.vehicleId,
     input.fieldOriginsJson,
   );
+  return Number(updated);
 }
 
 export async function updateIdentificationSuggestion(

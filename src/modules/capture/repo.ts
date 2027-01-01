@@ -81,12 +81,45 @@ export async function findReusableCapture(context: WorkshopRef, hash: string) {
     `SELECT id FROM ${db.table("smart_captures")}
      WHERE content_hash = $1 AND status = 'processada'
        AND provider NOT IN ('tesseract-local', 'pdf-texto')
-       AND notice IS NULL AND storage_key IS NOT NULL
+       AND storage_key IS NOT NULL
        AND created_at > now() - interval '24 hours'
      ORDER BY created_at DESC LIMIT 1`,
     hash,
   );
   return rows[0]?.id ?? null;
+}
+
+export async function findInterruptedCapture(context: WorkshopRef, hash: string) {
+  const db = await withWorkshopSchema(context);
+  const rows = await db.query<{ id: string; storage_key: string | null; mime_type: string }>(
+    `SELECT id, storage_key, mime_type FROM ${db.table("smart_captures")}
+     WHERE content_hash = $1 AND status = 'a_processar'
+     ORDER BY created_at DESC LIMIT 1`,
+    hash,
+  );
+  return rows[0] ?? null;
+}
+
+export async function listStaleCaptures(context: WorkshopRef) {
+  const db = await withWorkshopSchema(context);
+  return db.query<CaptureRecord>(
+    `SELECT * FROM ${db.table("smart_captures")}
+     WHERE status = 'a_processar'
+       AND storage_key IS NOT NULL
+       AND created_at < now() - interval '3 minutes'
+     ORDER BY created_at
+     LIMIT 5`,
+  );
+}
+
+export async function deleteAbandonedCaptures(context: WorkshopRef) {
+  const db = await withWorkshopSchema(context);
+  await db.execute(
+    `DELETE FROM ${db.table("smart_captures")}
+     WHERE status = 'a_processar'
+       AND storage_key IS NULL
+       AND created_at < now() - interval '3 minutes'`,
+  );
 }
 
 /** Folha já criada a partir deste mesmo ficheiro. */

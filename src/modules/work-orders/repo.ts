@@ -9,7 +9,7 @@ import {
 import { WORK_ORDER_STATUSES } from "@/lib/work-orders";
 import type { SessionContext } from "@/lib/session-context";
 import { calculateQuoteLine } from "@/lib/quotes";
-import { withWorkshopSchema } from "@/lib/workshop-db";
+import { withWorkshopSchema, withWorkshopWrite } from "@/lib/workshop-db";
 import { nextDocumentNumber } from "@/modules/quotes/repo";
 
 export type WorkOrderRecord = {
@@ -134,6 +134,21 @@ export async function listWorkOrders(context: {
      JOIN ${db.table("vehicles")} v ON v.id = w.vehicle_id
      ORDER BY w.created_at DESC
      LIMIT 200`,
+  );
+}
+
+export async function listOpenWorkOrders(context: {
+  workshopId: string;
+  schemaName: string;
+}) {
+  const db = await withWorkshopSchema(context);
+  return db.query<WorkOrderListItem>(
+    `SELECT w.*, c.name AS customer_name, v.plate
+     FROM ${db.table("work_orders")} w
+     JOIN ${db.table("customers")} c ON c.id = w.customer_id
+     JOIN ${db.table("vehicles")} v ON v.id = w.vehicle_id
+     WHERE w.status <> 'concluida'
+     ORDER BY w.promised_at NULLS LAST, w.created_at`,
   );
 }
 
@@ -264,18 +279,6 @@ export async function listTvWorkOrders(context: {
      WHERE w.delivered_at IS NULL
        AND w.status <> 'aberta'
      ORDER BY w.received_at NULLS LAST, v.plate`,
-  );
-}
-
-export async function listOpenWorkOrders(context: SessionContext) {
-  const db = await withWorkshopSchema(context);
-  return db.query<WorkOrderListItem>(
-    `SELECT w.*, c.name AS customer_name, v.plate
-     FROM ${db.table("work_orders")} w
-     JOIN ${db.table("customers")} c ON c.id = w.customer_id
-     JOIN ${db.table("vehicles")} v ON v.id = w.vehicle_id
-     WHERE w.status <> 'concluida'
-     ORDER BY w.created_at DESC`,
   );
 }
 
@@ -476,6 +479,13 @@ export async function insertWorkOrder(
     }>;
   },
 ) {
+  return withWorkshopWrite(context, () => insertWorkOrderRows(context, input));
+}
+
+async function insertWorkOrderRows(
+  context: SessionContext,
+  input: Parameters<typeof insertWorkOrder>[1],
+) {
   const db = await withWorkshopSchema(context);
   const id = randomUUID();
   const number = await nextDocumentNumber(context, "work_order", "FO");
@@ -620,6 +630,71 @@ export async function updateWorkOrderStatus(
     status,
     completedAt,
   );
+}
+
+/** Volta a abrir uma folha concluída que ainda não foi entregue, para um extra aprovado. */
+export async function reopenWorkOrder(context: SessionContext, id: string) {
+  const db = await withWorkshopSchema(context);
+  const rows = await db.query<{ id: string }>(
+    `UPDATE ${db.table("work_orders")}
+     SET status = 'em_execucao', completed_at = NULL, updated_at = now()
+     WHERE id = $1 AND status = 'concluida' AND delivered_at IS NULL
+     RETURNING id`,
+    id,
+  );
+  return rows.length > 0;
+}
+
+export async function insertWorkOrderService(
+  context: SessionContext,
+  input: {
+    workOrderId: string;
+    serviceId: string | null;
+    description: string;
+    estimatedMinutes: number;
+    laborCents: number;
+    vatRate: number;
+    mechanicId: string | null;
+  },
+) {
+  const db = await withWorkshopSchema(context);
+  const line = calculateQuoteLine({
+    serviceId: input.serviceId,
+    description: input.description,
+    quantity: 1,
+    estimatedMinutes: input.estimatedMinutes,
+    laborCents: input.laborCents,
+    partsDescription: null,
+    partsCents: 0,
+    discountCents: 0,
+    vatRate: input.vatRate,
+  });
+  const sort = await db.query<{ next: number }>(
+    `SELECT COALESCE(MAX(sort_order), -1) + 1 AS next
+     FROM ${db.table("work_order_services")} WHERE work_order_id = $1`,
+    input.workOrderId,
+  );
+  const id = randomUUID();
+  await db.execute(
+    `INSERT INTO ${db.table("work_order_services")}
+      (id, work_order_id, service_id, description, quantity, estimated_minutes, approved_minutes,
+       actual_minutes, labor_cents, final_labor_cents, parts_description, parts_cents, final_parts_cents,
+       discount_cents, vat_rate, net_cents, vat_cents, total_cents, status, sort_order, mechanic_id)
+     VALUES ($1,$2,$3,$4,1,$5,$5,0,$6,$6,NULL,0,0,0,$7,$8,$9,$10,'pendente',$11,$12)`,
+    id,
+    input.workOrderId,
+    input.serviceId,
+    input.description,
+    input.estimatedMinutes,
+    input.laborCents,
+    input.vatRate,
+    line.netCents,
+    line.vatCents,
+    line.totalCents,
+    sort[0]?.next ?? 0,
+    input.mechanicId,
+  );
+  return id;
 }
 
 /** Só a primeira entrega conta; devolve false se já estava entregue. */

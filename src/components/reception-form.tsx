@@ -25,6 +25,8 @@ import {
 } from "@/lib/reception";
 import { formatIsoDatePt, periodLabel } from "@/lib/workshop-time";
 import type { CaptureFormDraft } from "@/modules/capture/service";
+import { FindingList } from "@/components/finding-list";
+import type { Finding } from "@/lib/findings";
 import { receiveVehicleAction } from "@/modules/reception/actions";
 
 const NEW_VEHICLE = { plate: "", vin: "", brand: "", model: "", year: "", fuel: "" };
@@ -58,6 +60,8 @@ type Props = {
   fromCapture?: CaptureFormDraft;
   /** Viatura já escolhida, por exemplo a partir da ficha. */
   initialVehicleId?: string;
+  deferredFindings?: Finding[];
+  timeZone?: string;
 };
 
 const INPUT = "mt-1 min-h-12 w-full rounded-xl border px-3 py-2.5 text-base";
@@ -158,6 +162,9 @@ function ReceptionFields(props: Props) {
   const set = (change: Partial<State>) => setState((current) => ({ ...current, ...change }));
 
   const vehicle = data.vehicles.find((item) => item.id === state.vehicle);
+  const deferred = (props.deferredFindings ?? []).filter(
+    (item) => vehicle && item.vehicle_id === vehicle.id,
+  );
   const customer = data.customers.find((item) => item.id === state.customer);
   const orders = vehicle ? data.orders.filter((item) => item.vehicleId === vehicle.id) : [];
   const order = orders.find((item) => item.id === state.orderId);
@@ -416,6 +423,23 @@ function ReceptionFields(props: Props) {
               </button>
             ) : null}
           </div>
+        </div>
+      ) : null}
+
+      {deferred.length > 0 ? (
+        <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4">
+          <h3 className="text-base font-semibold">Notas para esta visita</h3>
+          <FindingList
+            findings={deferred}
+            canWrite
+            timeZone={props.timeZone ?? "Europe/Lisbon"}
+            catalog={props.services.map((item) => ({
+              id: item.id,
+              name: item.name,
+              default_duration_minutes: 0,
+              default_price_cents: 0,
+            }))}
+          />
         </div>
       ) : null}
 

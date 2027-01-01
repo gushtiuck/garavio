@@ -244,7 +244,18 @@ describe.skipIf(!process.env.DATABASE_URL)("trabalho do mecânico", () => {
 
     const jobs = await listMechanicJobs(context, rita, TODAY);
     const services = await listJobServices(context, jobs);
+    expect(jobs.map((job) => job.plate)).toEqual(
+      expect.arrayContaining(["A-FAZER", "FECHOU-HOJE"]),
+    );
     expect(jobs.filter((job) => !isJobDone(job, services)).map((job) => job.plate)).toEqual(["A-FAZER"]);
+    expect(services.filter((item) => item.job_id === jobs.find((job) => job.plate === "FECHOU-HOJE")?.id)).toMatchObject([
+      { description: "Óleo", status: "concluido" },
+    ]);
+
+    const closed = { id: "m", status: "concluida" };
+    const pending = { id: "s", job_id: "m", description: "Óleo", status: "em_execucao" };
+    expect(isJobDone(closed, [])).toBe(true);
+    expect(isJobDone(closed, [pending])).toBe(false);
 
     const history = await listMechanicHistory(context, rita, TODAY);
     expect(
@@ -256,6 +267,43 @@ describe.skipIf(!process.env.DATABASE_URL)("trabalho do mecânico", () => {
       AJUDOU: [900, false],
     });
     expect(history.slice(-3).map((item) => item.plate)).toEqual(["FECHOU-HOJE", "ANTIGA", "AJUDOU"]);
+    expect((await listMechanicHistory(context, rita, TODAY, "antiga")).map((item) => item.plate)).toEqual([
+      "ANTIGA",
+    ]);
+    expect(await listMechanicHistory(context, rita, TODAY, "sem-correspondencia")).toEqual([]);
+  });
+
+  it("deixa pegar numa viatura à espera, e só um mecânico fica com ela", async () => {
+    const { claimWaitingJob, listWaitingJobs } = await import("@/modules/my-work/repo");
+    const waiting = async () => (await listWaitingJobs(context)).map((job) => job.plate);
+    const early = await appointment("ESPERA-CEDO", { date: "2027-01-20", status: "veiculo_recebido" });
+    await appointment("ESPERA-DONO", { status: "veiculo_recebido", mechanic: rui });
+    const planned = await appointment("ESPERA-PLANO", { status: "veiculo_recebido" });
+    await schedule(planned, rui);
+    const received = await appointment("ESPERA-FOLHA", { status: "veiculo_recebido" });
+    await run(`UPDATE ${table("appointments")} SET priority = 'urgente' WHERE id = $1`, received.id);
+    const order = randomUUID();
+    await run(
+      `INSERT INTO ${table("work_orders")}
+        (id, number, customer_id, vehicle_id, appointment_id, status, received_at)
+       VALUES ($1,'W-1',$2,$3,$4,'recebida',now())`,
+      order, customer, received.vehicle, received.id,
+    );
+
+    expect(await waiting()).toEqual(["ESPERA-FOLHA", "ESPERA-CEDO"]);
+    expect(await claimWaitingJob(context, ana, planned.id)).toBeNull();
+    expect(await claimWaitingJob(context, ana, "xxx")).toBeNull();
+
+    const race = await Promise.all([
+      claimWaitingJob(context, ana, order),
+      claimWaitingJob(context, rui, order),
+    ]);
+    expect(race.filter(Boolean)).toEqual(["folha"]);
+    expect(await claimWaitingJob(context, ana, early.id)).toBe("marcacao");
+    expect(await plates(ana)).toContain("ESPERA-CEDO");
+    expect(await plates(rui)).not.toContain("ESPERA-CEDO");
+    expect(await plates(race[0] ? ana : rui)).toContain("ESPERA-FOLHA");
+    expect(await waiting()).toEqual([]);
   });
 
   it("ignora um planeamento anterior à data da marcação", async () => {
@@ -338,6 +386,94 @@ describe.skipIf(!process.env.DATABASE_URL)("trabalho do mecânico", () => {
     expect((await findMechanicByUserId(context, user))?.id).toBe(rui);
     await linkMechanicToUser(context, user, null);
     expect(await findMechanicByUserId(context, user)).toBeNull();
+  });
+
+  it("liga a folha à marcação da mesma visita e mostra os serviços", async () => {
+    const { listMechanicJobs, listJobServices } = await import("@/modules/my-work/repo");
+    const job = await appointment("FOLHA-SOLTA", {
+      mechanic: rui,
+      date: "2027-01-20",
+      status: "em_execucao",
+    });
+    const orderId = randomUUID();
+    await run(
+      `INSERT INTO ${table("work_orders")}
+        (id, number, customer_id, vehicle_id, status, received_at)
+       VALUES ($1,'FO-SOLTA',$2,$3,'em_execucao',now())`,
+      orderId,
+      customer,
+      job.vehicle,
+    );
+    await run(
+      `INSERT INTO ${table("work_order_services")}
+        (id, work_order_id, description, quantity, estimated_minutes, labor_cents, parts_cents,
+         discount_cents, vat_rate, net_cents, vat_cents, total_cents, sort_order)
+       VALUES ($1,$2,'Kit de distribuição',1,240,0,0,0,23,0,0,0,0)`,
+      randomUUID(),
+      orderId,
+    );
+
+    const jobs = await listMechanicJobs(context, rui, TODAY);
+    const found = jobs.find((item) => item.plate === "FOLHA-SOLTA");
+    expect(found).toMatchObject({
+      source: "folha",
+      services: "Kit de distribuição",
+      estimated_minutes: 240,
+      status: "em_execucao",
+    });
+    const services = await listJobServices(context, jobs);
+    expect(services.filter((item) => item.job_id === found?.id)).toMatchObject([
+      { description: "Kit de distribuição" },
+    ]);
+    const { prisma } = await import("@/lib/db");
+    const linked = await prisma.$queryRawUnsafe<{ appointment_id: string | null }[]>(
+      `SELECT appointment_id FROM ${table("work_orders")} WHERE id = $1::uuid`,
+      orderId,
+    );
+    expect(linked[0]?.appointment_id).toBe(job.id);
+  });
+
+  it("não deixa a marcação em execução quando a folha da visita já fechou", async () => {
+    const { isJobDone, listJobServices, listMechanicHistory, listMechanicJobs } = await import(
+      "@/modules/my-work/repo"
+    );
+    const job = await appointment("FOLHA-FECHADA", {
+      mechanic: rui,
+      date: "2027-01-20",
+      status: "em_execucao",
+    });
+    const orderId = randomUUID();
+    await run(
+      `INSERT INTO ${table("work_orders")}
+        (id, number, customer_id, vehicle_id, status, received_at, completed_at)
+       VALUES ($1,'FO-FECHADA',$2,$3,'concluida',now(),$4::timestamptz)`,
+      orderId,
+      customer,
+      job.vehicle,
+      "2027-01-01T10:00:00Z",
+    );
+    await run(
+      `INSERT INTO ${table("work_order_services")}
+        (id, work_order_id, description, quantity, estimated_minutes, labor_cents, parts_cents,
+         discount_cents, vat_rate, net_cents, vat_cents, total_cents, sort_order, status)
+       VALUES ($1,$2,'Óleo',1,45,0,0,0,23,0,0,0,0,'concluido')`,
+      randomUUID(),
+      orderId,
+    );
+
+    const jobs = await listMechanicJobs(context, rui, TODAY);
+    const services = await listJobServices(context, jobs);
+    expect(jobs.filter((item) => !isJobDone(item, services)).map((item) => item.plate)).not.toContain(
+      "FOLHA-FECHADA",
+    );
+    const history = await listMechanicHistory(context, rui, TODAY);
+    expect(history.some((item) => item.plate === "FOLHA-FECHADA")).toBe(true);
+    const { prisma } = await import("@/lib/db");
+    const status = await prisma.$queryRawUnsafe<{ status: string }[]>(
+      `SELECT status FROM ${table("appointments")} WHERE id = $1::uuid`,
+      job.id,
+    );
+    expect(status[0]?.status).toBe("concluida");
   });
 
   it("mostra no dia planeado um carro que entrou antes", async () => {

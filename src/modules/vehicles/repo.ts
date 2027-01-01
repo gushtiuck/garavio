@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { dateSql, LIST_CAP, searchCondition } from "@/lib/list-search";
 import type { SessionContext } from "@/lib/session-context";
-import { withWorkshopSchema } from "@/lib/workshop-db";
+import { withWorkshopSchema, withWorkshopWrite } from "@/lib/workshop-db";
 
 type WorkshopRef = {
   workshopId: string;
@@ -131,6 +131,10 @@ export async function findVehicleByVin(context: SessionContext, vin: string) {
 }
 
 export async function insertVehicle(context: SessionContext, input: VehicleInput) {
+  return withWorkshopWrite(context, () => insertVehicleRows(context, input));
+}
+
+async function insertVehicleRows(context: SessionContext, input: VehicleInput) {
   const db = await withWorkshopSchema(context);
   const id = randomUUID();
   const now = new Date();
@@ -310,24 +314,30 @@ export async function changeVehicleOwner(
   vehicleId: string,
   customerId: string,
 ) {
-  const db = await withWorkshopSchema(context);
-  const now = new Date();
-  await db.execute(
-    `UPDATE ${db.table("vehicle_ownership")}
-     SET ended_at = $2
-     WHERE vehicle_id = $1 AND ended_at IS NULL`,
-    vehicleId,
-    now,
-  );
-  await db.execute(
-    `INSERT INTO ${db.table("vehicle_ownership")}
-      (id, vehicle_id, customer_id, started_at)
-     VALUES ($1,$2,$3,$4)`,
-    randomUUID(),
-    vehicleId,
-    customerId,
-    now,
-  );
+  return withWorkshopWrite(context, async () => {
+    const db = await withWorkshopSchema(context);
+    await db.query(
+      `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))::text AS locked`,
+      `${context.schemaName}:dono:${vehicleId}`,
+    );
+    const now = new Date();
+    await db.execute(
+      `UPDATE ${db.table("vehicle_ownership")}
+       SET ended_at = $2
+       WHERE vehicle_id = $1 AND ended_at IS NULL`,
+      vehicleId,
+      now,
+    );
+    await db.execute(
+      `INSERT INTO ${db.table("vehicle_ownership")}
+        (id, vehicle_id, customer_id, started_at)
+       VALUES ($1,$2,$3,$4)`,
+      randomUUID(),
+      vehicleId,
+      customerId,
+      now,
+    );
+  });
 }
 
 export async function getCurrentVehicleOwner(
@@ -340,6 +350,7 @@ export async function getCurrentVehicleOwner(
      FROM ${db.table("vehicle_ownership")} o
      JOIN ${db.table("customers")} c ON c.id = o.customer_id
      WHERE o.vehicle_id = $1 AND o.ended_at IS NULL
+     ORDER BY o.started_at DESC, o.id DESC
      LIMIT 1`,
     vehicleId,
   );

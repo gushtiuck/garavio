@@ -201,15 +201,31 @@ export async function markWorkOrderBillingValidated(
   userId: string | null,
 ) {
   const db = await withWorkshopSchema(context);
-  await db.execute(
+  const rows = await db.query<{ id: string }>(
     `UPDATE ${db.table("work_orders")}
      SET billing_validated_at = now(),
          billing_validated_by = $2,
          updated_at = now()
-     WHERE id = $1`,
+     WHERE id = $1
+       AND status = 'concluida'
+       AND billing_validated_at IS NULL
+     RETURNING id`,
     workOrderId,
     userId,
   );
+  return rows.length > 0;
+}
+
+export async function claimBillingRetry(context: WorkshopRef, documentId: string) {
+  const db = await withWorkshopSchema(context);
+  const rows = await db.query<{ id: string }>(
+    `UPDATE ${db.table("billing_documents")}
+     SET status = 'pendente', updated_at = now()
+     WHERE id = $1 AND status IN ('falhada', 'indisponivel')
+     RETURNING id`,
+    documentId,
+  );
+  return rows.length > 0;
 }
 
 export async function insertIntegrationError(

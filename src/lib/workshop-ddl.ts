@@ -1,4 +1,4 @@
-export const WORKSHOP_SCHEMA_VERSION = "19";
+export const WORKSHOP_SCHEMA_VERSION = "22";
 
 export const WORKSHOP_TABLES = [
   "customers",
@@ -31,6 +31,7 @@ export const WORKSHOP_TABLES = [
   "vehicle_data_lookups",
   "communication_templates",
   "communication_messages",
+  "communication_outbox",
   "billing_documents",
   "billing_webhook_events",
   "integration_errors",
@@ -117,6 +118,17 @@ export function workshopOperationalStatements(schemaName: string) {
     )`,
     `CREATE INDEX IF NOT EXISTS vehicle_ownership_customer_idx
       ON ${s}.vehicle_ownership (customer_id)`,
+    `UPDATE ${s}.vehicle_ownership AS older
+      SET ended_at = now()
+      WHERE older.ended_at IS NULL
+        AND EXISTS (
+          SELECT 1 FROM ${s}.vehicle_ownership newer
+          WHERE newer.vehicle_id = older.vehicle_id
+            AND newer.ended_at IS NULL
+            AND (newer.started_at, newer.id) > (older.started_at, older.id)
+        )`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS vehicle_ownership_current_uidx
+      ON ${s}.vehicle_ownership (vehicle_id) WHERE ended_at IS NULL`,
     `CREATE TABLE IF NOT EXISTS ${s}.vehicle_mileage_history (
       id uuid PRIMARY KEY,
       vehicle_id uuid NOT NULL REFERENCES ${s}.vehicles(id) ON DELETE CASCADE,
@@ -183,6 +195,9 @@ export function workshopOperationalStatements(schemaName: string) {
       ON ${s}.appointments (appointment_date, period)`,
     `CREATE INDEX IF NOT EXISTS appointments_vehicle_idx
       ON ${s}.appointments (vehicle_id)`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS appointments_vehicle_slot_uidx
+      ON ${s}.appointments (vehicle_id, appointment_date, period)
+      WHERE status IN ('pendente', 'confirmada', 'veiculo_recebido', 'em_execucao', 'aguarda_pecas')`,
     `CREATE TABLE IF NOT EXISTS ${s}.appointment_services (
       id uuid PRIMARY KEY,
       appointment_id uuid NOT NULL REFERENCES ${s}.appointments(id) ON DELETE CASCADE,
@@ -331,9 +346,21 @@ export function workshopOperationalStatements(schemaName: string) {
     `ALTER TABLE ${s}.work_order_services ADD COLUMN IF NOT EXISTS final_parts_cents integer`,
     `ALTER TABLE ${s}.work_order_services ADD COLUMN IF NOT EXISTS mechanic_id uuid REFERENCES ${s}.mechanics(id)`,
     `ALTER TABLE ${s}.work_order_services ADD COLUMN IF NOT EXISTS status text NOT NULL DEFAULT 'pendente'`,
-    `UPDATE ${s}.work_order_services
-      SET approved_minutes = estimated_minutes
-      WHERE approved_minutes = 0 AND estimated_minutes > 0`,
+    `DO $$
+     BEGIN
+       IF NOT EXISTS (
+         SELECT 1 FROM ${s}.schema_meta WHERE key = 'approved_minutes_backfill'
+       ) THEN
+         IF COALESCE((SELECT value FROM ${s}.schema_meta WHERE key = 'schema_version'), '0')::int < 19 THEN
+           UPDATE ${s}.work_order_services
+             SET approved_minutes = estimated_minutes
+             WHERE approved_minutes = 0 AND estimated_minutes > 0;
+         END IF;
+         INSERT INTO ${s}.schema_meta (key, value)
+           VALUES ('approved_minutes_backfill', '1')
+           ON CONFLICT (key) DO NOTHING;
+       END IF;
+     END $$`,
     `CREATE TABLE IF NOT EXISTS ${s}.work_order_parts (
       id uuid PRIMARY KEY,
       work_order_id uuid NOT NULL REFERENCES ${s}.work_orders(id) ON DELETE CASCADE,
@@ -383,6 +410,17 @@ export function workshopOperationalStatements(schemaName: string) {
     )`,
     `CREATE UNIQUE INDEX IF NOT EXISTS work_sessions_open_mechanic_uidx
       ON ${s}.work_sessions (mechanic_id) WHERE status = 'em_curso'`,
+    `UPDATE ${s}.work_sessions AS older
+      SET status = 'pausada', ended_at = COALESCE(ended_at, now())
+      WHERE older.status = 'em_curso'
+        AND EXISTS (
+          SELECT 1 FROM ${s}.work_sessions newer
+          WHERE newer.work_order_service_id = older.work_order_service_id
+            AND newer.status = 'em_curso'
+            AND (newer.started_at, newer.id) > (older.started_at, older.id)
+        )`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS work_sessions_open_service_uidx
+      ON ${s}.work_sessions (work_order_service_id) WHERE status = 'em_curso'`,
     `CREATE INDEX IF NOT EXISTS work_sessions_service_idx ON ${s}.work_sessions (work_order_service_id)`,
     `ALTER TABLE ${s}.work_order_services ADD COLUMN IF NOT EXISTS actual_seconds integer NOT NULL DEFAULT 0`,
     `ALTER TABLE ${s}.work_order_services ADD COLUMN IF NOT EXISTS estimate_excluded boolean NOT NULL DEFAULT false`,
@@ -559,6 +597,19 @@ export function workshopOperationalStatements(schemaName: string) {
       ON ${s}.communication_messages (status, next_attempt_at)`,
     `CREATE INDEX IF NOT EXISTS communication_messages_customer_idx
       ON ${s}.communication_messages (customer_id, created_at DESC)`,
+    `CREATE TABLE IF NOT EXISTS ${s}.communication_outbox (
+      id uuid PRIMARY KEY,
+      idempotency_key text NOT NULL,
+      payload_json text NOT NULL,
+      status text NOT NULL DEFAULT 'pendente',
+      error text,
+      created_at timestamptz NOT NULL DEFAULT now(),
+      updated_at timestamptz NOT NULL DEFAULT now()
+    )`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS communication_outbox_idempotency_uidx
+      ON ${s}.communication_outbox (idempotency_key)`,
+    `CREATE INDEX IF NOT EXISTS communication_outbox_status_idx
+      ON ${s}.communication_outbox (status, created_at)`,
     `UPDATE ${s}.communication_messages
       SET status = CASE
         WHEN status = 'pendente' THEN 'queued'
@@ -694,5 +745,19 @@ export function workshopOperationalStatements(schemaName: string) {
       ON ${s}.mechanic_findings (appointment_id)`,
     `CREATE INDEX IF NOT EXISTS mechanic_findings_open_idx
       ON ${s}.mechanic_findings (created_at) WHERE resolved_at IS NULL`,
+    `ALTER TABLE ${s}.mechanic_findings ADD COLUMN IF NOT EXISTS vehicle_id uuid REFERENCES ${s}.vehicles(id) ON DELETE SET NULL`,
+    `ALTER TABLE ${s}.mechanic_findings ADD COLUMN IF NOT EXISTS customer_id uuid REFERENCES ${s}.customers(id) ON DELETE SET NULL`,
+    `ALTER TABLE ${s}.mechanic_findings ADD COLUMN IF NOT EXISTS work_order_id uuid REFERENCES ${s}.work_orders(id) ON DELETE SET NULL`,
+    `ALTER TABLE ${s}.mechanic_findings ADD COLUMN IF NOT EXISTS decision text`,
+    `ALTER TABLE ${s}.mechanic_findings ADD COLUMN IF NOT EXISTS decision_notes text`,
+    `ALTER TABLE ${s}.mechanic_findings ADD COLUMN IF NOT EXISTS extra_service_id uuid`,
+    `ALTER TABLE ${s}.mechanic_findings ADD COLUMN IF NOT EXISTS decided_at timestamptz`,
+    `ALTER TABLE ${s}.mechanic_findings ADD COLUMN IF NOT EXISTS decided_by uuid`,
+    `UPDATE ${s}.mechanic_findings f
+       SET vehicle_id = a.vehicle_id, customer_id = a.customer_id
+      FROM ${s}.appointments a
+     WHERE f.appointment_id = a.id AND f.vehicle_id IS NULL`,
+    `CREATE INDEX IF NOT EXISTS mechanic_findings_vehicle_idx
+      ON ${s}.mechanic_findings (vehicle_id, created_at)`,
   ];
 }

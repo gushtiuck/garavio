@@ -39,6 +39,38 @@ export async function readSessionUserId(
 
 async function resolveWorkshopId(request: IncomingMessage) {
   const cookieHeader = request.headers.cookie;
+  const userId = await readSessionUserId(request, process.env.AUTH_SECRET);
+
+  if (userId) {
+    const user = await prisma.user.findUnique({
+      where: { id: userId },
+      include: {
+        memberships: {
+          where: { active: true },
+          include: { role: true, workshop: true },
+        },
+      },
+    });
+    if (!user?.active) {
+      return null;
+    }
+    const admin = user.memberships.find((item) => item.role.code === "ADMINISTRADOR");
+    const workshopIds = user.memberships
+      .map((item) => item.workshopId)
+      .filter((id): id is string => Boolean(id));
+    const accessible = admin
+      ? await prisma.workshop.findMany({
+          where: { tenantId: admin.tenantId, active: true },
+          orderBy: { createdAt: "asc" },
+        })
+      : await prisma.workshop.findMany({
+          where: { id: { in: workshopIds }, active: true },
+          orderBy: { createdAt: "asc" },
+        });
+    const selected = readCookie(cookieHeader, "garavio_workshop");
+    return accessible.find((item) => item.id === selected)?.id ?? accessible[0]?.id ?? null;
+  }
+
   const tvToken = readCookie(cookieHeader, "garavio_tv");
   if (tvToken) {
     const device = await prisma.tvDevice.findUnique({
@@ -48,37 +80,7 @@ async function resolveWorkshopId(request: IncomingMessage) {
       return device.workshopId;
     }
   }
-
-  const userId = await readSessionUserId(request, process.env.AUTH_SECRET);
-  if (!userId) {
-    return null;
-  }
-
-  const selected = readCookie(cookieHeader, "garavio_workshop");
-  if (selected) {
-    const workshop = await prisma.workshop.findFirst({
-      where: { id: selected, active: true },
-    });
-    if (workshop) {
-      return workshop.id;
-    }
-  }
-
-  const membership = await prisma.membership.findFirst({
-    where: { userId, active: true },
-    orderBy: { createdAt: "asc" },
-  });
-  if (membership?.workshopId) {
-    return membership.workshopId;
-  }
-  if (!membership) {
-    return null;
-  }
-  const workshop = await prisma.workshop.findFirst({
-    where: { tenantId: membership.tenantId, active: true },
-    orderBy: { createdAt: "asc" },
-  });
-  return workshop?.id ?? null;
+  return null;
 }
 
 export function attachRealtime(server: {

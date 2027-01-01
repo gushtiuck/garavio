@@ -26,6 +26,7 @@ export type NotificationPayload = {
   subject: string | null;
   body: string;
   whatsappTemplate?: WhatsappMessageTemplate | null;
+  messageId?: string | null;
 };
 
 export interface NotificationProvider {
@@ -153,6 +154,7 @@ export class SmtpEmailProvider implements NotificationProvider {
         to: payload.recipient,
         subject: payload.subject ?? "Mensagem da oficina",
         text: payload.body,
+        messageId: payload.messageId ?? undefined,
       });
       return {
         ok: true,

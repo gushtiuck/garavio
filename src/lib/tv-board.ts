@@ -2,40 +2,64 @@ import type { CapacitySnapshot, MechanicCapacityInput, PeriodWindow } from "@/li
 import {
   addDaysIso,
   parseTimeToMinutes,
-  startOfWeekIso,
   weekdayFromIsoDate,
   zonedDateTimeParts,
   type Period,
 } from "@/lib/workshop-time";
 
-export type TvJob = {
+export type TvState = "espera" | "reparacao" | "parado" | "pronto";
+
+export type TvCard = {
   id: string;
+  state: TvState;
+  plate: string;
+  vehicle: string;
+  services: string;
+  mechanic: string | null;
+  /** O que falta saber para além da coluna: se já chegou, porque parou. */
+  note: string | null;
+  /** Dia a que se refere o trabalho, quando já devia estar pronto. */
+  lateSince: string | null;
+  /** Tempo contado face ao previsto; null se não houver tempo previsto. */
+  progress: number | null;
+  overrun: boolean;
+};
+
+/** Folha recebida e por entregar. */
+export type TvOrderInput = {
+  id: string;
+  appointmentId: string | null;
+  status: string;
+  /** Dia e período do trabalho: os da marcação ou, sem ela, os da entrada. */
   date: string;
   period: string;
   plate: string;
   vehicle: string;
   services: string;
   mechanic: string | null;
-  status: string;
   estimatedMinutes: number;
-  progress: number;
-  delayed: boolean;
+  workedSeconds: number;
+  pendingServices: number;
+  totalServices: number;
+  /** Dia em que já devia estar pronta, pelo prazo da folha ou pela marcação. */
+  lateSince: string | null;
 };
 
+export type TvAppointmentInput = {
+  id: string;
+  status: string;
+  date: string;
+  period: string;
+  plate: string;
+  vehicle: string;
+  services: string;
+  mechanic: string | null;
+};
+
+/** Marcações a que ninguém apareceu: ao fim destes dias saem do quadro. */
+export const TV_MISSED_DAYS = 7;
+
 export type TvMechanicSummary = { working: number; free: number; off: number };
-
-const DONE = new Set(["concluida", "entregue"]);
-const DISPLAY_ORDER = [
-  "em_execucao",
-  "aguarda_pecas",
-  "veiculo_recebido",
-  "confirmada",
-  "pendente",
-];
-
-export function isTvJobDone(status: string) {
-  return DONE.has(status);
-}
 
 /** Próximo dia de serviço depois da data indicada (no máximo uma semana à frente). */
 export function nextServiceDay(
@@ -53,69 +77,125 @@ export function nextServiceDay(
 }
 
 /**
- * Dias a carregar para o monitor. Na vista semanal ficam em destaque o dia escolhido
- * e o próximo dia de serviço, mesmo que este já seja da semana seguinte. Se a oficina
- * estiver fechada no dia escolhido, o destaque começa no próximo dia de serviço.
+ * As viaturas da oficina por estado. Manda a folha de obra; a marcação só conta
+ * para o que ainda não tem folha. O que está na oficina aparece sempre, seja qual
+ * for o dia da marcação; o que falta chegar, só até hoje.
  */
-export function tvLayout(
-  view: "day" | "week",
-  selected: string,
-  serviceDays: number[],
-  closed: ReadonlySet<string> = new Set(),
-) {
-  if (view === "day") {
-    return { days: [selected], focusDays: [selected] };
+export function buildTvCards(input: {
+  orders: TvOrderInput[];
+  appointments: TvAppointmentInput[];
+  today: string;
+  isLate: (job: { status: string; date: string; period: string }) => boolean;
+}): TvCard[] {
+  const { orders, appointments, today, isLate } = input;
+  const jobs: { card: TvCard; arrived: boolean; date: string; period: string }[] = [];
+  const statusById = new Map(appointments.map((item) => [item.id, item.status]));
+
+  for (const order of orders) {
+    const booking = order.appointmentId ? statusById.get(order.appointmentId) : undefined;
+    const done = order.status === "concluida";
+    // Entregue pela marcação, mesmo que a folha não tenha o registo.
+    if (done && booking === "entregue") continue;
+    const finished =
+      !done && order.totalServices > 0 && order.pendingServices === 0;
+    const state: TvState = done
+      ? "pronto"
+      : order.status === "recebida"
+        ? "espera"
+        : order.status === "pausada"
+          ? "parado"
+          : "reparacao";
+    const planned = order.estimatedMinutes * 60;
+    jobs.push({
+      arrived: true,
+      date: order.date,
+      period: order.period,
+      card: {
+        id: order.id,
+        state,
+        plate: order.plate,
+        vehicle: order.vehicle,
+        services: order.services,
+        mechanic: order.mechanic,
+        note: finished
+          ? "Falta fechar a folha"
+          : state === "espera"
+            ? "Na oficina"
+            : state === "parado"
+              ? booking === "aguarda_pecas"
+                ? "Aguarda peças"
+                : "Em pausa"
+              : null,
+        lateSince: done ? null : order.lateSince,
+        progress:
+          state === "reparacao" && planned > 0
+            ? finished
+              ? 100
+              : Math.min(100, Math.round((order.workedSeconds / planned) * 100))
+            : null,
+        overrun: state === "reparacao" && !finished && planned > 0 && order.workedSeconds > planned,
+      },
+    });
   }
-  const open =
-    serviceDays.includes(weekdayFromIsoDate(selected)) && !closed.has(selected);
-  const first = open ? selected : nextServiceDay(selected, serviceDays, closed);
-  const next = nextServiceDay(first, serviceDays, closed);
-  const monday = startOfWeekIso(first);
-  const week = Array.from({ length: 7 }, (_, index) => addDaysIso(monday, index));
-  const days = [...new Set([selected, ...week, next])].sort();
-  return { days, focusDays: [first, next] };
-}
 
-/** Esconde os dias em que a oficina fecha, exceto se tiverem mesmo trabalhos marcados. */
-export function visibleTvDays(
-  days: string[],
-  serviceDays: number[],
-  jobs: Pick<TvJob, "date">[],
-  closed: ReadonlySet<string> = new Set(),
-) {
-  return days.filter(
-    (date) =>
-      (serviceDays.includes(weekdayFromIsoDate(date)) && !closed.has(date)) ||
-      jobs.some((job) => job.date === date),
+  const covered = new Set(
+    orders.flatMap((order) => [
+      `${order.appointmentId}:${order.plate}`,
+      `plate:${order.plate}`,
+    ]),
   );
-}
+  const oldest = addDaysIso(today, -TV_MISSED_DAYS);
+  for (const item of appointments) {
+    if (covered.has(`${item.id}:${item.plate}`) || covered.has(`plate:${item.plate}`)) {
+      continue;
+    }
+    const toArrive = item.status === "confirmada" || item.status === "pendente";
+    if (toArrive && (item.date > today || item.date < oldest)) continue;
+    const state: TvState | null =
+      toArrive || item.status === "veiculo_recebido"
+        ? "espera"
+        : item.status === "em_execucao"
+          ? "reparacao"
+          : item.status === "aguarda_pecas"
+            ? "parado"
+            : item.status === "concluida"
+              ? "pronto"
+              : null;
+    if (!state) continue;
+    jobs.push({
+      arrived: !toArrive,
+      date: item.date,
+      period: item.period,
+      card: {
+        id: item.id,
+        state,
+        plate: item.plate,
+        vehicle: item.vehicle,
+        services: item.services,
+        mechanic: item.mechanic,
+        note: toArrive
+          ? "Por chegar"
+          : state === "espera"
+            ? "Na oficina"
+            : state === "parado"
+              ? "Aguarda peças"
+              : null,
+        lateSince: isLate(item) ? item.date : null,
+        progress: null,
+        overrun: false,
+      },
+    });
+  }
 
-/** Trabalhos ainda por concluir, com o que está a acontecer agora em primeiro lugar. */
-export function openTvJobs<T extends Pick<TvJob, "status" | "period" | "plate">>(jobs: T[]) {
-  const rank = (status: string) => {
-    const index = DISPLAY_ORDER.indexOf(status);
-    return index === -1 ? DISPLAY_ORDER.length : index;
-  };
   return jobs
-    .filter((job) => !isTvJobDone(job.status))
     .sort(
       (left, right) =>
-        rank(left.status) - rank(right.status) ||
+        Number(right.arrived) - Number(left.arrived) ||
+        left.date.localeCompare(right.date) ||
         left.period.localeCompare(right.period) ||
-        left.plate.localeCompare(right.plate),
-    );
-}
-
-export function tvDayTotals(jobs: Pick<TvJob, "status">[]) {
-  const count = (...statuses: string[]) =>
-    jobs.filter((job) => statuses.includes(job.status)).length;
-  return {
-    total: jobs.length,
-    done: count("concluida", "entregue"),
-    running: count("em_execucao"),
-    waiting: count("veiculo_recebido", "aguarda_pecas"),
-    scheduled: count("confirmada", "pendente"),
-  };
+        left.card.plate.localeCompare(right.card.plate),
+    )
+    .map((job) => job.card);
 }
 
 /**

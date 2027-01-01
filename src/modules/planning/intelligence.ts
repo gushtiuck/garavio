@@ -3,6 +3,7 @@ import type { SessionContext } from "@/lib/session-context";
 import { withWorkshopSchema } from "@/lib/workshop-db";
 import {
   addDaysIso,
+  isoDateInTimeZone,
   toIsoDate,
   weekdayFromIsoDate,
   type Period,
@@ -26,7 +27,7 @@ import {
   listWorkSchedulesBetween,
 } from "@/modules/planning/repo";
 import { getCustomer } from "@/modules/customers/repo";
-import { getWorkOrder, listWorkOrders } from "@/modules/work-orders/repo";
+import { getWorkOrder, listOpenWorkOrders } from "@/modules/work-orders/repo";
 
 export type PlanningSuggestion = {
   id: string;
@@ -63,6 +64,7 @@ function mechanicAvailable(
   isoDate: string,
   period: Period,
   windows: Awaited<ReturnType<typeof getWorkshopWindows>>,
+  timeZone: string,
 ) {
   if (!mechanic.active) {
     return false;
@@ -82,8 +84,8 @@ function mechanicAvailable(
     return false;
   }
   return !mechanic.absences.some((absence) => {
-    const start = new Date(absence.startsAt).toISOString().slice(0, 10);
-    const end = new Date(absence.endsAt).toISOString().slice(0, 10);
+    const start = isoDateInTimeZone(absence.startsAt, timeZone);
+    const end = isoDateInTimeZone(absence.endsAt, timeZone);
     return start <= isoDate && isoDate <= end;
   });
 }
@@ -99,7 +101,7 @@ export async function analyzePlanning(
     listWorkSchedulesBetween(context, fromDate, horizonEnd),
     listCapacityMechanics(context),
     getWorkshopWindows(context.workshopId),
-    listWorkOrders(context),
+    listOpenWorkOrders(context),
   ]);
 
   const findings: PlanningFinding[] = [];
@@ -200,6 +202,7 @@ export async function analyzePlanning(
         schedule.work_date,
         period,
         windows,
+        context.timezone,
       )
     ) {
       findings.push(
@@ -227,6 +230,7 @@ export async function analyzePlanning(
             schedule.work_date,
             schedule.period === "tarde" ? "tarde" : "manha",
             windows,
+            context.timezone,
           ),
       );
       if (alternative) {
@@ -542,7 +546,7 @@ export async function findLivePlanningFinding(
   const mechanic = mechanics.find((item) => item.id === schedule.mechanic_id);
   if (
     !mechanic ||
-    mechanicAvailable(mechanic, workDate, period, windows)
+    mechanicAvailable(mechanic, workDate, period, windows, context.timezone)
   ) {
     return null;
   }

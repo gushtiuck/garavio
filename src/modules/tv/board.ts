@@ -1,6 +1,11 @@
-import { appointmentProgress, isAppointmentDelayed } from "@/lib/appointments";
+import { isAppointmentDelayed } from "@/lib/appointments";
 import type { TvContext } from "@/lib/tv-context";
-import { summarizeTvMechanics, tvLayout, visibleTvDays, type TvJob } from "@/lib/tv-board";
+import {
+  buildTvCards,
+  nextServiceDay,
+  summarizeTvMechanics,
+  tvDayOccupancy,
+} from "@/lib/tv-board";
 import {
   addDaysIso,
   nowMinutesInTimeZone,
@@ -10,182 +15,156 @@ import {
 import {
   listAppointmentsBetween,
   listAppointmentsReadyForDelivery,
-  type AppointmentBoardItem,
 } from "@/modules/appointments/repo";
 import { capacityForRange, getWorkshopWindows } from "@/modules/planning/capacity";
 import { listBusyMechanicIds, listCapacityMechanics } from "@/modules/planning/repo";
+import { listTvWork } from "@/modules/tv/repo";
 import { listTvWorkOrders, type TvWorkOrderItem } from "@/modules/work-orders/repo";
 import { listClosures } from "@/modules/workshops/closures";
+import { syncWorkshopVisits } from "@/modules/work-orders/visit-link";
 
-function workOrderBoardStatus(order: TvWorkOrderItem) {
-  if (order.delivered_at) return "entregue";
-  if (order.status === "concluida") return "concluida";
-  if (order.status === "pausada") return "aguarda_pecas";
-  if (order.status === "em_execucao") return "em_execucao";
-  return "veiculo_recebido";
-}
+/** Até onde procurar marcações de viaturas que já estão na oficina. */
+const RANGE_DAYS = 60;
 
-function workOrderDate(order: TvWorkOrderItem, timeZone: string, fallback: string) {
+function arrival(order: TvWorkOrderItem, timeZone: string, today: string) {
   const stamp = order.received_at ?? order.completed_at;
-  if (!stamp) return fallback;
-  const date = stamp instanceof Date ? stamp : new Date(stamp);
-  if (Number.isNaN(date.getTime())) return fallback;
-  return zonedDateTimeParts(date, timeZone).date;
+  const date = stamp ? new Date(stamp) : null;
+  if (!date || Number.isNaN(date.getTime())) {
+    return { date: today, period: "manha" };
+  }
+  const parts = zonedDateTimeParts(date, timeZone);
+  return { date: parts.date, period: parts.minutes >= 13 * 60 ? "tarde" : "manha" };
 }
 
-function workOrderPeriod(order: TvWorkOrderItem, timeZone: string) {
-  const stamp = order.received_at ?? order.completed_at;
-  if (!stamp) return "manha";
-  const date = stamp instanceof Date ? stamp : new Date(stamp);
-  if (Number.isNaN(date.getTime())) return "manha";
-  return zonedDateTimeParts(date, timeZone).minutes >= 13 * 60 ? "tarde" : "manha";
+function vehicleName(item: { brand: string | null; model: string | null }) {
+  return [item.brand, item.model].filter(Boolean).join(" ");
 }
 
-export async function loadTvBoard(
-  context: TvContext,
-  view: "day" | "week",
-  date?: string,
-) {
+export async function loadTvBoard(context: TvContext) {
   const today = todayInTimeZone(context.timezone);
-  const selected = date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : today;
-  const [windows, closures] = await Promise.all([
-    getWorkshopWindows(context.workshopId),
-    listClosures(context.workshopId, {
-      from: addDaysIso(selected, -14),
-      to: addDaysIso(selected, 21),
-    }),
-  ]);
-  const closed = new Set(closures.map((closure) => closure.date));
-  const { days, focusDays } = tvLayout(view, selected, windows.serviceDays, closed);
-  const fromDate = days[0] ?? selected;
-  const toDate = days[days.length - 1] ?? selected;
-
-  const [appointments, readyAppointments, workOrders, capacity, mechanics, busyIds] =
+  await syncWorkshopVisits(context);
+  const [windows, closures, appointments, ready, workOrders, mechanics, busyIds] =
     await Promise.all([
-      listAppointmentsBetween(context, fromDate, toDate),
+      getWorkshopWindows(context.workshopId),
+      listClosures(context.workshopId, { from: today, to: addDaysIso(today, 21) }),
+      listAppointmentsBetween(
+        context,
+        addDaysIso(today, -RANGE_DAYS),
+        addDaysIso(today, RANGE_DAYS),
+      ),
       listAppointmentsReadyForDelivery(context),
       listTvWorkOrders(context),
-      capacityForRange(context, fromDate, toDate),
       listCapacityMechanics(context),
       listBusyMechanicIds(context),
     ]);
-
-  const nowMinutes = nowMinutesInTimeZone(context.timezone);
-  const hoursToday = windows.hoursOn(today);
-  const ordersByAppointment = new Map(
-    workOrders
-      .filter((order) => order.appointment_id)
-      .map((order) => [order.appointment_id as string, order]),
+  const nextDay = nextServiceDay(
+    today,
+    windows.serviceDays,
+    new Set(closures.map((closure) => closure.date)),
   );
+  const [capacity, work] = await Promise.all([
+    capacityForRange(context, nextDay, nextDay),
+    listTvWork(
+      context,
+      workOrders.filter((order) => order.status !== "concluida").map((order) => order.id),
+    ),
+  ]);
 
-  const toJob = (item: AppointmentBoardItem): TvJob => {
-    const order = ordersByAppointment.get(item.id);
-    // Se a marcação já foi entregue, o quadro não a reabre pela folha.
-    const status =
-      item.status === "entregue"
-        ? item.status
-        : order
-          ? workOrderBoardStatus(order)
-          : item.status;
-    return {
+  const bookings = [
+    ...new Map([...ready, ...appointments].map((item) => [item.id, item])).values(),
+  ];
+  const bookingById = new Map(bookings.map((item) => [item.id, item]));
+  const workByOrder = new Map(work.map((item) => [item.work_order_id, item]));
+  const closure = closures.find((item) => item.date === today);
+  const hoursToday = windows.hoursOn(today);
+  const nowMinutes = nowMinutesInTimeZone(context.timezone);
+  const now = new Date();
+
+  const isLate = (job: { status: string; date: string; period: string }) =>
+    isAppointmentDelayed({
+      status: job.status,
+      appointmentDate: job.date,
+      period: job.period,
+      today,
+      nowMinutes,
+      // Num período sem horário, só conta como atraso no dia seguinte.
+      morningEnd: hoursToday.manha?.end ?? "23:59",
+      afternoonEnd: hoursToday.tarde?.end ?? "23:59",
+    });
+
+  const cards = buildTvCards({
+    today,
+    orders: workOrders.map((order) => {
+      const linked = order.appointment_id ? bookingById.get(order.appointment_id) : undefined;
+      // Uma marcação de outra viatura não diz nada sobre esta.
+      const booking = linked?.plate === order.plate ? linked : undefined;
+      const entry = arrival(order, context.timezone, today);
+      const progress = workByOrder.get(order.id);
+      const promised = progress?.promised_at ? new Date(progress.promised_at) : null;
+      // Quem entrou sem marcação nem prazo não tem data para cumprir.
+      const lateSince = promised
+        ? promised < now
+          ? zonedDateTimeParts(promised, context.timezone).date
+          : null
+        : booking &&
+            isLate({
+              status: order.status,
+              date: booking.appointment_date,
+              period: booking.period,
+            })
+          ? booking.appointment_date
+          : null;
+      return {
+        id: order.id,
+        appointmentId: order.appointment_id,
+        status: order.status,
+        date: booking?.appointment_date ?? entry.date,
+        period: booking?.period ?? entry.period,
+        plate: order.plate,
+        vehicle: vehicleName(order),
+        services: order.services,
+        mechanic: order.mechanic_name ?? booking?.mechanic_name ?? null,
+        estimatedMinutes: order.estimated_minutes,
+        workedSeconds: progress?.seconds ?? 0,
+        pendingServices: progress?.pending ?? 0,
+        totalServices: progress?.total ?? 0,
+        lateSince,
+      };
+    }),
+    appointments: bookings.map((item) => ({
       id: item.id,
+      status: item.status,
       date: item.appointment_date,
       period: item.period,
       plate: item.plate,
-      vehicle: [item.brand, item.model].filter(Boolean).join(" "),
+      vehicle: vehicleName(item),
       services: item.services,
-      mechanic: order?.mechanic_name ?? item.mechanic_name,
-      status,
-      estimatedMinutes: item.estimated_minutes,
-      progress: appointmentProgress(status),
-      delayed: isAppointmentDelayed({
-        status,
-        appointmentDate: item.appointment_date,
-        period: item.period,
-        today,
-        nowMinutes,
-        // Num período sem horário, só conta como atraso no dia seguinte.
-        morningEnd: hoursToday.manha?.end ?? "23:59",
-        afternoonEnd: hoursToday.tarde?.end ?? "23:59",
-      }),
-    };
-  };
-
-  const walkInJob = (order: TvWorkOrderItem): TvJob => {
-    const status = workOrderBoardStatus(order);
-    const jobDate = workOrderDate(order, context.timezone, today);
-    const period = workOrderPeriod(order, context.timezone);
-    return {
-      id: order.id,
-      date: jobDate,
-      period,
-      plate: order.plate,
-      vehicle: [order.brand, order.model].filter(Boolean).join(" "),
-      services: order.services,
-      mechanic: order.mechanic_name,
-      status,
-      estimatedMinutes: order.estimated_minutes,
-      progress: appointmentProgress(status),
-      delayed: isAppointmentDelayed({
-        status,
-        appointmentDate: jobDate,
-        period,
-        today,
-        nowMinutes,
-        morningEnd: hoursToday.manha?.end ?? "23:59",
-        afternoonEnd: hoursToday.tarde?.end ?? "23:59",
-      }),
-    };
-  };
-
-  const appointmentJobs = appointments
-    .filter((item) => item.status !== "cancelada")
-    .map(toJob);
-  const walkIns = workOrders
-    .filter((order) => !order.appointment_id)
-    .map(walkInJob)
-    .filter((job) => job.date >= fromDate && job.date <= toDate);
-  const jobs = [...appointmentJobs, ...walkIns];
-
-  const readyFromOrders = workOrders
-    .filter(
-      (order) =>
-        order.status === "concluida" &&
-        !order.delivered_at &&
-        order.appointment_status !== "entregue",
-    )
-    .map((order) => {
-      const appointment = order.appointment_id
-        ? appointments.find((item) => item.id === order.appointment_id) ??
-          readyAppointments.find((item) => item.id === order.appointment_id)
-        : null;
-      return appointment ? toJob(appointment) : walkInJob(order);
-    });
-  const readyAppointmentIds = new Set(
-    readyFromOrders.flatMap((job) => (job.id ? [job.id] : [])),
-  );
-  const readyWithoutOrder = readyAppointments
-    .filter((item) => !ordersByAppointment.has(item.id) && !readyAppointmentIds.has(item.id))
-    .map(toJob);
+      mechanic: item.mechanic_name,
+    })),
+    isLate,
+  });
 
   return {
-    view,
-    today,
-    selected,
-    days: view === "week" ? visibleTvDays(days, windows.serviceDays, jobs, closed) : days,
-    focusDays,
     workshopName: context.workshopName,
-    jobs,
-    ready: [...readyFromOrders, ...readyWithoutOrder],
-    capacity: capacity.days,
+    timeZone: context.timezone,
+    today,
+    closedToday:
+      closure?.name ??
+      (hoursToday.manha || hoursToday.tarde ? null : "Dia sem serviço"),
+    cards,
+    next: {
+      date: nextDay,
+      jobs: appointments.filter(
+        (item) => item.appointment_date === nextDay && item.status !== "cancelada",
+      ).length,
+      percent: tvDayOccupancy(capacity.days[nextDay]).percent,
+    },
     mechanics: summarizeTvMechanics({
       mechanics,
       busyIds,
-      now: new Date(),
+      now,
       timeZone: context.timezone,
-      serviceDays: closures.some((closure) => closure.date === today)
-        ? []
-        : windows.serviceDays,
+      serviceDays: closure ? [] : windows.serviceDays,
       morning: hoursToday.manha,
       afternoon: hoursToday.tarde,
     }),

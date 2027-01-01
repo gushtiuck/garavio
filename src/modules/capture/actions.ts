@@ -131,7 +131,7 @@ export async function confirmCaptureAction(payload: unknown): Promise<ConfirmRes
     }
   }
 
-  for (const path of ["/clientes", "/veiculos", "/folhas", "/rececao", "/painel"]) {
+  for (const path of ["/clientes", "/veiculos", "/folhas", "/rececao", "/painel", "/tv", "/marcacoes"]) {
     revalidatePath(path);
   }
   revalidatePath(`/captura/${parsed.data.captureId}`);

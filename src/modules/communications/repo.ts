@@ -279,10 +279,12 @@ export async function claimDueMessages(context: SessionContext) {
   const table = db.table("communication_messages");
   const rows = await db.query<CommunicationMessageRecord>(
     `UPDATE ${table}
-     SET next_attempt_at = now() + interval '10 minutes', updated_at = now()
+     SET status = 'sending',
+         next_attempt_at = now() + interval '10 minutes',
+         updated_at = now()
      WHERE id IN (
        SELECT id FROM ${table}
-       WHERE status IN ('queued', 'retrying', 'failed', 'pendente', 'falhou')
+       WHERE status IN ('queued', 'retrying', 'pendente')
          AND attempts < max_attempts
          AND (next_attempt_at IS NULL OR next_attempt_at <= now())
        ORDER BY created_at
@@ -296,12 +298,118 @@ export async function claimDueMessages(context: SessionContext) {
   );
 }
 
+/** Envio interrompido: fica falhado para revisão e não volta a ser reclamado sozinho. */
+export async function settleInterruptedSends(context: SessionContext) {
+  const db = await withWorkshopSchema(context);
+  const table = db.table("communication_messages");
+  await db.execute(
+    `UPDATE ${table}
+     SET status = 'failed',
+         error = 'O envio foi interrompido. Confirme se a mensagem chegou antes de reenviar.',
+         next_attempt_at = NULL,
+         updated_at = now()
+     WHERE status = 'sending'
+       AND next_attempt_at <= now()`,
+  );
+}
+
+export async function rememberMessageExternalId(
+  context: SessionContext,
+  id: string,
+  externalId: string,
+) {
+  const db = await withWorkshopSchema(context);
+  await db.execute(
+    `UPDATE ${db.table("communication_messages")}
+     SET external_id = $2, updated_at = now()
+     WHERE id = $1 AND status = 'sending'`,
+    id,
+    externalId,
+  );
+}
+
+export type CommunicationOutboxRecord = {
+  id: string;
+  idempotency_key: string;
+  payload_json: string;
+  status: string;
+};
+
+export async function insertOutboxEvent(
+  context: SessionContext,
+  input: { idempotencyKey: string; payloadJson: string },
+) {
+  const db = await withWorkshopSchema(context);
+  await db.execute(
+    `INSERT INTO ${db.table("communication_outbox")}
+      (id, idempotency_key, payload_json, status, created_at, updated_at)
+     VALUES ($1, $2, $3, 'pendente', now(), now())
+     ON CONFLICT (idempotency_key) DO NOTHING`,
+    randomUUID(),
+    input.idempotencyKey,
+    input.payloadJson,
+  );
+}
+
+export async function claimOutboxEvents(context: SessionContext) {
+  const db = await withWorkshopSchema(context);
+  return db.query<CommunicationOutboxRecord>(
+    `UPDATE ${db.table("communication_outbox")}
+     SET status = 'a_processar', updated_at = now()
+     WHERE id IN (
+       SELECT id FROM ${db.table("communication_outbox")}
+       WHERE status = 'pendente'
+          OR (status = 'falhado' AND updated_at < now() - interval '2 minutes')
+          OR (status = 'a_processar' AND updated_at < now() - interval '10 minutes')
+       ORDER BY created_at
+       LIMIT 20
+       FOR UPDATE SKIP LOCKED
+     )
+     RETURNING id, idempotency_key, payload_json, status`,
+  );
+}
+
+export async function finishOutboxEvent(
+  context: SessionContext,
+  id: string,
+  status: "processado" | "falhado",
+  error: string | null,
+) {
+  const db = await withWorkshopSchema(context);
+  await db.execute(
+    `UPDATE ${db.table("communication_outbox")}
+     SET status = $2, error = $3, updated_at = now()
+     WHERE id = $1`,
+    id,
+    status,
+    error,
+  );
+}
+
+export async function ignoreQueuedAppointmentMessages(
+  context: SessionContext,
+  appointmentId: string,
+) {
+  const db = await withWorkshopSchema(context);
+  await db.execute(
+    `UPDATE ${db.table("communication_messages")}
+     SET status = 'ignorada',
+         error = 'A marcação já não está ativa.',
+         next_attempt_at = NULL,
+         updated_at = now()
+     WHERE entity_type = 'appointment'
+       AND entity_id = $1
+       AND status IN ('queued', 'retrying', 'failed', 'pendente', 'falhou', 'sending')`,
+    appointmentId,
+  );
+}
+
 /** Reserva uma mensagem para reenvio manual. Devolve null se já estiver reservada. */
 export async function claimMessageForRetry(context: SessionContext, id: string) {
   const db = await withWorkshopSchema(context);
   const rows = await db.query<CommunicationMessageRecord>(
     `UPDATE ${db.table("communication_messages")}
-     SET status = 'queued',
+     SET status = 'sending',
          next_attempt_at = now() + interval '10 minutes',
          updated_at = now()
      WHERE id = $1
@@ -378,7 +486,7 @@ export async function listAppointmentsForReminder(
     period: string;
     status: string;
   }>(
-    `SELECT id, customer_id, vehicle_id, appointment_date, period, status
+    `SELECT id, customer_id, vehicle_id, appointment_date::text AS appointment_date, period, status
      FROM ${db.table("appointments")}
      WHERE appointment_date = $1
        AND status IN ('pendente', 'confirmada')

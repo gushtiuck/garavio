@@ -10,9 +10,11 @@ import type { AbsenceRecord } from "@/modules/mechanics/repo";
 export function AbsenceForm({
   absence,
   mechanics,
+  timeZone,
 }: {
   absence?: AbsenceRecord;
   mechanics: { id: string; name: string }[];
+  timeZone: string;
 }) {
   return (
     <ActionForm
@@ -58,14 +60,14 @@ export function AbsenceForm({
         label="Início"
         name="startsAt"
         type="datetime-local"
-        defaultValue={dateTimeInputValue(absence?.starts_at ?? null)}
+        defaultValue={dateTimeInputValue(absence?.starts_at ?? null, timeZone)}
         required
       />
       <Field
         label="Fim"
         name="endsAt"
         type="datetime-local"
-        defaultValue={dateTimeInputValue(absence?.ends_at ?? null)}
+        defaultValue={dateTimeInputValue(absence?.ends_at ?? null, timeZone)}
         required
       />
       <TextArea

@@ -1,4 +1,5 @@
 import type { BillingPayload } from "@/lib/billing";
+import { todayInTimeZone } from "@/lib/workshop-time";
 import type { BillingConnection } from "@/modules/integrations/settings";
 import type {
   BillingCustomerInput,
@@ -31,7 +32,7 @@ function result(
 }
 
 function todayIso() {
-  return new Date().toISOString().slice(0, 10);
+  return todayInTimeZone("Europe/Lisbon");
 }
 
 function euros(cents: number) {

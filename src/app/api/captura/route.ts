@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { z } from "zod";
 import { writeAuditLog } from "@/lib/audit";
 import { CAPTURE_MAX_BYTES, isCaptureOrigin } from "@/lib/capture";
 import { canUseCapture } from "@/lib/permissions";
@@ -29,9 +30,14 @@ export async function POST(request: Request) {
     if (!(file instanceof File) || !isCaptureOrigin(origin)) {
       return NextResponse.json({ error: "Escolha um ficheiro." }, { status: 400 });
     }
+    const key = z.uuid().nullable().safeParse(formData.get("idempotencyKey"));
+    if (!key.success) {
+      return NextResponse.json({ error: "Pedido inválido. Repita a captura." }, { status: 400 });
+    }
     const result = await createCapture(context, {
       bytes: Buffer.from(await file.arrayBuffer()),
       origin,
+      idempotencyKey: key.data?.toLowerCase(),
     });
     if (!result.reused) {
       await writeAuditLog({

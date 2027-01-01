@@ -1,6 +1,7 @@
 import { isValidPortugueseNif, normalizeNif } from "@/lib/nif";
 import { formatPlate, isValidPortuguesePlate } from "@/lib/plate";
 import { checkVin } from "@/lib/vin";
+import { toIsoDate } from "@/lib/workshop-time";
 
 export const CAPTURE_ACCEPT = "image/jpeg,image/png,image/webp,application/pdf";
 export const CAPTURE_MAX_BYTES = 8 * 1024 * 1024;
@@ -219,7 +220,7 @@ export function validateField(
       const date = parseDate(value);
       if (!date) return bad("Data inválida.");
       const tomorrow = new Date(now.getTime() + 24 * 60 * 60 * 1000);
-      return date > tomorrow.toISOString().slice(0, 10)
+      return date > toIsoDate(tomorrow)
         ? odd("A data está no futuro.", date)
         : ok(date);
     }

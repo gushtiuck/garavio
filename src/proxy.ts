@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
+import { getToken } from "next-auth/jwt";
 
 const PUBLIC_PATHS = [
   "/entrar",
@@ -12,7 +13,7 @@ const PUBLIC_PATHS = [
   "/api/tv",
 ];
 
-export function proxy(request: NextRequest) {
+export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const isPublic = PUBLIC_PATHS.some(
     (path) => pathname === path || pathname.startsWith(`${path}/`),
@@ -26,10 +27,23 @@ export function proxy(request: NextRequest) {
     request.cookies.get("authjs.session-token") ??
     request.cookies.get("__Secure-authjs.session-token");
 
+  const loginUrl = new URL("/entrar", request.url);
+  loginUrl.searchParams.set("callbackUrl", pathname);
+
   if (!sessionCookie) {
-    const loginUrl = new URL("/entrar", request.url);
-    loginUrl.searchParams.set("callbackUrl", pathname);
     return NextResponse.redirect(loginUrl);
+  }
+
+  const secret = process.env.AUTH_SECRET;
+  if (secret) {
+    const token = await getToken({
+      req: request,
+      secret,
+      secureCookie: Boolean(request.cookies.get("__Secure-authjs.session-token")),
+    });
+    if (!token?.sub) {
+      return NextResponse.redirect(loginUrl);
+    }
   }
 
   return NextResponse.next();

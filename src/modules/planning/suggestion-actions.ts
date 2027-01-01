@@ -59,6 +59,7 @@ export async function approvePlanningSuggestionAction(formData: FormData) {
         mechanicId,
         mechanicMinutes: durationMinutes,
         ignoreScheduleId: schedule.id,
+        vehicleId: schedule.vehicle_id,
         skipWorkshop: sameSlot && addedMinutes <= 0,
       },
     );

@@ -3,6 +3,7 @@ import {
   SmtpSettingsForm,
   WebhookSettingsForm,
 } from "@/components/integration-forms";
+import { GeminiSettingsForm, GeminiTestForm } from "@/components/gemini-forms";
 import { IntegrationSubtabs } from "@/components/integration-subtabs";
 import {
   WhatsappConnectionForm,
@@ -14,6 +15,8 @@ import {
   resolveIntegrationSubtab,
   type IntegrationSubtabId,
 } from "@/lib/integration-tabs";
+import { isGeminiKeySet } from "@/modules/capture/gemini";
+import { getGeminiSettings } from "@/modules/capture/gemini-settings";
 import { listChannelAvailability } from "@/modules/communications/providers";
 import { getWhatsappConnection } from "@/modules/communications/whatsapp";
 import {
@@ -26,10 +29,12 @@ import {
 
 export async function IntegrationsPanel({
   workshopId,
+  timeZone,
   sub,
   basePath,
 }: {
   workshopId: string;
+  timeZone: string;
   sub?: string;
   basePath: string;
 }) {
@@ -57,6 +62,7 @@ export async function IntegrationsPanel({
         <SubtabBody
           current={current}
           workshopId={workshopId}
+          timeZone={timeZone}
           stored={stored}
           smtp={smtp}
           webhookSecretConfigured={Boolean(webhookSecret)}
@@ -81,9 +87,49 @@ function StatusLine({ ok, text }: { ok: boolean; text: string }) {
   );
 }
 
+async function GeminiPanel({
+  workshopId,
+  timeZone,
+}: {
+  workshopId: string;
+  timeZone: string;
+}) {
+  const settings = await getGeminiSettings(workshopId, timeZone);
+  const keySet = isGeminiKeySet();
+  return (
+    <div>
+      <h3 className="mb-2 text-lg font-semibold">IA / Google Gemini</h3>
+      <p className="mb-4 text-sm text-slate-600">
+        Lê matrículas, VIN, DUA e folhas de obra na Captura inteligente. O
+        operador confirma sempre os dados antes de gravar.
+      </p>
+      <StatusLine
+        ok={keySet && settings.enabled}
+        text={
+          !keySet
+            ? "Falta definir GEMINI_API_KEY no servidor. Até lá, nada é enviado para a Google."
+            : settings.enabled
+              ? `Leitura ativa. Pedidos de hoje: ${settings.usedToday} de ${settings.dailyLimit}.`
+              : "A chave está definida no servidor, mas a leitura está desligada nesta oficina."
+        }
+      />
+      <p className="mb-4 rounded-2xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-700">
+        Com a leitura ativa, a fotografia ou o PDF, que pode ter nome, NIF e
+        morada do cliente, é enviado para a Google. Use um projeto com faturação
+        ativa e confirme o enquadramento no RGPD antes de ativar.
+      </p>
+      <div className="space-y-6">
+        <GeminiSettingsForm values={settings} />
+        <GeminiTestForm />
+      </div>
+    </div>
+  );
+}
+
 function SubtabBody({
   current,
   workshopId,
+  timeZone,
   stored,
   smtp,
   webhookSecretConfigured,
@@ -93,6 +139,7 @@ function SubtabBody({
 }: {
   current: IntegrationSubtabId;
   workshopId: string;
+  timeZone: string;
   stored: Awaited<ReturnType<typeof getWorkshopIntegration>>;
   smtp: Awaited<ReturnType<typeof resolveSmtpSettings>>;
   webhookSecretConfigured: boolean;
@@ -199,6 +246,10 @@ function SubtabBody({
         />
       </div>
     );
+  }
+
+  if (current === "gemini") {
+    return <GeminiPanel workshopId={workshopId} timeZone={timeZone} />;
   }
 
   if (current === "whatsapp") {

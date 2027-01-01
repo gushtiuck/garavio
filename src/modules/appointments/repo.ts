@@ -4,9 +4,10 @@ import { dateSql, labelSql, LIST_CAP, searchCondition } from "@/lib/list-search"
 import type { SessionContext } from "@/lib/session-context";
 import type { TvContext } from "@/lib/tv-context";
 import { withWorkshopSchema } from "@/lib/workshop-db";
+import { syncWorkshopVisits } from "@/modules/work-orders/visit-link";
 import { ensureWorkshopSchema, workshopTable } from "@/lib/workshop-schema";
 import { prisma } from "@/lib/db";
-import { PERIODS } from "@/lib/workshop-time";
+import { PERIODS, toIsoDate } from "@/lib/workshop-time";
 
 type WorkshopRef = Pick<SessionContext, "workshopId" | "schemaName"> | TvContext;
 
@@ -62,10 +63,7 @@ export type VehicleOption = {
 };
 
 function isoDate(value: Date | string) {
-  if (typeof value === "string") {
-    return value.slice(0, 10);
-  }
-  return value.toISOString().slice(0, 10);
+  return toIsoDate(value);
 }
 
 function isSessionContext(context: WorkshopRef): context is SessionContext {
@@ -171,6 +169,7 @@ async function queryBoardItems(
   orderBy: string,
   ...values: unknown[]
 ): Promise<AppointmentBoardItem[]> {
+  await syncWorkshopVisits(context);
   const db = await workshopDb(context);
   const rows = await db.query<
     Omit<AppointmentBoardItem, "appointment_date" | "services"> & {
@@ -179,11 +178,16 @@ async function queryBoardItems(
     }
   >(
     `SELECT a.id,
-            a.appointment_date,
+            a.appointment_date::text AS appointment_date,
             a.period,
             a.status,
             a.priority,
-            a.estimated_minutes,
+            COALESCE((
+              SELECT NULLIF(sum(x.estimated_minutes), 0)::int
+              FROM ${db.table("work_order_services")} x
+              JOIN ${db.table("work_orders")} w ON w.id = x.work_order_id
+              WHERE w.appointment_id = a.id AND w.status <> 'aberta'
+            ), a.estimated_minutes) AS estimated_minutes,
             a.notes,
             a.customer_id,
             c.name AS customer_name,
@@ -193,7 +197,13 @@ async function queryBoardItems(
             v.model,
             a.preferred_mechanic_id AS mechanic_id,
             m.name AS mechanic_name,
-            COALESCE(string_agg(s.name, ', ' ORDER BY s.name), '') AS services
+            COALESCE(
+              (SELECT string_agg(x.description, ', ' ORDER BY x.sort_order, x.description)
+               FROM ${db.table("work_order_services")} x
+               JOIN ${db.table("work_orders")} w ON w.id = x.work_order_id
+               WHERE w.appointment_id = a.id AND w.status <> 'aberta'),
+              string_agg(s.name, ', ' ORDER BY s.name),
+              '') AS services
      FROM ${db.table("appointments")} a
      JOIN ${db.table("customers")} c ON c.id = a.customer_id
      JOIN ${db.table("vehicles")} v ON v.id = a.vehicle_id
@@ -212,10 +222,33 @@ async function queryBoardItems(
   }));
 }
 
+export async function listOpenAppointmentsForVehicle(
+  context: SessionContext,
+  vehicleId: string,
+  customerId: string,
+  appointmentDate: string,
+) {
+  const db = await withWorkshopSchema(context);
+  return db.query<{ id: string; status: string }>(
+    `SELECT id, status FROM ${db.table("appointments")}
+     WHERE vehicle_id = $1 AND customer_id = $2
+       AND status NOT IN ('cancelada', 'concluida', 'entregue')
+       AND (appointment_date = $3::date
+            OR status IN ('veiculo_recebido', 'em_execucao', 'aguarda_pecas'))
+     ORDER BY created_at`,
+    vehicleId,
+    customerId,
+    appointmentDate,
+  );
+}
+
 export async function getAppointment(context: SessionContext, id: string) {
   const db = await withWorkshopSchema(context);
   const rows = await db.query<AppointmentRecord>(
-    `SELECT * FROM ${db.table("appointments")} WHERE id = $1`,
+    `SELECT id, customer_id, vehicle_id, appointment_date::text AS appointment_date,
+            period, preferred_mechanic_id, priority, status, estimated_minutes,
+            notes, created_at, updated_at
+     FROM ${db.table("appointments")} WHERE id = $1`,
     id,
   );
   const appointment = rows[0];
@@ -239,6 +272,30 @@ export async function listAppointmentServices(
      ORDER BY name`,
     appointmentId,
   );
+}
+
+export async function findActiveAppointmentForVehicleSlot(
+  context: WorkshopRef,
+  vehicleId: string,
+  appointmentDate: string,
+  period: string,
+  ignoreAppointmentId?: string | null,
+) {
+  const db = await withWorkshopSchema(context);
+  const rows = await db.query<{ id: string }>(
+    `SELECT id FROM ${db.table("appointments")}
+     WHERE vehicle_id = $1
+       AND appointment_date = $2::date
+       AND period = $3
+       AND status IN ('pendente', 'confirmada', 'veiculo_recebido', 'em_execucao', 'aguarda_pecas')
+       AND ($4::uuid IS NULL OR id <> $4::uuid)
+     LIMIT 1`,
+    vehicleId,
+    appointmentDate,
+    period,
+    ignoreAppointmentId ?? null,
+  );
+  return rows[0] ?? null;
 }
 
 export async function currentOwnerId(context: SessionContext, vehicleId: string) {

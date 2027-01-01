@@ -37,8 +37,15 @@ import {
   movePlannedWork,
   reassignPlannedWork,
 } from "@/modules/planning/repo";
-import { notifyOperationalEvent } from "@/modules/communications/service";
+import { flushOperationalEvents, notifyOperationalEvent } from "@/modules/communications/service";
+import { ignoreQueuedAppointmentMessages } from "@/modules/communications/repo";
 import { checkWorkPeriod } from "@/modules/planning/capacity";
+import { syncWorkshopVisits } from "@/modules/work-orders/visit-link";
+
+function slotTaken(error: unknown) {
+  const message = error instanceof Error ? error.message : String(error);
+  return message.includes("23505") || message.includes("appointments_vehicle_slot_uidx");
+}
 
 const appointmentSchema = z.object({
   customerId: z.string().uuid("Escolha o cliente."),
@@ -188,47 +195,76 @@ export async function createAppointmentAction(formData: FormData) {
     input.period,
     estimatedMinutes,
     formData,
-    capacityOptions,
+    { ...capacityOptions, vehicleId: input.vehicleId },
   );
   if (blocked) {
     return blocked;
   }
 
-  const created = await withWorkshopTransaction(context, async () => {
-    await lockKey(context, `capacidade:${input.appointmentDate}:${input.period}`);
-    const again = await checkWorkPeriod(
-      context,
-      input.appointmentDate,
-      input.period,
-      estimatedMinutes,
-      formData,
-      capacityOptions,
-    );
-    if (again) {
-      return again;
+  let created: { id: string } | { error: string } | { confirm: string };
+  try {
+    created = await withWorkshopTransaction(context, async () => {
+      await lockKey(context, `capacidade:${input.appointmentDate}:${input.period}`);
+      const again = await checkWorkPeriod(
+        context,
+        input.appointmentDate,
+        input.period,
+        estimatedMinutes,
+        formData,
+        { ...capacityOptions, vehicleId: input.vehicleId },
+      );
+      if (again) {
+        return again;
+      }
+      const id = await insertAppointment(context, {
+        ...input,
+        estimatedMinutes,
+        services,
+      });
+      await insertWorkSchedule(context, {
+        appointmentId: id,
+        vehicleId: input.vehicleId,
+        mechanicId: input.preferredMechanicId,
+        workDate: input.appointmentDate,
+        period: input.period,
+        title: services.map((service) => service.name).join(", ") || "Trabalho da marcação",
+        durationMinutes: estimatedMinutes,
+        status: "planeado",
+        notes: "Criado a partir da marcação. Pode ser reagendado no planeamento.",
+      });
+      await notifyOperationalEvent(context, {
+        eventKey: "marcacao_criada",
+        customerId: input.customerId,
+        vehicleId: input.vehicleId,
+        entityType: "appointment",
+        entityId: id,
+        appointmentDate: input.appointmentDate,
+        period: input.period,
+      });
+      if (input.status === "confirmada") {
+        await notifyOperationalEvent(context, {
+          eventKey: "marcacao_confirmada",
+          customerId: input.customerId,
+          vehicleId: input.vehicleId,
+          entityType: "appointment",
+          entityId: id,
+          appointmentDate: input.appointmentDate,
+          period: input.period,
+        });
+      }
+      return { id };
+    });
+  } catch (error) {
+    if (slotTaken(error)) {
+      return { error: "Esta viatura já tem uma marcação ativa neste período." };
     }
-    const id = await insertAppointment(context, {
-      ...input,
-      estimatedMinutes,
-      services,
-    });
-    await insertWorkSchedule(context, {
-      appointmentId: id,
-      vehicleId: input.vehicleId,
-      mechanicId: input.preferredMechanicId,
-      workDate: input.appointmentDate,
-      period: input.period,
-      title: services.map((service) => service.name).join(", ") || "Trabalho da marcação",
-      durationMinutes: estimatedMinutes,
-      status: "planeado",
-      notes: "Criado a partir da marcação. Pode ser reagendado no planeamento.",
-    });
-    return { id };
-  });
+    throw error;
+  }
   if (!("id" in created)) {
     return created;
   }
   const id = created.id;
+  await flushOperationalEvents(context);
 
   await writeAuditLog({
     tenantId: context.tenantId,
@@ -238,26 +274,6 @@ export async function createAppointmentAction(formData: FormData) {
     entity: "appointment",
     entityId: id,
   });
-  await notifyOperationalEvent(context, {
-    eventKey: "marcacao_criada",
-    customerId: input.customerId,
-    vehicleId: input.vehicleId,
-    entityType: "appointment",
-    entityId: id,
-    appointmentDate: input.appointmentDate,
-    period: input.period,
-  });
-  if (input.status === "confirmada") {
-    await notifyOperationalEvent(context, {
-      eventKey: "marcacao_confirmada",
-      customerId: input.customerId,
-      vehicleId: input.vehicleId,
-      entityType: "appointment",
-      entityId: id,
-      appointmentDate: input.appointmentDate,
-      period: input.period,
-    });
-  }
   publishWorkshopChange(context.workshopId);
   refreshBoards();
   return { ok: true };
@@ -326,6 +342,7 @@ export async function updateAppointmentAction(formData: FormData) {
           mechanicId: input.preferredMechanicId,
           mechanicMinutes: estimatedMinutes,
           ignoreAppointmentId: id,
+          vehicleId: input.vehicleId,
           skipWorkshop: sameSlot && extraMinutes === 0,
         },
       );
@@ -335,59 +352,74 @@ export async function updateAppointmentAction(formData: FormData) {
     }
   }
 
-  const saved = await updateAppointment(context, id, {
-    ...input,
-    estimatedMinutes,
-    services,
-    previousStatus: previous.status,
-  });
-  if (saved === 0) {
-    return { error: "O estado desta marcação já mudou. Atualize a página." };
-  }
-  if (input.preferredMechanicId !== previous.preferred_mechanic_id) {
-    await reassignPlannedWork(context, id, input.preferredMechanicId);
-  }
-  if (input.status === "cancelada") {
-    await cancelWorkSchedulesForAppointment(context, id);
-  } else if (slotChanged) {
-    await movePlanWithAppointment(context, previous, {
-      date: input.appointmentDate,
-      period: input.period,
+  try {
+    const saved = await withWorkshopTransaction(context, async () => {
+      const count = await updateAppointment(context, id, {
+        ...input,
+        estimatedMinutes,
+        services,
+        previousStatus: previous.status,
+      });
+      if (count === 0) {
+        return 0;
+      }
+      if (input.preferredMechanicId !== previous.preferred_mechanic_id) {
+        await reassignPlannedWork(context, id, input.preferredMechanicId);
+      }
+      if (input.status === "cancelada") {
+        await cancelWorkSchedulesForAppointment(context, id);
+        await ignoreQueuedAppointmentMessages(context, id);
+      } else if (slotChanged) {
+        await movePlanWithAppointment(context, previous, {
+          date: input.appointmentDate,
+          period: input.period,
+        });
+      }
+      if (input.status === "confirmada" && previous.status !== "confirmada") {
+        await notifyOperationalEvent(context, {
+          eventKey: "marcacao_confirmada",
+          customerId: input.customerId,
+          vehicleId: input.vehicleId,
+          entityType: "appointment",
+          entityId: id,
+          appointmentDate: input.appointmentDate,
+          period: input.period,
+        });
+      }
+      if (input.status === "concluida" && previous.status !== "concluida") {
+        await notifyOperationalEvent(context, {
+          eventKey: "veiculo_pronto",
+          customerId: input.customerId,
+          vehicleId: input.vehicleId,
+          entityType: "appointment",
+          entityId: id,
+          appointmentDate: input.appointmentDate,
+          period: input.period,
+        });
+      }
+      if (input.status === "entregue" && previous.status !== "entregue") {
+        await notifyOperationalEvent(context, {
+          eventKey: "veiculo_entregue",
+          customerId: input.customerId,
+          vehicleId: input.vehicleId,
+          entityType: "appointment",
+          entityId: id,
+          appointmentDate: input.appointmentDate,
+          period: input.period,
+        });
+      }
+      return count;
     });
+    if (saved === 0) {
+      return { error: "O estado desta marcação já mudou. Atualize a página." };
+    }
+  } catch (error) {
+    if (slotTaken(error)) {
+      return { error: "Esta viatura já tem uma marcação ativa neste período." };
+    }
+    throw error;
   }
-  if (input.status === "confirmada" && previous.status !== "confirmada") {
-    await notifyOperationalEvent(context, {
-      eventKey: "marcacao_confirmada",
-      customerId: input.customerId,
-      vehicleId: input.vehicleId,
-      entityType: "appointment",
-      entityId: id,
-      appointmentDate: input.appointmentDate,
-      period: input.period,
-    });
-  }
-  if (input.status === "concluida" && previous.status !== "concluida") {
-    await notifyOperationalEvent(context, {
-      eventKey: "veiculo_pronto",
-      customerId: input.customerId,
-      vehicleId: input.vehicleId,
-      entityType: "appointment",
-      entityId: id,
-      appointmentDate: input.appointmentDate,
-      period: input.period,
-    });
-  }
-  if (input.status === "entregue" && previous.status !== "entregue") {
-    await notifyOperationalEvent(context, {
-      eventKey: "veiculo_entregue",
-      customerId: input.customerId,
-      vehicleId: input.vehicleId,
-      entityType: "appointment",
-      entityId: id,
-      appointmentDate: input.appointmentDate,
-      period: input.period,
-    });
-  }
+  await flushOperationalEvents(context);
 
   await writeAuditLog({
     tenantId: context.tenantId,
@@ -428,6 +460,7 @@ export async function moveAppointmentAction(formData: FormData) {
         mechanicId: previous.preferred_mechanic_id,
         mechanicMinutes: previous.estimated_minutes,
         ignoreAppointmentId: id,
+        vehicleId: previous.vehicle_id,
       },
     );
     if (blocked) {
@@ -435,11 +468,20 @@ export async function moveAppointmentAction(formData: FormData) {
     }
   }
 
-  await moveAppointment(context, id, appointmentDate, period);
-  await movePlanWithAppointment(context, previous, {
-    date: appointmentDate,
-    period,
-  });
+  try {
+    await withWorkshopTransaction(context, async () => {
+      await moveAppointment(context, id, appointmentDate, period);
+      await movePlanWithAppointment(context, previous, {
+        date: appointmentDate,
+        period,
+      });
+    });
+  } catch (error) {
+    if (slotTaken(error)) {
+      return { error: "Esta viatura já tem uma marcação ativa neste período." };
+    }
+    throw error;
+  }
   await writeAuditLog({
     tenantId: context.tenantId,
     workshopId: context.workshopId,
@@ -461,10 +503,12 @@ export async function changeAppointmentStatusAction(formData: FormData) {
   if (!isAppointmentStatus(status)) {
     return { error: "Estado da marcação inválido." };
   }
-  const previous = await getAppointment(context, id);
-  if (!previous) {
+  const found = await getAppointment(context, id);
+  if (!found) {
     return { error: "Marcação não encontrada." };
   }
+  await syncWorkshopVisits(context, found.vehicle_id);
+  const previous = (await getAppointment(context, id)) ?? found;
   if (!canManuallyChangeAppointmentStatus(previous.status, status) || previous.status === status) {
     return { error: "Este passo não é permitido a partir do estado atual da marcação." };
   }

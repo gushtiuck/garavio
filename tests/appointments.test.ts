@@ -9,8 +9,17 @@ import {
   NEXT_STATUSES,
 } from "@/lib/appointments";
 import { startOfWeekIso, weekdayFromIsoDate } from "@/lib/workshop-time";
+import { appointmentStatusFromOrder } from "@/modules/work-orders/visit-link";
 
 describe("marcações", () => {
+  it("faz a marcação acompanhar o estado da folha", () => {
+    expect(appointmentStatusFromOrder("recebida", false, "confirmada")).toBe("veiculo_recebido");
+    expect(appointmentStatusFromOrder("em_execucao", false, "veiculo_recebido")).toBe("em_execucao");
+    expect(appointmentStatusFromOrder("pausada", false, "aguarda_pecas")).toBe("aguarda_pecas");
+    expect(appointmentStatusFromOrder("concluida", false, "em_execucao")).toBe("concluida");
+    expect(appointmentStatusFromOrder("concluida", true, "concluida")).toBe("entregue");
+  });
+
   it("calcula o progresso a partir do estado", () => {
     expect(appointmentProgress("em_execucao")).toBe(50);
     expect(appointmentProgress("entregue")).toBe(100);

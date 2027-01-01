@@ -169,7 +169,21 @@ export async function getWorkshopIntegration(
   };
 }
 
-/** SMTP da oficina. Sem dados gravados, usa as variáveis de ambiente. */
+async function tenantHasSeveralWorkshops(workshopId: string) {
+  const workshop = await prisma.workshop.findUnique({
+    where: { id: workshopId },
+    select: { tenantId: true },
+  });
+  if (!workshop) {
+    return true;
+  }
+  const count = await prisma.workshop.count({
+    where: { tenantId: workshop.tenantId, active: true },
+  });
+  return count > 1;
+}
+
+/** SMTP da oficina. O fallback global só vale quando o tenant tem uma única oficina. */
 export async function resolveSmtpSettings(
   workshopId?: string | null,
 ): Promise<SmtpSettings | null> {
@@ -186,6 +200,9 @@ export async function resolveSmtpSettings(
         fromName: stored.smtpFromName.trim(),
         replyTo: stored.smtpReplyTo.trim(),
       };
+    }
+    if (await tenantHasSeveralWorkshops(workshopId)) {
+      return null;
     }
   }
   return envSmtp();
@@ -206,6 +223,9 @@ export async function resolveWebhookSecret(workshopId: string) {
   const stored = await getWorkshopIntegration(workshopId);
   if (stored?.webhookSecret?.trim()) {
     return stored.webhookSecret.trim();
+  }
+  if (await tenantHasSeveralWorkshops(workshopId)) {
+    return "";
   }
   return process.env.BILLING_WEBHOOK_SECRET?.trim() || "";
 }

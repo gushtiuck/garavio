@@ -95,6 +95,7 @@ export default async function CapturePage({
     description: line.description,
     quantity: String(line.quantity).replace(".", ","),
     unitPrice: line.unitPrice == null ? "" : line.unitPrice.toFixed(2).replace(".", ","),
+    vatRate: "",
     unsure: !certain || line.confidence < REVIEW_THRESHOLD,
   });
 

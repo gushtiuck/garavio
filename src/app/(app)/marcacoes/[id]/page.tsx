@@ -12,11 +12,16 @@ import {
   listAppointmentServices,
   listVehicleOptions,
 } from "@/modules/appointments/repo";
-import { listFindingsForAppointments } from "@/modules/findings/repo";
+import {
+  listDeferredFindings,
+  listFindingsForAppointments,
+} from "@/modules/findings/repo";
 import { listMechanics } from "@/modules/mechanics/repo";
 import { listServices } from "@/modules/catalog/repo";
 import { listClosures } from "@/modules/workshops/closures";
 import { listWorkSchedulesForAppointment } from "@/modules/planning/repo";
+import { listWorkOrderServices } from "@/modules/work-orders/repo";
+import { listVisitWorkOrders, syncWorkshopVisits } from "@/modules/work-orders/visit-link";
 
 export const instant = false;
 
@@ -36,7 +41,9 @@ export default async function AppointmentDetailPage({
 
   const { id } = await params;
   const appointment = await getAppointment(context, id);
-  if (!appointment) {
+  if (appointment) await syncWorkshopVisits(context, appointment.vehicle_id);
+  const current = appointment ? ((await getAppointment(context, id)) ?? appointment) : null;
+  if (!current) {
     return (
       <p className="rounded-2xl bg-white p-5 text-sm text-slate-600 shadow-sm">
         Marcação não encontrada.
@@ -46,15 +53,24 @@ export default async function AppointmentDetailPage({
 
   const [servicesOnAppointment, customers, vehicles, mechanics, services, related, closures, findings] =
     await Promise.all([
-      listAppointmentServices(context, appointment.id),
+      listAppointmentServices(context, current.id),
       listCustomerOptions(context),
       listVehicleOptions(context),
       listMechanics(context),
       listServices(context),
-      listWorkSchedulesForAppointment(context, appointment.id),
+      listWorkSchedulesForAppointment(context, current.id),
       listClosures(context.workshopId),
-      listFindingsForAppointments(context, [appointment.id]),
+      listFindingsForAppointments(context, [current.id]),
     ]);
+  const deferred = await listDeferredFindings(context, current.vehicle_id);
+  const visitOrders = await listVisitWorkOrders(context, current.id);
+  const visitServices = visitOrders[0]
+    ? await listWorkOrderServices(context, visitOrders[0].id)
+    : [];
+  const shownServices =
+    visitServices.map((item) => item.description).join(", ") ||
+    servicesOnAppointment.map((item) => item.name).join(", ") ||
+    "Sem serviços";
   const canWrite = hasPermission(
     context.permissions,
     PERMISSIONS.APPOINTMENTS_WRITE,
@@ -69,6 +85,32 @@ export default async function AppointmentDetailPage({
             findings={findings}
             canWrite={canWrite}
             timeZone={context.timezone}
+            catalog={services
+              .filter((item) => item.active)
+              .map((item) => ({
+                id: item.id,
+                name: item.name,
+                default_duration_minutes: item.default_duration_minutes,
+                default_price_cents: item.default_price_cents,
+              }))}
+          />
+        </section>
+      ) : null}
+      {deferred.length > 0 ? (
+        <section className="rounded-3xl bg-white p-5 shadow-sm">
+          <h3 className="text-lg font-semibold">Notas para esta visita</h3>
+          <FindingList
+            findings={deferred}
+            canWrite={canWrite}
+            timeZone={context.timezone}
+            catalog={services
+              .filter((item) => item.active)
+              .map((item) => ({
+                id: item.id,
+                name: item.name,
+                default_duration_minutes: item.default_duration_minutes,
+                default_price_cents: item.default_price_cents,
+              }))}
           />
         </section>
       ) : null}
@@ -78,13 +120,16 @@ export default async function AppointmentDetailPage({
           <BackToList href="/marcacoes" />
         </div>
         <p className="mt-1 mb-4 text-sm text-slate-600">
-          {appointment.appointment_date} · {periodLabel(appointment.period)} ·{" "}
-          {appointmentStatusLabel(appointment.status)}
+          {current.appointment_date} · {periodLabel(current.period)} ·{" "}
+          {appointmentStatusLabel(current.status)}
         </p>
+        {visitServices.length > 0 ? (
+          <p className="mb-4 text-sm text-slate-700">{shownServices}</p>
+        ) : null}
         {canWrite ? (
           <AppointmentForm
             closures={closures}
-            appointment={appointment}
+            appointment={current}
             selectedServiceIds={servicesOnAppointment
               .map((item) => item.service_id)
               .filter((value): value is string => Boolean(value))}
@@ -100,7 +145,7 @@ export default async function AppointmentDetailPage({
           />
         ) : (
           <p className="text-sm text-slate-600">
-            {servicesOnAppointment.map((item) => item.name).join(", ") || "Sem serviços"}
+            {shownServices}
           </p>
         )}
       </section>

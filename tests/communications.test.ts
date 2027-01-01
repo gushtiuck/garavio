@@ -84,6 +84,11 @@ describe("comunicações", () => {
     }
   });
 
+  it("deixa o envio interrompido para revisão manual", () => {
+    expect(canManuallySendCommunication("failed")).toBe(true);
+    expect(canManuallySendCommunication("sending")).toBe(false);
+  });
+
   it("só permite reenvio manual depois de falha ou bloqueio", () => {
     expect(canManuallySendCommunication("queued")).toBe(false);
     expect(canManuallySendCommunication("sent")).toBe(false);

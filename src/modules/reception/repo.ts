@@ -75,7 +75,7 @@ export async function loadReceptionData(
     appointments,
     orders: orders.map((order) => ({
       ...order,
-      promisedAt: dateTimeInputValue(order.promisedAt),
+      promisedAt: dateTimeInputValue(order.promisedAt, context.timezone),
     })),
   };
 }

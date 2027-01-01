@@ -10,6 +10,15 @@ import { shrinkPhoto } from "@/lib/photo-upload";
 const SECONDARY =
   "inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 disabled:opacity-60";
 
+/** crypto.randomUUID não existe no browser quando a página abre por IP sem HTTPS. */
+function newSendKey() {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+  return hex.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, "$1-$2-$3-$4-$5");
+}
+
 /** Fotografar, carregar ou colar um documento. A leitura começa logo a seguir. */
 export function SmartCapture({ origin }: { origin: CaptureOrigin }) {
   const router = useRouter();
@@ -17,6 +26,8 @@ export function SmartCapture({ origin }: { origin: CaptureOrigin }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const busyRef = useRef(false);
+  /** Mantém a chave enquanto o envio do mesmo ficheiro não for confirmado pelo servidor. */
+  const sendRef = useRef<{ file: string; key: string } | null>(null);
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState(false);
   const [dragging, setDragging] = useState(false);
@@ -43,6 +54,11 @@ export function SmartCapture({ origin }: { origin: CaptureOrigin }) {
           file.type === "application/pdf" ? file : await shrinkPhoto(file),
         );
         formData.set("origin", origin);
+        const signature = `${file.name}:${file.size}:${file.lastModified}`;
+        if (sendRef.current?.file !== signature) {
+          sendRef.current = { file: signature, key: newSendKey() };
+        }
+        formData.set("idempotencyKey", sendRef.current.key);
         const response = await fetch("/api/captura", { method: "POST", body: formData });
         // Sem sessão, o pedido é desviado para a página de entrada.
         if (response.redirected || response.status === 401) {
@@ -53,6 +69,7 @@ export function SmartCapture({ origin }: { origin: CaptureOrigin }) {
           id?: string;
           error?: string;
         };
+        sendRef.current = null;
         if (!response.ok || !payload.id) {
           setError(payload.error ?? "Não foi possível guardar o ficheiro.");
           return;

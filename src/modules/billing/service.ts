@@ -28,6 +28,7 @@ import {
   insertIntegrationError,
   insertWebhookEvent,
   updateWebhookEvent,
+  claimBillingRetry,
   markWorkOrderBillingValidated,
   updateBillingDocument,
   type WorkshopRef,
@@ -159,7 +160,14 @@ export async function validateWorkOrderForBilling(
   if (workOrder.billing_validated_at) {
     return { ok: true as const, alreadyValidated: true };
   }
-  await markWorkOrderBillingValidated(context, workOrderId, userId);
+  const marked = await markWorkOrderBillingValidated(context, workOrderId, userId);
+  if (!marked) {
+    const current = await getWorkOrder(context, workOrderId);
+    if (current?.billing_validated_at) {
+      return { ok: true as const, alreadyValidated: true };
+    }
+    return { error: "A folha já não pode ser validada para faturação." };
+  }
   return { ok: true as const, alreadyValidated: false };
 }
 
@@ -332,6 +340,9 @@ export async function retryBillingDocument(
   }
   if (document.status === "emitida") {
     return { document, duplicated: true };
+  }
+  if (!(await claimBillingRetry(context, documentId))) {
+    return { error: "Este pedido já está a ser reenviado." };
   }
 
   const provider = await getBillingProvider(context.workshopId);

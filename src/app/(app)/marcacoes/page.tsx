@@ -22,7 +22,8 @@ import {
   listAppointmentsBetween,
   searchAppointments,
 } from "@/modules/appointments/repo";
-import { listOpenFindings } from "@/modules/findings/repo";
+import { listServices } from "@/modules/catalog/repo";
+import { listDeferredFindings, listOpenFindings } from "@/modules/findings/repo";
 import { capacityForRange } from "@/modules/planning/capacity";
 
 export const instant = false;
@@ -59,7 +60,19 @@ export default async function AppointmentsPage({
     PERMISSIONS.APPOINTMENTS_WRITE,
   );
 
-  const findings = await listOpenFindings(context);
+  const [findings, deferred, catalog] = await Promise.all([
+    listOpenFindings(context),
+    listDeferredFindings(context),
+    listServices(context),
+  ]);
+  const catalogChoices = catalog
+    .filter((item) => item.active)
+    .map((item) => ({
+      id: item.id,
+      name: item.name,
+      default_duration_minutes: item.default_duration_minutes,
+      default_price_cents: item.default_price_cents,
+    }));
 
   return (
     <div className="space-y-4">
@@ -74,6 +87,21 @@ export default async function AppointmentsPage({
             canWrite={canWrite}
             timeZone={context.timezone}
             showVehicle
+            catalog={catalogChoices}
+          />
+        </section>
+      ) : null}
+      {deferred.length > 0 ? (
+        <section className="rounded-3xl bg-white p-5 shadow-sm">
+          <h2 className="text-lg font-semibold">
+            Para a próxima revisão ({deferred.length})
+          </h2>
+          <FindingList
+            findings={deferred}
+            canWrite={canWrite}
+            timeZone={context.timezone}
+            showVehicle
+            catalog={catalogChoices}
           />
         </section>
       ) : null}

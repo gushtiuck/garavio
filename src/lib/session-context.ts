@@ -37,13 +37,6 @@ async function listAccessibleWorkshops(input: {
     });
   }
 
-  if (input.membershipWorkshopIds.length === 0) {
-    return prisma.workshop.findMany({
-      where: { tenantId: input.tenantId, active: true },
-      orderBy: { createdAt: "asc" },
-    });
-  }
-
   return prisma.workshop.findMany({
     where: {
       tenantId: input.tenantId,
@@ -84,19 +77,21 @@ export async function getSessionContext(): Promise<SessionContext | null> {
     return null;
   }
 
-  const membership =
-    user.memberships.find((item) => item.workshopId && item.workshop?.active) ??
-    user.memberships.find((item) => item.role.code === "ADMINISTRADOR") ??
-    user.memberships[0];
-
-  if (!membership) {
+  const memberships = [...user.memberships].sort((left, right) =>
+    left.id.localeCompare(right.id),
+  );
+  const adminMembership = memberships.find(
+    (item) => item.role.code === "ADMINISTRADOR",
+  );
+  const anchor = adminMembership ?? memberships[0];
+  if (!anchor) {
     return null;
   }
 
   const workshops = await listAccessibleWorkshops({
-    tenantId: membership.tenantId,
-    roleCode: membership.role.code,
-    membershipWorkshopIds: user.memberships
+    tenantId: anchor.tenantId,
+    roleCode: adminMembership ? "ADMINISTRADOR" : anchor.role.code,
+    membershipWorkshopIds: memberships
       .map((item) => item.workshopId)
       .filter((id): id is string => Boolean(id)),
   });
@@ -109,6 +104,15 @@ export async function getSessionContext(): Promise<SessionContext | null> {
   const selectedId = cookieStore.get(WORKSHOP_COOKIE)?.value;
   const workshop =
     workshops.find((item) => item.id === selectedId) ?? workshops[0];
+
+  const membership =
+    memberships.find((item) => item.workshopId === workshop.id) ??
+    (adminMembership && adminMembership.tenantId === workshop.tenantId
+      ? adminMembership
+      : null);
+  if (!membership) {
+    return null;
+  }
 
   return {
     userId: user.id,

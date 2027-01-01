@@ -4,8 +4,17 @@ import { normalizePlate } from "@/lib/plate";
 import type { SessionContext } from "@/lib/session-context";
 import { isWorkOrderOpen } from "@/lib/work-orders";
 import { withWorkshopTransaction } from "@/lib/workshop-db";
-import { currentOwnerId, getAppointment } from "@/modules/appointments/repo";
+import { todayInTimeZone, zonedLocalToDate } from "@/lib/workshop-time";
+import { canFollowOrder } from "@/lib/appointments";
+import {
+  currentOwnerId,
+  getAppointment,
+  listOpenAppointmentsForVehicle,
+  updateAppointmentStatus,
+} from "@/modules/appointments/repo";
 import { findCustomerCandidates, findVehicleCandidates, lockKey } from "@/modules/capture/repo";
+import { linkCaptureFromForm } from "@/modules/capture/service";
+import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 import { getCustomer, insertCustomer } from "@/modules/customers/repo";
 import { getMechanic } from "@/modules/mechanics/repo";
 import {
@@ -179,7 +188,21 @@ async function receive(context: SessionContext, input: ReceptionInput) {
   ) {
     throw new ReceptionError("Esta folha já está ligada a outra marcação.");
   }
-  const appointmentId = input.appointmentId ?? order?.appointment_id ?? null;
+  let appointmentId = input.appointmentId ?? order?.appointment_id ?? null;
+  if (!appointmentId) {
+    const open = await listOpenAppointmentsForVehicle(
+      context,
+      vehicleId,
+      customerId,
+      todayInTimeZone(context.timezone),
+    );
+    if (open.length > 1) {
+      throw new ReceptionError(
+        "Esta viatura tem mais do que uma marcação. Escolha a marcação na receção.",
+      );
+    }
+    appointmentId = open[0]?.id ?? null;
+  }
 
   let workOrderId = order?.id ?? null;
   const notes = input.notes.trim() || null;
@@ -211,14 +234,52 @@ async function receive(context: SessionContext, input: ReceptionInput) {
     appointmentId,
     mechanicId: input.mechanicId,
     mileageIn,
-    receivedAt: input.receivedAt,
-    promisedAt: input.promisedAt || null,
+    receivedAt: zonedLocalToDate(input.receivedAt, context.timezone).toISOString(),
+    promisedAt: input.promisedAt
+      ? zonedLocalToDate(input.promisedAt, context.timezone).toISOString()
+      : null,
     plateConfirmed: true,
     damageNotes: input.damageNotes.trim() || null,
     notes,
   });
   await insertWorkOrderEvent(context, workOrderId, "folha.receber", `Entrada com ${mileageIn} km`);
-  return { customerId, vehicleId, workOrderId, created, ownerChanged, appointmentId };
+  let followedFrom: string | null = null;
+  if (appointmentId) {
+    const appointment = await getAppointment(context, appointmentId);
+    if (appointment && canFollowOrder(appointment.status, "veiculo_recebido")) {
+      const updated = await updateAppointmentStatus(
+        context,
+        appointment.id,
+        "veiculo_recebido",
+        appointment.status,
+      );
+      if (updated > 0) followedFrom = appointment.status;
+    }
+  }
+  if (input.captureId) {
+    if (!hasPermission(context.permissions, PERMISSIONS.IDENTIFICATION_WRITE)) {
+      throw new ReceptionError("Não tem permissão para anexar o original da captura.");
+    }
+    const formData = new FormData();
+    formData.set("captureId", input.captureId);
+    const linked = await linkCaptureFromForm(context, formData, {
+      customerId,
+      vehicleId,
+      workOrderId,
+    });
+    if (!linked.ok) {
+      throw new ReceptionError(linked.error);
+    }
+  }
+  return {
+    customerId,
+    vehicleId,
+    workOrderId,
+    created,
+    ownerChanged,
+    appointmentId,
+    followedFrom,
+  };
 }
 
 async function createCustomer(

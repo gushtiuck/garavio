@@ -19,6 +19,7 @@ import {
   listCapacityMechanics,
   listWorkSchedulesBetween,
 } from "@/modules/planning/repo";
+import { findActiveAppointmentForVehicleSlot } from "@/modules/appointments/repo";
 import {
   closureNames,
   closureQuestion,
@@ -136,6 +137,7 @@ export type WorkPeriodCheck = {
   mechanicMinutes?: number;
   ignoreAppointmentId?: string | null;
   ignoreScheduleId?: string | null;
+  vehicleId?: string | null;
   /** Só o mecânico: o período da oficina já conta este trabalho. */
   skipWorkshop?: boolean;
 };
@@ -176,6 +178,29 @@ export async function checkWorkPeriod(
         error:
           "Este período ficaria em sobrecarga de horas-homem, elevadores ou lugares da oficina.",
       };
+    }
+  }
+  if (options.vehicleId) {
+    const schedules = await listWorkSchedulesBetween(context, isoDate, isoDate);
+    const busy = schedules.some(
+      (item) =>
+        item.vehicle_id === options.vehicleId &&
+        item.period === period &&
+        item.id !== options.ignoreScheduleId &&
+        item.appointment_id !== options.ignoreAppointmentId,
+    );
+    if (busy) {
+      return { error: "Esta viatura já tem um trabalho neste período." };
+    }
+    const appointmentBusy = await findActiveAppointmentForVehicleSlot(
+      context,
+      options.vehicleId,
+      isoDate,
+      period,
+      options.ignoreAppointmentId,
+    );
+    if (appointmentBusy) {
+      return { error: "Esta viatura já tem uma marcação ativa neste período." };
     }
   }
   if (options.mechanicId) {

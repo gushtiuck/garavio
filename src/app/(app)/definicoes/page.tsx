@@ -182,6 +182,7 @@ export default async function SettingsPage({
       {currentTab === "interconexao" ? (
         <IntegrationsPanel
           workshopId={context.workshopId}
+          timeZone={context.timezone}
           sub={sub}
           basePath="/definicoes?tab=interconexao"
         />

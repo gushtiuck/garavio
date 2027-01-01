@@ -3,6 +3,7 @@ import { z } from "zod";
 import {
   cleanText,
   CUSTOMER_FIELDS,
+  emptyExtraction,
   needsReview,
   ORDER_FIELDS,
   validateField,
@@ -23,14 +24,14 @@ import {
 } from "@/lib/capture-match";
 import { matchCatalogService } from "@/lib/capture-lines";
 import { writeAuditLog } from "@/lib/audit";
-import { deleteWorkshopPhoto, saveCaptureFile } from "@/lib/file-storage";
+import { deleteWorkshopPhoto, readWorkshopPhoto, saveCaptureFile } from "@/lib/file-storage";
 import { identificationPhotoRetentionUntil } from "@/lib/identification";
 import { canUseCapture, hasPermission, PERMISSIONS } from "@/lib/permissions";
 import { normalizePlate } from "@/lib/plate";
 import { calculateQuoteLine } from "@/lib/quotes";
 import type { SessionContext } from "@/lib/session-context";
 import { DOCUMENT_KIND } from "@/lib/work-orders";
-import { withWorkshopTransaction } from "@/lib/workshop-db";
+import { withWorkshopTransaction, withWorkshopWrite } from "@/lib/workshop-db";
 import {
   extractCapture,
   inspectCaptureFile,
@@ -40,17 +41,20 @@ import {
 import {
   captureExtraction,
   captureUsage,
+  deleteAbandonedCaptures,
   deleteUnstoredCapture,
   fillCustomerBlanks,
   fillVehicleBlanks,
   findCustomerCandidates,
   findImportedOrder,
+  findInterruptedCapture,
   findReusableCapture,
   findVehicleCandidates,
   getCapture,
   insertCapture,
   insertVehicleDocument,
   listExpiredCaptures,
+  listStaleCaptures,
   lockKey,
   markCaptureConfirmed,
   markCapturePurged,
@@ -77,6 +81,12 @@ import {
   recalculateWorkOrderTotals,
   updateWorkOrderReception,
 } from "@/modules/work-orders/repo";
+import {
+  listOpenAppointmentsForVehicle,
+  updateAppointmentStatus,
+} from "@/modules/appointments/repo";
+import { canFollowOrder } from "@/lib/appointments";
+import { todayInTimeZone } from "@/lib/workshop-time";
 
 const MAX_RUNNING = 3;
 const DEFAULT_DAILY_LIMIT = 200;
@@ -110,15 +120,65 @@ export async function purgeExpiredCaptures(context: WorkshopRef) {
   }
 }
 
+/**
+ * Leituras em curso neste servidor, por oficina e captura. Fica em globalThis porque as
+ * páginas e o processo automático carregam cópias diferentes deste módulo.
+ */
+const globalState = globalThis as typeof globalThis & {
+  garavioCaptureReading?: Map<string, Promise<void>>;
+};
+const reading = (globalState.garavioCaptureReading ??= new Map());
+
+/** Uma só leitura de cada vez por captura: quem chega depois espera pela primeira. */
+function readOnce(context: WorkshopRef, id: string, run: () => Promise<void>) {
+  const key = `${context.schemaName}:${id}`;
+  const current = reading.get(key);
+  if (current) return current;
+  const work = run().finally(() => reading.delete(key));
+  reading.set(key, work);
+  return work;
+}
+
+async function readInto(
+  context: SessionContext,
+  id: string,
+  file: CaptureFile,
+  extract: Extract,
+) {
+  const result = await extract(file, context);
+  await setCaptureExtraction(context, id, result);
+  if (!result.failure) return;
+  await writeAuditLog({
+    tenantId: context.tenantId,
+    workshopId: context.workshopId,
+    userId: context.userId,
+    action: "capture.ai_failed",
+    entity: "smart_capture",
+    entityId: id,
+    metadata: result.failure,
+  }).catch((error) => {
+    // O rascunho já está gravado: o operador não o perde por causa do registo.
+    console.error("Captura inteligente: a falha da IA não ficou na auditoria.", error);
+  });
+}
+
+type Extract = (file: CaptureFile, context: SessionContext) => Promise<ExtractionResult>;
+
 export async function createCapture(
   context: SessionContext,
-  input: { bytes: Buffer; origin: CaptureOrigin },
-  extract: (file: CaptureFile) => Promise<ExtractionResult> = extractCapture,
+  input: {
+    bytes: Buffer;
+    origin: CaptureOrigin;
+    /** Gerada no browser por envio: repetir o mesmo envio devolve a mesma captura. */
+    idempotencyKey?: string | null;
+  },
+  extract: Extract = extractCapture,
 ) {
   const file = await inspectCaptureFile(input.bytes).catch((error: Error) => {
     throw new CaptureError(error.message);
   });
   await purgeExpiredCaptures(context);
+  await deleteAbandonedCaptures(context);
   const hash = createHash("sha256").update(file.bytes).digest("hex");
   const retentionUntil = identificationPhotoRetentionUntil(
     await identificationPhotoRetentionDays(context.workshopId),
@@ -126,8 +186,17 @@ export async function createCapture(
 
   const reserved = await withWorkshopTransaction(context, async () => {
     await lockKey(context, "capturas");
+    const sent = input.idempotencyKey ? await getCapture(context, input.idempotencyKey) : null;
+    if (sent) {
+      if (sent.content_hash !== hash) {
+        throw new CaptureError("Este envio já foi usado com outro ficheiro. Repita a captura.");
+      }
+      return { id: sent.id, reused: true, resume: sent.status === "a_processar" };
+    }
     const reusable = await findReusableCapture(context, hash);
-    if (reusable) return { id: reusable, reused: true };
+    if (reusable) return { id: reusable, reused: true, resume: false };
+    const interrupted = await findInterruptedCapture(context, hash);
+    if (interrupted) return { id: interrupted.id, reused: true, resume: true };
     const usage = await captureUsage(context);
     if (usage.today >= dailyLimit()) {
       throw new CaptureError("A oficina atingiu o limite de capturas das últimas 24 horas.");
@@ -135,7 +204,7 @@ export async function createCapture(
     if (usage.running >= MAX_RUNNING) {
       throw new CaptureError("Já há capturas a ser lidas. Aguarde uns segundos e tente de novo.");
     }
-    const id = randomUUID();
+    const id = input.idempotencyKey ?? randomUUID();
     await insertCapture(context, {
       id,
       userId: context.userId,
@@ -144,9 +213,29 @@ export async function createCapture(
       mimeType: file.mimeType,
       retentionUntil,
     });
-    return { id, reused: false };
+    return { id, reused: false, resume: false };
   });
-  if (reserved.reused) return reserved;
+  if (reserved.reused && !reserved.resume) return { id: reserved.id, reused: true };
+
+  await readOnce(context, reserved.id, () => storeAndRead(context, reserved, file, extract));
+  return { id: reserved.id, reused: reserved.reused };
+}
+
+async function storeAndRead(
+  context: SessionContext,
+  reserved: { id: string; resume: boolean },
+  file: CaptureFile,
+  extract: Extract,
+) {
+  if (reserved.resume) {
+    const current = await getCapture(context, reserved.id);
+    if (current?.status === "processada") return;
+    if (current?.storage_key) {
+      const bytes = await readWorkshopPhoto(current.storage_key);
+      await readInto(context, reserved.id, await inspectCaptureFile(bytes), extract);
+      return;
+    }
+  }
 
   try {
     const storageKey = await saveCaptureFile({
@@ -160,8 +249,32 @@ export async function createCapture(
     await deleteUnstoredCapture(context, reserved.id);
     throw error;
   }
-  await setCaptureExtraction(context, reserved.id, await extract(file));
-  return reserved;
+  await readInto(context, reserved.id, file, extract);
+}
+
+/** Acaba as leituras que ficaram a meio, por exemplo porque o servidor reiniciou. */
+export async function resumeStaleCaptures(
+  context: SessionContext,
+  extract: Extract = extractCapture,
+) {
+  for (const capture of await listStaleCaptures(context)) {
+    if (reading.has(`${context.schemaName}:${capture.id}`)) continue;
+    await readOnce(context, capture.id, async () => {
+      try {
+        const bytes = await readWorkshopPhoto(capture.storage_key!);
+        // A leitura é de quem fez a captura, não do processo automático.
+        const owner = { ...context, userId: capture.created_by! };
+        await readInto(owner, capture.id, await inspectCaptureFile(bytes), extract);
+      } catch (error) {
+        console.error("Captura inteligente: a leitura interrompida não se recuperou.", error);
+        await setCaptureExtraction(context, capture.id, {
+          extraction: emptyExtraction(),
+          provider: null,
+          notice: "A leitura foi interrompida. Preencha o que precisar.",
+        });
+      }
+    });
+  }
 }
 
 const text = z.string().max(4000).nullish();
@@ -171,6 +284,7 @@ const lineSchema = z.object({
   description: z.string().max(400),
   quantity: z.number().positive("A quantidade tem de ser maior do que zero.").max(9999),
   unitPrice: z.number().min(0, "O preço não pode ser negativo.").max(100_000).nullable(),
+  vatRate: z.number().min(0).max(100).nullable().optional(),
 });
 const ids = z.array(z.uuid()).max(50);
 
@@ -193,7 +307,9 @@ export const confirmSchema = z.object({
     id: z.uuid().nullable(),
     draft: draftOf(ORDER_FIELDS),
     services: z.array(lineSchema.extend({ serviceId: z.uuid().nullable() })).max(40),
-    parts: z.array(lineSchema).max(40),
+    parts: z
+      .array(lineSchema.extend({ vatRate: z.number().min(0, "Indique o IVA da peça.").max(100) }))
+      .max(40),
   }),
   /** Campos que o operador confirmou, no formato "vehicle.plate". */
   reviewed: z.array(z.string().max(60)).max(60),
@@ -546,10 +662,24 @@ async function createWorkOrder(
     ]
       .filter(Boolean)
       .join("\n") || null;
+  const day = todayInTimeZone(context.timezone);
+  const openAppointments = await listOpenAppointmentsForVehicle(
+    context,
+    target.vehicleId,
+    target.customerId,
+    day,
+  );
+  if (received && openAppointments.length > 1) {
+    throw new CaptureError(
+      "Esta viatura tem mais do que uma marcação hoje. Faça a entrada pela Receção e escolha a marcação.",
+    );
+  }
+  const appointmentId = openAppointments.length === 1 ? openAppointments[0].id : null;
+
   const { id } = await insertWorkOrder(context, {
     customerId: target.customerId,
     vehicleId: target.vehicleId,
-    appointmentId: null,
+    appointmentId,
     quoteId: null,
     notes,
     services,
@@ -568,14 +698,14 @@ async function createWorkOrder(
       partsDescription: description,
       partsCents: unitCents,
       discountCents: 0,
-      vatRate: 23,
+      vatRate: part.vatRate,
     });
     await insertWorkOrderPart(context, {
       workOrderId: id,
       description,
       quantity: part.quantity,
       unitCents,
-      vatRate: 23,
+      vatRate: part.vatRate,
       netCents: line.netCents,
       vatCents: line.vatCents,
       totalCents: line.totalCents,
@@ -586,7 +716,7 @@ async function createWorkOrder(
   if (received) {
     await recordVehicleMileage(context, target.vehicleId, target.mileage!);
     await updateWorkOrderReception(context, id, {
-      appointmentId: null,
+      appointmentId,
       mechanicId: null,
       mileageIn: target.mileage!,
       receivedAt:
@@ -599,6 +729,17 @@ async function createWorkOrder(
       notes,
     });
     await insertWorkOrderEvent(context, id, "folha.receber", `Entrada com ${target.mileage} km`);
+    if (appointmentId) {
+      const appointment = openAppointments[0];
+      if (appointment && canFollowOrder(appointment.status, "veiculo_recebido")) {
+        await updateAppointmentStatus(
+          context,
+          appointment.id,
+          "veiculo_recebido",
+          appointment.status,
+        );
+      }
+    }
   }
   return id;
 }
@@ -629,8 +770,7 @@ async function attachOriginal(
 }
 
 /**
- * Anexa o original a uma ficha criada no formulário normal, aberto com o rascunho.
- * A ficha já está gravada nesta altura: uma falha aqui não a pode desfazer.
+ * Anexa o original a uma ficha. Se já houver uma transação aberta, entra nela.
  */
 export async function linkCaptureFromForm(
   context: SessionContext,
@@ -638,9 +778,12 @@ export async function linkCaptureFromForm(
   target: { customerId: string | null; vehicleId: string | null; workOrderId: string | null },
 ) {
   const captureId = String(formData.get("captureId") ?? "");
-  if (!captureId || !hasPermission(context.permissions, PERMISSIONS.IDENTIFICATION_WRITE)) return;
+  if (!captureId) return { ok: true as const };
+  if (!hasPermission(context.permissions, PERMISSIONS.IDENTIFICATION_WRITE)) {
+    return { ok: false as const, error: "Sem permissão para anexar o original." };
+  }
   try {
-    const linked = await withWorkshopTransaction(context, async () => {
+    const linked = await withWorkshopWrite(context, async () => {
       const capture = await getCapture(context, captureId, true);
       if (!capture?.storage_key) return false;
       // O mesmo documento pode criar primeiro o cliente, depois o veículo e depois a folha.
@@ -657,7 +800,7 @@ export async function linkCaptureFromForm(
       });
       return true;
     });
-    if (!linked) return;
+    if (!linked) return { ok: true as const };
     await writeAuditLog({
       tenantId: context.tenantId,
       workshopId: context.workshopId,
@@ -667,8 +810,13 @@ export async function linkCaptureFromForm(
       entityId: captureId,
       metadata: target,
     });
+    return { ok: true as const };
   } catch (error) {
     console.error("Captura inteligente: o original não ficou anexado.", error);
+    return {
+      ok: false as const,
+      error: "Tente anexar o original outra vez a partir da captura.",
+    };
   }
 }
 

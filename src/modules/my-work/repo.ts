@@ -1,7 +1,15 @@
+import {
+  dateSql,
+  labelSql,
+  LIST_CAP,
+  searchCondition,
+} from "@/lib/list-search";
 import type { SessionContext } from "@/lib/session-context";
 import { withWorkshopSchema } from "@/lib/workshop-db";
+import { WORK_ORDER_STATUSES } from "@/lib/work-orders";
 import { toIsoDate } from "@/lib/workshop-time";
 import { NOTE_ACTION } from "@/modules/vehicles/journey";
+import { syncWorkshopVisits } from "@/modules/work-orders/visit-link";
 
 type WorkshopRef = Pick<
   SessionContext,
@@ -11,6 +19,7 @@ type WorkshopRef = Pick<
 export type MechanicJob = {
   /** Da marcação ou, quando o trabalho vem só da folha de obra, da folha. */
   id: string;
+  appointment_id: string | null;
   source: "marcacao" | "folha";
   vehicle_id: string;
   appointment_date: string;
@@ -24,6 +33,7 @@ export type MechanicJob = {
   model: string | null;
   color: string | null;
   services: string;
+  delivered_at?: Date | string | null;
 };
 
 export type JobService = {
@@ -43,21 +53,21 @@ export async function listMechanicJobs(
   mechanicId: string,
   today: string,
 ): Promise<MechanicJob[]> {
+  await syncWorkshopVisits(context);
   const [booked, orders] = await Promise.all([
     listAppointmentJobs(context, mechanicId, today),
     listOrderJobs(context, mechanicId, today),
   ]);
+  const coveredAppointments = new Set(
+    orders.map((order) => order.appointment_id).filter(Boolean),
+  );
+  const coveredVehicles = new Set(orders.map((order) => order.vehicle_id));
   return [
-    ...orders
-      .filter(
-        (order) =>
-          !booked.some(
-            (job) =>
-              job.id === order.appointment_id && job.vehicle_id === order.vehicle_id,
-          ),
-      )
-      .map((order) => order.job),
-    ...booked,
+    ...orders.map((order) => order.job),
+    ...booked.filter(
+      (job) =>
+        !coveredAppointments.has(job.id) && !coveredVehicles.has(job.vehicle_id),
+    ),
   ];
 }
 
@@ -80,11 +90,13 @@ async function listOrderJobs(
             COALESCE((SELECT sum(s.estimated_minutes)::int FROM ${services} s
                       WHERE s.work_order_id = w.id), 0) AS estimated_minutes,
             COALESCE((SELECT string_agg(s.description, ', ' ORDER BY s.sort_order, s.description)
-                      FROM ${services} s WHERE s.work_order_id = w.id), '') AS services
+                      FROM ${services} s WHERE s.work_order_id = w.id), '') AS services,
+            w.delivered_at
      FROM ${db.table("work_orders")} w
      JOIN ${db.table("vehicles")} v ON v.id = w.vehicle_id
      LEFT JOIN ${db.table("appointments")} a ON a.id = w.appointment_id
      WHERE ($3::uuid IS NULL OR w.id = $3::uuid)
+       AND w.delivered_at IS NULL
        AND (w.status NOT IN ('aberta', 'concluida')
             OR (w.status = 'concluida'
                 AND (w.completed_at AT TIME ZONE $4)::date = $2::date))
@@ -101,7 +113,7 @@ async function listOrderJobs(
   return rows.map(({ appointment_id, ...row }) => ({
     appointment_id,
     vehicle_id: row.vehicle_id,
-    job: { ...row, priority: "normal", source: "folha" as const },
+    job: { ...row, appointment_id, priority: "normal", source: "folha" as const },
   }));
 }
 
@@ -125,11 +137,22 @@ async function listAppointmentJobs(
   const rows = await db.query<
     Omit<MechanicJob, "appointment_date" | "source"> & { appointment_date: Date | string }
   >(
-    `SELECT a.id, a.vehicle_id, a.appointment_date, a.period, a.status, a.priority,
-            a.estimated_minutes, a.notes, v.plate, v.brand, v.model, v.color,
-            COALESCE((SELECT string_agg(s.name, ', ' ORDER BY s.name)
-                      FROM ${db.table("appointment_services")} s
-                      WHERE s.appointment_id = a.id), '') AS services
+    `SELECT a.id, a.id AS appointment_id, a.vehicle_id, a.appointment_date, a.period, a.status, a.priority,
+            COALESCE((SELECT sum(s.estimated_minutes)::int
+                      FROM ${db.table("work_order_services")} s
+                      JOIN ${workOrders} w ON w.id = s.work_order_id
+                      WHERE w.appointment_id = a.id AND w.status <> 'aberta'),
+                     a.estimated_minutes) AS estimated_minutes,
+            a.notes, v.plate, v.brand, v.model, v.color,
+            COALESCE(
+              (SELECT string_agg(s.description, ', ' ORDER BY s.sort_order, s.description)
+               FROM ${db.table("work_order_services")} s
+               JOIN ${workOrders} w ON w.id = s.work_order_id
+               WHERE w.appointment_id = a.id AND w.status <> 'aberta'),
+              (SELECT string_agg(s.name, ', ' ORDER BY s.name)
+               FROM ${db.table("appointment_services")} s
+               WHERE s.appointment_id = a.id),
+              '') AS services
      FROM ${db.table("appointments")} a
      JOIN ${db.table("vehicles")} v ON v.id = a.vehicle_id
      WHERE a.status <> 'cancelada'
@@ -138,6 +161,12 @@ async function listAppointmentJobs(
          a.appointment_date = $2::date
          OR (a.appointment_date < $2::date
              AND a.status IN ('veiculo_recebido', 'em_execucao', 'aguarda_pecas'))
+         -- Chegou antes do dia marcado e ainda não tem folha aberta.
+         OR (a.appointment_date > $2::date
+             AND a.status IN ('veiculo_recebido', 'em_execucao', 'aguarda_pecas')
+             AND NOT EXISTS (SELECT 1 FROM ${workOrders} w
+                             WHERE (w.appointment_id = a.id OR w.vehicle_id = a.vehicle_id)
+                               AND w.status <> 'aberta' AND w.delivered_at IS NULL))
          OR (a.appointment_date < $2::date AND a.status = 'concluida'
              AND (a.updated_at AT TIME ZONE $4)::date = $2::date)
          OR (a.appointment_date < $2::date AND EXISTS (
@@ -177,6 +206,7 @@ async function listAppointmentJobs(
   );
   return rows.map((row) => ({
     ...row,
+    appointment_id: row.id,
     source: "marcacao" as const,
     appointment_date: toIsoDate(row.appointment_date),
   }));
@@ -190,11 +220,12 @@ export async function getMechanicJob(
   id: string,
 ): Promise<MechanicJob | null> {
   if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
+  await syncWorkshopVisits(context);
   const [booked, orders] = await Promise.all([
     listAppointmentJobs(context, mechanicId, today, id),
     listOrderJobs(context, mechanicId, today, id),
   ]);
-  return booked[0] ?? orders[0]?.job ?? null;
+  return orders[0]?.job ?? booked[0] ?? null;
 }
 
 /** Serviços das folhas já recebidas e por concluir, para contar o tempo. */
@@ -211,8 +242,11 @@ export async function listJobServices(
             CASE WHEN w.id = ANY($2::uuid[]) THEN w.id ELSE w.appointment_id END AS job_id
      FROM ${db.table("work_order_services")} s
      JOIN ${db.table("work_orders")} w ON w.id = s.work_order_id
-     WHERE (w.appointment_id = ANY($1::uuid[]) OR w.id = ANY($2::uuid[]))
-       AND w.status NOT IN ('aberta', 'concluida')
+     WHERE (w.appointment_id = ANY($1::uuid[]) OR w.id = ANY($2::uuid[])
+            OR w.vehicle_id IN (SELECT vehicle_id FROM ${db.table("appointments")}
+                                WHERE id = ANY($1::uuid[])))
+       AND w.status <> 'aberta'
+       AND w.delivered_at IS NULL
      ORDER BY w.created_at, s.sort_order, s.description`,
     ids("marcacao"),
     ids("folha"),
@@ -234,11 +268,12 @@ export async function listJobNotes(context: WorkshopRef, jobs: MechanicJob[]) {
   );
 }
 
-/** Se o mecânico já não tem nada a fazer: viatura pronta ou serviços todos feitos. */
+/** Se o mecânico já não tem nada a fazer: serviços todos feitos ou, sem folha aberta, viatura pronta. */
 export function isJobDone(job: Pick<MechanicJob, "id" | "status">, services: JobService[]) {
-  if (job.status === "concluida" || job.status === "entregue") return true;
+  // Só vêm serviços de folhas abertas, e esses contam mais do que o estado da marcação.
   const own = services.filter((item) => item.job_id === job.id);
-  return own.length > 0 && own.every((item) => item.status === "concluido");
+  if (own.length > 0) return own.every((item) => item.status === "concluido");
+  return job.status === "concluida" || job.status === "entregue";
 }
 
 export type MechanicHistoryItem = {
@@ -264,10 +299,32 @@ export async function listMechanicHistory(
   context: WorkshopRef,
   mechanicId: string,
   today: string,
+  query?: string | null,
 ) {
+  await syncWorkshopVisits(context);
   const db = await withWorkshopSchema(context);
   const services = db.table("work_order_services");
   const sessions = db.table("work_sessions");
+  const filtering = Boolean(query?.trim());
+  const search = searchCondition(
+    query,
+    {
+      contains: [
+        "w.number",
+        "v.plate",
+        "v.plate_normalized",
+        "v.brand",
+        "v.model",
+        `(SELECT string_agg(s.description, ' ') FROM ${services} s
+          WHERE s.work_order_id = w.id)`,
+        dateSql(
+          `(COALESCE(w.completed_at, t.last_at, w.updated_at) AT TIME ZONE $3)`,
+        ),
+      ],
+      words: [labelSql("w.status", WORK_ORDER_STATUSES)],
+    },
+    4,
+  );
   return db.query<MechanicHistoryItem>(
     `SELECT w.id, w.appointment_id, w.number, w.status, v.plate, v.brand, v.model,
             COALESCE((SELECT string_agg(s.description, ', ' ORDER BY s.sort_order, s.description)
@@ -294,10 +351,107 @@ export async function listMechanicHistory(
             OR t.last_at IS NOT NULL
             OR EXISTS (SELECT 1 FROM ${services} s
                        WHERE s.work_order_id = w.id AND s.mechanic_id = $1::uuid))
+       AND ${search.sql}
      ORDER BY done_at DESC, w.number DESC
-     LIMIT ${HISTORY_LIMIT}`,
+     LIMIT ${filtering ? LIST_CAP : HISTORY_LIMIT}`,
     mechanicId,
     today,
     context.timezone,
+    ...search.values,
   );
+}
+
+export type WaitingJob = Pick<
+  MechanicJob,
+  "id" | "source" | "plate" | "brand" | "model" | "color" | "services" | "priority" | "notes" | "estimated_minutes"
+>;
+
+type WorkshopDb = Awaited<ReturnType<typeof withWorkshopSchema>>;
+
+/** Folha `w` de uma viatura na oficina, por começar e sem ninguém atribuído. */
+function freeOrderSql(db: WorkshopDb) {
+  const services = db.table("work_order_services");
+  return `w.status = 'recebida' AND w.mechanic_id IS NULL
+    AND NOT EXISTS (SELECT 1 FROM ${db.table("appointments")} a
+                    WHERE a.id = w.appointment_id AND a.preferred_mechanic_id IS NOT NULL)
+    AND NOT EXISTS (SELECT 1 FROM ${db.table("work_schedules")} p
+                    JOIN ${db.table("appointments")} a ON a.id = p.appointment_id
+                    WHERE p.appointment_id = w.appointment_id AND p.status <> 'cancelado'
+                      AND p.work_date >= a.appointment_date AND p.mechanic_id IS NOT NULL)
+    AND NOT EXISTS (SELECT 1 FROM ${services} s
+                    WHERE s.work_order_id = w.id AND s.mechanic_id IS NOT NULL)
+    AND (NOT EXISTS (SELECT 1 FROM ${services} s WHERE s.work_order_id = w.id)
+         OR EXISTS (SELECT 1 FROM ${services} s
+                    WHERE s.work_order_id = w.id AND s.status <> 'concluido'))`;
+}
+
+/** Marcação `a` já recebida, sem folha a decorrer e sem ninguém atribuído. */
+function freeAppointmentSql(db: WorkshopDb) {
+  return `a.status = 'veiculo_recebido' AND a.preferred_mechanic_id IS NULL
+    AND NOT EXISTS (SELECT 1 FROM ${db.table("work_orders")} w
+                    WHERE (w.appointment_id = a.id OR w.vehicle_id = a.vehicle_id)
+                      AND w.delivered_at IS NULL
+                      AND (w.status <> 'aberta' OR w.mechanic_id IS NOT NULL))
+    AND NOT EXISTS (SELECT 1 FROM ${db.table("work_schedules")} p
+                    WHERE p.appointment_id = a.id AND p.status <> 'cancelado'
+                      AND p.work_date >= a.appointment_date AND p.mechanic_id IS NOT NULL)`;
+}
+
+/** Viaturas na oficina à espera de mecânico: primeiro as urgentes, depois por ordem de chegada. */
+export async function listWaitingJobs(context: WorkshopRef) {
+  await syncWorkshopVisits(context);
+  const db = await withWorkshopSchema(context);
+  const services = db.table("work_order_services");
+  return db.query<WaitingJob>(
+    `SELECT id, source, plate, brand, model, color, services, priority, notes, estimated_minutes
+     FROM (
+       SELECT w.id, 'folha' AS source, v.plate, v.brand, v.model, v.color, w.notes,
+              COALESCE(b.priority, 'normal') AS priority,
+              COALESCE(w.received_at, w.created_at) AS arrived_at,
+              COALESCE((SELECT sum(s.estimated_minutes)::int FROM ${services} s
+                        WHERE s.work_order_id = w.id), 0) AS estimated_minutes,
+              COALESCE((SELECT string_agg(s.description, ', ' ORDER BY s.sort_order, s.description)
+                        FROM ${services} s WHERE s.work_order_id = w.id), '') AS services
+       FROM ${db.table("work_orders")} w
+       JOIN ${db.table("vehicles")} v ON v.id = w.vehicle_id
+       LEFT JOIN ${db.table("appointments")} b ON b.id = w.appointment_id
+       WHERE ${freeOrderSql(db)}
+       UNION ALL
+       SELECT a.id, 'marcacao', v.plate, v.brand, v.model, v.color, a.notes, a.priority,
+              a.updated_at, a.estimated_minutes,
+              COALESCE((SELECT string_agg(x.name, ', ' ORDER BY x.name)
+                        FROM ${db.table("appointment_services")} x
+                        WHERE x.appointment_id = a.id), '')
+       FROM ${db.table("appointments")} a
+       JOIN ${db.table("vehicles")} v ON v.id = a.vehicle_id
+       WHERE ${freeAppointmentSql(db)}
+     ) waiting
+     ORDER BY array_position(ARRAY['urgente', 'alta', 'normal', 'baixa'], priority),
+              arrived_at, plate`,
+  );
+}
+
+/** Atribui a viatura ao mecânico se ainda estiver livre. Devolve null se alguém chegou primeiro. */
+export async function claimWaitingJob(
+  context: WorkshopRef,
+  mechanicId: string,
+  id: string,
+): Promise<MechanicJob["source"] | null> {
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
+  await syncWorkshopVisits(context);
+  const db = await withWorkshopSchema(context);
+  const orders = await db.execute(
+    `UPDATE ${db.table("work_orders")} w SET mechanic_id = $2::uuid, updated_at = now()
+     WHERE w.id = $1::uuid AND ${freeOrderSql(db)}`,
+    id,
+    mechanicId,
+  );
+  if (orders > 0) return "folha";
+  const appointments = await db.execute(
+    `UPDATE ${db.table("appointments")} a SET preferred_mechanic_id = $2::uuid, updated_at = now()
+     WHERE a.id = $1::uuid AND ${freeAppointmentSql(db)}`,
+    id,
+    mechanicId,
+  );
+  return appointments > 0 ? "marcacao" : null;
 }

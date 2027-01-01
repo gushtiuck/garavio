@@ -124,6 +124,7 @@ model Workshop {
   apiKeys       ApiKey[]
   whatsapp      WhatsappConnection?
   integrations  WorkshopIntegration?
+  gemini        GeminiSettings?
   closures      WorkshopClosure[]
 
   @@index([tenantId])
@@ -223,6 +224,25 @@ model WorkshopIntegration {
   workshop Workshop @relation(fields: [workshopId], references: [id], onDelete: Cascade)
 
   @@map("workshop_integrations")
+}
+
+/// Leitura de documentos pela Google Gemini. A chave vem do ambiente e nunca fica aqui.
+model GeminiSettings {
+  workshopId     String  @id @map("workshop_id") @db.Uuid
+  enabled        Boolean @default(false)
+  model          String  @default("gemini-3.5-flash-lite")
+  timeoutSeconds Int     @default(15) @map("timeout_seconds")
+  dailyLimit     Int     @default(200) @map("daily_limit")
+  /// Dia da oficina (AAAA-MM-DD) a que se refere a contagem.
+  usageDay       String  @default("") @map("usage_day")
+  usageCount     Int     @default(0) @map("usage_count")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  workshop Workshop @relation(fields: [workshopId], references: [id], onDelete: Cascade)
+
+  @@map("gemini_settings")
 }
 
 model AuditLog {

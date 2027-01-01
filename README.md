@@ -33,7 +33,7 @@ npm run dev
 
 Abra [http://localhost:3000](http://localhost:3000) e entre com `SEED_ADMIN_EMAIL` e `SEED_ADMIN_PASSWORD`.
 
-As permissões de cada papel estão em `src/lib/permissions.ts` e têm efeito assim que a aplicação é atualizada. Um mecânico só vê a página «O meu trabalho», com os veículos que lhe estão atribuídos para o dia e todos os que tem na oficina com folha de obra aberta; para isso a conta tem de estar ligada à ficha de mecânico, em Utilizadores. Os schemas das oficinas são atualizados automaticamente quando a aplicação os usa.
+As permissões de cada papel estão em `src/lib/permissions.ts` e têm efeito assim que a aplicação é atualizada. Um mecânico só vê a página «O meu trabalho», com os veículos que lhe estão atribuídos para o dia e todos os que tem na oficina com folha de obra aberta. Pode ainda pegar numa viatura que já esteja na oficina sem mecânico atribuído, e o que acaba passa para o separador «Histórico». Para isso a conta tem de estar ligada à ficha de mecânico, em Utilizadores. Os schemas das oficinas são atualizados automaticamente quando a aplicação os usa.
 
 ## Docker
 
@@ -74,7 +74,18 @@ O botão «Captura inteligente», na Receção, Veículos, Clientes e Folhas, ac
 - O original fica anexado ao veículo e à folha, e a importação fica no registo de auditoria. Capturas por confirmar são eliminadas no mesmo prazo das fotografias de identificação.
 - Se a leitura falhar, o original fica guardado e os formulários normais abrem com o que foi possível ler.
 
-**Privacidade.** Sem `ANTHROPIC_API_KEY` a leitura é local (Tesseract e texto do PDF) e nenhum documento sai do servidor; serve para texto impresso, não para manuscrito. Com a chave definida, o documento, que pode ter nome, NIF e morada, é enviado para a API da Anthropic. O modelo por omissão, `claude-opus-5-6`, exige retenção dos dados durante 30 dias do lado da Anthropic. Ative-a só depois de avaliar isto no âmbito do RGPD. `CAPTURE_AI_MODEL` muda o modelo e `CAPTURE_DAILY_LIMIT` o máximo de capturas por oficina em 24 horas.
+**Quem lê os documentos.** Há três hipóteses, por esta ordem:
+
+1. **Google Gemini**, se `GEMINI_API_KEY` estiver definida no servidor e a oficina a tiver ativado em Definições > Integrações > IA / Gemini. Aí escolhem-se também o modelo, o tempo limite e o limite de pedidos por dia, e testa-se a ligação. A chave nunca é mostrada nem guardada na base de dados.
+2. **Anthropic**, se `ANTHROPIC_API_KEY` estiver definida. `CAPTURE_AI_MODEL` muda o modelo.
+3. **Leitura local** (Tesseract e texto do PDF), sem nada sair do servidor. Serve para texto impresso, não para manuscrito.
+
+Um documento nunca é enviado aos dois fornecedores. Se a IA falhar (rede, tempo esgotado, quota `429` ou erro `5xx`), há até três tentativas curtas, na Gemini mudando para um modelo mais rápido; depois a leitura passa a local, o rascunho abre para revisão e o motivo fica na auditoria (`capture.ai_failed`). O mesmo ficheiro lido por IA não volta a ser pago durante 24 horas na mesma oficina. `CAPTURE_DAILY_LIMIT` é o máximo de capturas por oficina em 24 horas.
+
+**Privacidade e RGPD.** Com IA ativa, a fotografia ou o PDF, que pode ter nome, NIF e morada, é enviado para a Google ou para a Anthropic. As fotografias seguem reduzidas e sem metadados (localização, telemóvel); os PDF seguem como estão. Antes de ativar, informe os clientes, aceite o acordo de tratamento de dados do fornecedor e inclua-o no registo de tratamentos.
+
+- Google: use um projeto com faturação ativa. Nos serviços gratuitos os dados podem servir para melhorar produtos da Google e ser vistos por pessoas; os [termos](https://aistudio.google.com/docs/terms) pedem que não se enviem dados pessoais e, no Espaço Económico Europeu, exigem os serviços pagos para aplicações com utilizadores. Mesmo nos pagos, os pedidos ficam registados durante um período limitado para deteção de abusos.
+- Anthropic: o modelo por omissão, `claude-opus-5-6`, exige retenção dos dados durante 30 dias.
 
 ## Comunicações
 
@@ -150,4 +161,4 @@ A ficha do mecânico tem um separador com as reparações que lhe estão atribu�
 
 A ficha do cliente junta, em separadores, os dados, as viaturas, as folhas de obra com os documentos prontos a imprimir, as notas das reparações, os documentos digitalizados e as comunicações.
 
-As estimativas usam a mediana de folhas concluídas e nunca atualizam o catálogo automaticamente. O operador pode sempre ajustar o tempo e o preço sugeridos. A confirmação digital da receção também fica para mais tarde. O email depende da configuração SMTP em Integrações. SMS, WhatsApp e Telegram ficam preparados até existir fornecedor contratado. A consulta externa de matrícula ou VIN fica inativa até existir fornecedor aprovado. A faturação externa também fica indisponível até existir software e credenciais em Integrações. O calendário e o ecrã `/tv` atualizam por WebSocket, com atualização periódica se a ligação falhar. O `/tv` abre na vista semanal (hoje e o próximo dia de serviço em destaque, mais as viaturas prontas para entrega); `/tv?vista=dia` mostra só o dia. As colunas que não cabem no ecrã rodam sozinhas.
+As estimativas usam a mediana de folhas concluídas e nunca atualizam o catálogo automaticamente. O operador pode sempre ajustar o tempo e o preço sugeridos. A confirmação digital da receção também fica para mais tarde. O email depende da configuração SMTP em Integrações. SMS, WhatsApp e Telegram ficam preparados até existir fornecedor contratado. A consulta externa de matrícula ou VIN fica inativa até existir fornecedor aprovado. A faturação externa também fica indisponível até existir software e credenciais em Integrações. O calendário e o ecrã `/tv` atualizam por WebSocket, com atualização periódica se a ligação falhar. O `/tv` mostra as viaturas por estado: à espera, em reparação, paradas e prontas para entrega. Uma viatura na oficina aparece sempre, seja qual for o dia da marcação; as marcações a que ninguém apareceu saem ao fim de sete dias. A barra compara o tempo contado com o previsto. As colunas que não cabem no ecrã rodam sozinhas.

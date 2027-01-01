@@ -4,8 +4,8 @@ import { revalidatePath } from "next/cache";
 import { writeAuditLog } from "@/lib/audit";
 import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 import { requirePermission } from "@/lib/session-context";
-import { followWorkOrder } from "@/modules/appointments/status";
-import { linkCaptureFromForm } from "@/modules/capture/service";
+import { followWorkOrder, refreshBoards } from "@/modules/appointments/status";
+import { publishWorkshopChange } from "@/lib/realtime";
 import { ReceptionError, receiveVehicle, receptionSchema } from "@/modules/reception/service";
 
 export async function receiveVehicleAction(
@@ -36,7 +36,8 @@ export async function receiveVehicleAction(
     return { error: "Não foi possível gravar. Nada ficou criado: tente de novo." };
   }
 
-  const { customerId, vehicleId, workOrderId, created, ownerChanged, appointmentId } = result;
+  const { customerId, vehicleId, workOrderId, created, ownerChanged, appointmentId, followedFrom } =
+    result;
   for (const [applies, action, entity, entityId] of [
     [created.customer, "customer.create", "customer", customerId],
     [created.vehicle, "vehicle.create", "vehicle", vehicleId],
@@ -54,13 +55,12 @@ export async function receiveVehicleAction(
       entityId,
     });
   }
-  await followWorkOrder(context, appointmentId, "veiculo_recebido");
-  if (input.captureId) {
-    const formData = new FormData();
-    formData.set("captureId", input.captureId);
-    await linkCaptureFromForm(context, formData, { customerId, vehicleId, workOrderId });
+  if (followedFrom) {
+    publishWorkshopChange(context.workshopId);
+    refreshBoards();
+  } else {
+    await followWorkOrder(context, appointmentId, "veiculo_recebido");
   }
-
   for (const path of [
     "/folhas",
     "/rececao",

@@ -16,7 +16,7 @@ import {
 import { PERMISSIONS } from "@/lib/permissions";
 import { requirePermission } from "@/lib/session-context";
 import { isVehicleImage } from "@/lib/vehicle-photos";
-import { emptyToNull } from "@/lib/workshop-db";
+import { emptyToNull, withWorkshopTransaction } from "@/lib/workshop-db";
 import { linkCaptureFromForm } from "@/modules/capture/service";
 import { getCustomer } from "@/modules/customers/repo";
 import {
@@ -122,7 +122,19 @@ export async function createVehicleAction(formData: FormData) {
     }
   }
 
-  const id = await insertVehicle(context, input);
+  let id: string;
+  try {
+    id = await withWorkshopTransaction(context, () => insertVehicle(context, input));
+  } catch (error) {
+    const existing =
+      (await findVehicleByPlate(context, input.plateNormalized)) ??
+      (input.vin ? await findVehicleByVin(context, input.vin) : null);
+    if (existing && `${(error as Error)?.message}`.includes("23505")) {
+      id = existing.id;
+    } else {
+      throw error;
+    }
+  }
   await writeAuditLog({
     tenantId: context.tenantId,
     workshopId: context.workshopId,
@@ -131,11 +143,14 @@ export async function createVehicleAction(formData: FormData) {
     entity: "vehicle",
     entityId: id,
   });
-  await linkCaptureFromForm(context, formData, {
+  const linked = await linkCaptureFromForm(context, formData, {
     customerId: input.customerId,
     vehicleId: id,
     workOrderId: null,
   });
+  if (!linked.ok) {
+    return { error: `A ficha ficou gravada, mas o original não ficou anexado. ${linked.error}` };
+  }
   revalidatePath("/veiculos");
   return { ok: true };
 }

@@ -16,6 +16,7 @@ export default async function NewAbsencePage() {
   return (
     <FormSection title="Nova ausência" backTo="/disponibilidade">
       <AbsenceForm
+        timeZone={context.timezone}
         mechanics={mechanics.map((item) => ({ id: item.id, name: item.name }))}
       />
     </FormSection>

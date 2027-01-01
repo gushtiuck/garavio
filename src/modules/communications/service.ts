@@ -10,8 +10,10 @@ import {
   type CommunicationEvent,
   type TemplateVariables,
 } from "@/lib/communications";
-import { formatIsoDatePt, periodLabel, todayInTimeZone, addDaysIso } from "@/lib/workshop-time";
+import { formatIsoDatePt, periodLabel, todayInTimeZone, addDaysIso, toIsoDate } from "@/lib/workshop-time";
+import { randomUUID } from "node:crypto";
 import type { SessionContext } from "@/lib/session-context";
+import { workshopTransactionActive } from "@/lib/workshop-db";
 import { getCustomer } from "@/modules/customers/repo";
 import { getVehicle } from "@/modules/vehicles/repo";
 import { whatsappMessageTemplate } from "@/lib/whatsapp";
@@ -23,18 +25,23 @@ import {
 import {
   claimDueMessages,
   claimMessageForRetry,
+  claimOutboxEvents,
+  finishOutboxEvent,
   getMessage,
   getTemplate,
   insertMessage,
+  insertOutboxEvent,
   listAppointmentsForReminder,
+  rememberMessageExternalId,
+  settleInterruptedSends,
   updateMessageResult,
   type CommunicationMessageRecord,
 } from "@/modules/communications/repo";
+import { getAppointment } from "@/modules/appointments/repo";
 
 function isoDate(value: Date | string | null | undefined) {
   if (!value) return null;
-  if (value instanceof Date) return value.toISOString().slice(0, 10);
-  return String(value).slice(0, 10);
+  return toIsoDate(value);
 }
 
 async function providerFor(
@@ -54,6 +61,26 @@ async function dispatchMessage(
   context: SessionContext,
   message: CommunicationMessageRecord,
 ) {
+  if (message.entity_type === "appointment" && message.entity_id) {
+    const appointment = await getAppointment(context, message.entity_id);
+    const reminderStopped =
+      message.event_key === "lembrete" &&
+      appointment &&
+      !["pendente", "confirmada"].includes(appointment.status);
+    if (!appointment || appointment.status === "cancelada" || reminderStopped) {
+      await updateMessageResult(context, message.id, {
+        status: "ignorada",
+        provider: message.provider,
+        externalId: message.external_id,
+        error: "A marcação já não está ativa.",
+        attempts: message.attempts,
+        nextAttemptAt: null,
+        sentAt: null,
+      });
+      return;
+    }
+  }
+
   if (!isCommunicationChannel(message.channel)) {
     await updateMessageResult(context, message.id, {
       status: "failed",
@@ -94,12 +121,21 @@ async function dispatchMessage(
     return;
   }
 
+  const messageId =
+    message.channel === "email"
+      ? (message.external_id ?? `<${randomUUID()}@garavio.local>`)
+      : message.external_id;
+  if (message.channel === "email" && messageId && message.external_id !== messageId) {
+    await rememberMessageExternalId(context, message.id, messageId);
+  }
+
   const result = await provider.send({
     channel: message.channel,
     recipient: message.recipient,
     subject: message.subject,
     body: message.body,
     whatsappTemplate: parseWhatsappTemplate(message.provider_payload),
+    messageId,
   });
   const attempts = message.attempts + 1;
 
@@ -133,7 +169,7 @@ async function dispatchMessage(
   await updateMessageResult(context, message.id, {
     status: canRetry ? "retrying" : "failed",
     provider: result.provider,
-    externalId: result.externalId,
+    externalId: result.externalId ?? (typeof messageId === "string" ? messageId : message.external_id),
     error: result.error,
     attempts,
     nextAttemptAt: canRetry ? nextRetryAt(attempts) : null,
@@ -141,7 +177,30 @@ async function dispatchMessage(
   });
 }
 
+export async function processCommunicationOutbox(context: SessionContext) {
+  const rows = await claimOutboxEvents(context);
+  for (const row of rows) {
+    try {
+      const payload = JSON.parse(row.payload_json) as Parameters<typeof prepareOperationalEvent>[1];
+      await prepareOperationalEvent(context, payload);
+      await finishOutboxEvent(context, row.id, "processado", null);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Falha ao preparar a comunicação.";
+      await finishOutboxEvent(context, row.id, "falhado", message);
+      console.error("Falha ao processar a intenção de comunicação", error);
+    }
+  }
+  return rows.length;
+}
+
+export async function flushOperationalEvents(context: SessionContext) {
+  await processCommunicationOutbox(context);
+  scheduleCommunicationDrain(context);
+}
+
 export async function processCommunicationQueue(context: SessionContext) {
+  await processCommunicationOutbox(context);
+  await settleInterruptedSends(context);
   const due = await claimDueMessages(context);
   for (const message of due) {
     await dispatchMessage(context, message);
@@ -290,21 +349,23 @@ export function scheduleCommunicationDrain(context: SessionContext) {
   }, 0);
 }
 
-export async function notifyOperationalEvent(
+type OperationalEventInput = {
+  eventKey: CommunicationEvent;
+  customerId: string;
+  vehicleId?: string | null;
+  entityType: string;
+  entityId: string;
+  extraKey?: string | null;
+  appointmentDate?: string | null;
+  period?: string | null;
+  quoteNumber?: string | null;
+  workOrderNumber?: string | null;
+  statusLabel?: string | null;
+};
+
+async function prepareOperationalEvent(
   context: SessionContext,
-  input: {
-    eventKey: CommunicationEvent;
-    customerId: string;
-    vehicleId?: string | null;
-    entityType: string;
-    entityId: string;
-    extraKey?: string | null;
-    appointmentDate?: string | null;
-    period?: string | null;
-    quoteNumber?: string | null;
-    workOrderNumber?: string | null;
-    statusLabel?: string | null;
-  },
+  input: OperationalEventInput,
 ) {
   try {
     const customer = await getCustomer(context, input.customerId);
@@ -371,6 +432,51 @@ export async function notifyOperationalEvent(
     }
   } catch (error) {
     console.error("Falha ao preparar comunicação operacional", error);
+    try {
+      await insertMessage(context, {
+        customerId: input.customerId,
+        eventKey: input.eventKey,
+        channel: "nenhum",
+        purpose: "operacional",
+        recipient: null,
+        templateId: null,
+        templateName: null,
+        subject: null,
+        body: "Não foi possível preparar o aviso automático deste evento.",
+        status: "failed",
+        provider: "nenhum",
+        error: error instanceof Error ? error.message : "Falha ao preparar a comunicação.",
+        idempotencyKey: communicationIdempotencyKey({
+          eventKey: input.eventKey,
+          entityType: input.entityType,
+          entityId: input.entityId,
+          channel: "nenhum",
+          extra: `falha:${input.extraKey ?? ""}`,
+        }),
+        entityType: input.entityType,
+        entityId: input.entityId,
+      });
+    } catch (persistError) {
+      console.error("Falha ao registar a comunicação perdida", persistError);
+    }
+  }
+}
+
+export async function notifyOperationalEvent(
+  context: SessionContext,
+  input: OperationalEventInput,
+) {
+  await insertOutboxEvent(context, {
+    idempotencyKey: [
+      input.eventKey,
+      input.entityType,
+      input.entityId,
+      input.extraKey ?? "",
+    ].join(":"),
+    payloadJson: JSON.stringify(input),
+  });
+  if (!workshopTransactionActive(context.schemaName)) {
+    await flushOperationalEvents(context);
   }
 }
 

@@ -9,7 +9,7 @@ import {
   quoteStatusLabel,
 } from "@/lib/quotes";
 import { requireSessionContext } from "@/lib/session-context";
-import { addDaysIso, formatIsoDatePt, todayInTimeZone } from "@/lib/workshop-time";
+import { addDaysIso, formatIsoDatePt, todayInTimeZone, toIsoDate } from "@/lib/workshop-time";
 import { listVehicleOptions } from "@/modules/appointments/repo";
 import { listServices } from "@/modules/catalog/repo";
 import { listCustomerOptions } from "@/modules/customers/repo";
@@ -18,7 +18,6 @@ import {
   getWorkOrderByQuote,
   listQuoteAppointmentOptions,
   listQuoteLines,
-  updateQuoteStatus,
 } from "@/modules/quotes/repo";
 
 export const instant = false;
@@ -50,13 +49,12 @@ export default async function QuoteDetailPage({
   const today = todayInTimeZone(context.timezone);
   const status = effectiveQuoteStatus(
     quote.status,
-    String(quote.valid_until),
+    toIsoDate(quote.valid_until),
     today,
   );
-  if (status === "expirado" && quote.status !== "expirado") {
-    await updateQuoteStatus(context, quote.id, "expirado");
-    quote.status = "expirado";
-  }
+  quote.status = status;
+  quote.quote_date = toIsoDate(quote.quote_date);
+  quote.valid_until = toIsoDate(quote.valid_until);
 
   const [lines, workOrder, customers, vehicles, services, appointments] =
     await Promise.all([

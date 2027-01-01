@@ -53,4 +53,11 @@ describe("orçamentos", () => {
     );
     expect(formatDocumentNumber("ORC", 12)).toBe("ORC-00012");
   });
+
+  it("um orçamento expirado deixa de ser editável", async () => {
+    const { isQuoteEditable } = await import("@/lib/quotes");
+    expect(isQuoteEditable(effectiveQuoteStatus("enviado", "2026-12-01", "2026-12-31"))).toBe(
+      false,
+    );
+  });
 });

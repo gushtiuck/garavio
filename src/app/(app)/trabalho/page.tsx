@@ -1,6 +1,8 @@
 import { AppointmentStatusButtons } from "@/components/appointment-status-buttons";
+import { ClaimJobButton } from "@/components/claim-job-button";
 import { AddFindingForm } from "@/components/finding-forms";
 import { FreshForm } from "@/components/fresh-form";
+import { ListFilter } from "@/components/list-filter";
 import { NoAccess } from "@/components/list-page";
 import { RealtimeRefresh } from "@/components/realtime-refresh";
 import { TabSheet } from "@/components/tab-sheet";
@@ -12,6 +14,7 @@ import {
   PRIORITIES,
   statusTone,
 } from "@/lib/appointments";
+import { LIST_CAP, matchesSearch } from "@/lib/list-search";
 import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 import { requireSessionContext } from "@/lib/session-context";
 import {
@@ -25,6 +28,7 @@ import {
   todayInTimeZone,
   weekdayLabelPt,
 } from "@/lib/workshop-time";
+import { findingDecisionLabel } from "@/lib/findings";
 import {
   listFindingsForAppointments,
   type Finding,
@@ -38,9 +42,11 @@ import {
   listJobServices,
   listMechanicHistory,
   listMechanicJobs,
+  listWaitingJobs,
   type JobService,
   type MechanicHistoryItem,
   type MechanicJob,
+  type WaitingJob,
 } from "@/modules/my-work/repo";
 
 export const instant = false;
@@ -48,7 +54,7 @@ export const instant = false;
 export default async function MyWorkPage({
   searchParams,
 }: {
-  searchParams: Promise<{ tab?: string }>;
+  searchParams: Promise<{ tab?: string; q?: string }>;
 }) {
   const context = await requireSessionContext();
   if (!hasPermission(context.permissions, PERMISSIONS.MY_WORK)) {
@@ -66,32 +72,58 @@ export default async function MyWorkPage({
   }
 
   const today = todayInTimeZone(context.timezone);
-  const [allJobs, history, { tab }] = await Promise.all([
+  const { tab, q } = await searchParams;
+  const historyQuery = q?.trim() ? q : undefined;
+  const [allJobs, historyAll, waiting] = await Promise.all([
     listMechanicJobs(context, mechanic.id, today),
     listMechanicHistory(context, mechanic.id, today),
-    searchParams,
+    listWaitingJobs(context),
   ]);
+  const history = historyQuery
+    ? await listMechanicHistory(context, mechanic.id, today, historyQuery)
+    : historyAll;
   const services = await listJobServices(context, allJobs);
-  const jobs = allJobs.filter((job) => !isJobDone(job, services));
+  const jobs = allJobs.filter((job) => {
+    if (job.source === "folha" && !job.delivered_at) return true;
+    return !isJobDone(job, services);
+  });
   // Marcações fechadas hoje sem folha de obra: só se sabem pela própria marcação.
   const closedBookings = allJobs.filter(
     (job) =>
       job.source === "marcacao" &&
       isJobDone(job, services) &&
-      !history.some((item) => item.appointment_id === job.id),
+      !historyAll.some((item) => item.appointment_id === job.id) &&
+      matchesSearch(historyQuery, {
+        contains: [
+          job.plate,
+          job.brand,
+          job.model,
+          job.color,
+          job.services,
+          job.notes,
+          job.appointment_date,
+          formatIsoDatePt(job.appointment_date),
+        ],
+        words: [
+          appointmentStatusLabel(job.status),
+          workOrderStatusLabel(job.status),
+        ],
+      }),
   );
   const booked = jobs.filter((job) => job.source === "marcacao");
+  const appointmentIds = jobs.flatMap((job) =>
+    job.source === "marcacao" ? [job.id] : job.appointment_id ? [job.appointment_id] : [],
+  );
   const [findings, notes] = await Promise.all([
-    listFindingsForAppointments(
-      context,
-      booked.map((job) => job.id),
-    ),
+    listFindingsForAppointments(context, appointmentIds),
     listJobNotes(context, jobs),
   ]);
   const groups = [
     {
       title: "Na oficina",
-      jobs: jobs.filter((job) => job.source === "folha"),
+      jobs: jobs.filter(
+        (job) => job.source === "folha" || job.appointment_date > today,
+      ),
     },
     {
       title: "De dias anteriores",
@@ -121,13 +153,14 @@ export default async function MyWorkPage({
           { id: "fazer", label: `Por fazer (${jobs.length})` },
           { id: "historico", label: "Histórico" },
         ]}
-        initialTab={tab === "historico" ? "historico" : "fazer"}
+        initialTab={tab === "historico" || historyQuery ? "historico" : "fazer"}
         panels={{
           historico: (
             <HistoryList
               items={history}
               bookings={closedBookings}
               timeZone={context.timezone}
+              query={historyQuery}
             />
           ),
           fazer: (
@@ -147,12 +180,15 @@ export default async function MyWorkPage({
                       services={services.filter((item) => item.job_id === job.id)}
                       notes={notes.filter((item) => item.job_id === job.id)}
                       findings={findings.filter(
-                        (item) => item.appointment_id === job.id,
+                        (item) =>
+                          item.appointment_id ===
+                          (job.source === "marcacao" ? job.id : job.appointment_id),
                       )}
                     />
                   ))}
                 </section>
               ))}
+              <WaitingList items={waiting} />
             </div>
           ),
         }}
@@ -161,64 +197,123 @@ export default async function MyWorkPage({
   );
 }
 
+function WaitingList({ items }: { items: WaitingJob[] }) {
+  return (
+    <section className="space-y-3">
+      <h3 className="px-1 text-base font-semibold">Próximo para reparar</h3>
+      {items.length === 0 ? (
+        <p className="rounded-3xl bg-white p-5 text-sm text-slate-700 shadow-sm">
+          Não há viaturas na oficina à espera de mecânico.
+        </p>
+      ) : (
+        <ul className="divide-y divide-slate-100 rounded-3xl bg-white px-5 py-2 shadow-sm">
+          {items.map((item) => (
+            <li
+              key={item.id}
+              className="flex flex-wrap items-center justify-between gap-3 py-3"
+            >
+              <div className="min-w-0 text-sm">
+                <p className="text-base font-semibold">{item.plate}</p>
+                <p className="text-slate-600">
+                  {[item.brand, item.model, item.color].filter(Boolean).join(" · ")}
+                </p>
+                <p className="mt-1 break-words">{item.services || "Sem serviços"}</p>
+                {item.notes ? <p className="break-words text-slate-600">{item.notes}</p> : null}
+                <p className="text-slate-600">
+                  {[
+                    item.estimated_minutes > 0 ? `Previsto ${item.estimated_minutes} min` : null,
+                    item.priority === "normal"
+                      ? null
+                      : `Prioridade ${PRIORITIES.find((option) => option.value === item.priority)?.label.toLowerCase() ?? item.priority}`,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </p>
+              </div>
+              <ClaimJobButton id={item.id} plate={item.plate} />
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 function HistoryList({
   items,
   bookings,
   timeZone,
+  query,
 }: {
   items: MechanicHistoryItem[];
   bookings: MechanicJob[];
   timeZone: string;
+  query?: string;
 }) {
-  if (items.length + bookings.length === 0) {
-    return (
-      <p className="rounded-3xl bg-white p-5 text-sm text-slate-700 shadow-sm">
-        Ainda não tem trabalhos concluídos.
-      </p>
-    );
-  }
   const stamp = new Intl.DateTimeFormat("pt-PT", {
     dateStyle: "short",
     timeStyle: "short",
     timeZone,
   });
+  const count = items.length + bookings.length;
+  const filtering = Boolean(query?.trim());
+  const cap = filtering ? LIST_CAP : HISTORY_LIMIT;
 
   return (
     <section className="rounded-3xl bg-white p-5 shadow-sm">
-      <ul className="divide-y divide-slate-100">
-        {bookings.map((job) => (
-          <li key={job.id} className="py-3 text-sm first:pt-0">
-            <p className="text-base font-semibold">{job.plate}</p>
-            <p className="break-words">{job.services || "Sem serviços"}</p>
-            <p className="text-slate-600">{appointmentStatusLabel(job.status)}</p>
-          </li>
-        ))}
-        {items.map((item) => (
-          <li key={item.id} className="space-y-1 py-3 text-sm first:pt-0 last:pb-0">
-            <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-              <p className="text-base font-semibold">{item.plate}</p>
-              <p className="text-slate-600">{stamp.format(item.done_at)}</p>
-            </div>
-            <p className="break-words">{item.services || "Sem serviços"}</p>
-            <p className="text-slate-600">
-              {[item.brand, item.model].filter(Boolean).join(" ")} · {item.number}
-              {item.seconds > 0 ? ` · ${formatDuration(item.seconds)} de trabalho` : ""}
-              {item.status === "concluida" ? "" : " · à espera que a receção feche a folha"}
-            </p>
-            {item.can_note ? (
-              <details>
-                <summary className="cursor-pointer font-semibold">Deixar uma nota</summary>
-                <div className="mt-2">
-                  <AddFindingForm appointmentId={item.id} plate={item.plate} />
-                </div>
-              </details>
-            ) : null}
-          </li>
-        ))}
-      </ul>
-      {items.length === HISTORY_LIMIT ? (
+      <ListFilter
+        basePath="/trabalho"
+        value={query}
+        params={{ tab: "historico" }}
+        placeholder="Filtrar por matrícula, serviço, folha, data, estado..."
+      />
+      {count === 0 ? (
+        <p className="mt-4 text-sm text-slate-700">
+          {filtering
+            ? `Nada encontrado para "${query?.trim()}".`
+            : "Ainda não tem trabalhos concluídos."}
+        </p>
+      ) : (
+        <ul className="mt-4 divide-y divide-slate-100">
+          {bookings.map((job) => (
+            <li key={job.id} className="py-3 text-sm first:pt-0">
+              <p className="text-base font-semibold">{job.plate}</p>
+              <p className="break-words">{job.services || "Sem serviços"}</p>
+              <p className="text-slate-600">{appointmentStatusLabel(job.status)}</p>
+            </li>
+          ))}
+          {items.map((item) => (
+            <li key={item.id} className="space-y-1 py-3 text-sm first:pt-0 last:pb-0">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+                <p className="text-base font-semibold">{item.plate}</p>
+                <p className="text-slate-600">{stamp.format(item.done_at)}</p>
+              </div>
+              <p className="break-words">{item.services || "Sem serviços"}</p>
+              <p className="text-slate-600">
+                {[item.brand, item.model].filter(Boolean).join(" ")} · {item.number}
+                {item.seconds > 0 ? ` · ${formatDuration(item.seconds)} de trabalho` : ""}
+                {item.status === "concluida" ? "" : " · à espera que a receção feche a folha"}
+              </p>
+              {item.can_note ? (
+                <details>
+                  <summary className="cursor-pointer font-semibold">Deixar uma nota</summary>
+                  <div className="mt-2">
+                    <AddFindingForm
+                      appointmentId={item.appointment_id ?? item.id}
+                      plate={item.plate}
+                    />
+                  </div>
+                </details>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      )}
+      {items.length === cap ? (
         <p className="mt-3 text-sm text-slate-600">
-          São mostrados os {HISTORY_LIMIT} trabalhos mais recentes.
+          {filtering
+            ? `A mostrar ${LIST_CAP} registos. Afine o filtro para encontrar os restantes.`
+            : `São mostrados os ${HISTORY_LIMIT} trabalhos mais recentes.`}
         </p>
       ) : null}
     </section>
@@ -327,9 +422,10 @@ function JobCard({
               >
                 <p className="whitespace-pre-wrap">{finding.description}</p>
                 <p className="mt-1 text-amber-900">
-                  {finding.resolved_at
-                    ? "Tratada pela receção"
-                    : "Enviada à receção"}
+                  {findingDecisionLabel(finding.decision) ??
+                    (finding.resolved_at
+                      ? "Tratada pela receção"
+                      : "Enviada à receção")}
                 </p>
               </li>
             ))}
@@ -348,7 +444,10 @@ function JobCard({
           </ul>
         ) : null}
         <FreshForm>
-          <AddFindingForm appointmentId={job.id} plate={job.plate} />
+          <AddFindingForm
+            appointmentId={job.appointment_id ?? job.id}
+            plate={job.plate}
+          />
         </FreshForm>
       </div>
     </article>

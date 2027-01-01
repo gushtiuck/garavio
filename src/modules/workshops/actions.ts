@@ -166,16 +166,6 @@ export async function updateWorkshopSettingsAction(formData: FormData) {
 
 export async function createWorkshopAction(formData: FormData) {
   const context = await requirePermission(PERMISSIONS.WORKSHOP_WRITE);
-  const activeCount = await prisma.workshop.count({
-    where: { tenantId: context.tenantId, active: true },
-  });
-
-  if (activeCount >= maxWorkshops()) {
-    return {
-      error: "Foi atingido o limite de oficinas desta instalação.",
-    };
-  }
-
   const parsed = readWorkshopForm(formData);
   if (!parsed.success) {
     return { error: parsed.error.issues[0]?.message ?? "Dados inválidos." };
@@ -184,22 +174,40 @@ export async function createWorkshopAction(formData: FormData) {
   const workshopId = randomUUID();
   const schemaName = schemaNameForWorkshop(workshopId);
 
-  const workshop = await prisma.workshop.create({
-    data: {
-      id: workshopId,
-      tenantId: context.tenantId,
-      schemaName,
-      name: parsed.data.name,
-      nif: parsed.data.nif || null,
-      address: parsed.data.address || null,
-      postalCode: parsed.data.postalCode || null,
-      city: parsed.data.city || null,
-      phone: parsed.data.phone || null,
-      email: parsed.data.email || null,
-      timezone: parsed.data.timezone,
-      settings: { create: {} },
-    },
+  const workshop = await prisma.$transaction(async (tx) => {
+    await tx.$executeRawUnsafe(
+      `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`,
+      `workshops:${context.tenantId}`,
+    );
+    const activeCount = await tx.workshop.count({
+      where: { tenantId: context.tenantId, active: true },
+    });
+    if (activeCount >= maxWorkshops()) {
+      return null;
+    }
+    return tx.workshop.create({
+      data: {
+        id: workshopId,
+        tenantId: context.tenantId,
+        schemaName,
+        name: parsed.data.name,
+        nif: parsed.data.nif || null,
+        address: parsed.data.address || null,
+        postalCode: parsed.data.postalCode || null,
+        city: parsed.data.city || null,
+        phone: parsed.data.phone || null,
+        email: parsed.data.email || null,
+        timezone: parsed.data.timezone,
+        settings: { create: {} },
+      },
+    });
   });
+
+  if (!workshop) {
+    return {
+      error: "Foi atingido o limite de oficinas desta instalação.",
+    };
+  }
 
   await ensureWorkshopSchema(prisma, workshop.id, schemaName);
 

@@ -32,6 +32,7 @@ import {
 import { changeAppointmentStatusAction } from "@/modules/appointments/actions";
 import { listServices } from "@/modules/catalog/repo";
 import { loadReceptionMechanics } from "@/modules/reception/repo";
+import { listDeferredFindings } from "@/modules/findings/repo";
 import { loadVehicleVisits, loadVisitNotes } from "@/modules/vehicles/journey";
 import { completeWorkOrderAction, deliverVehicleAction } from "@/modules/work-orders/actions";
 import { listWorkOrderParts } from "@/modules/work-orders/repo";
@@ -134,12 +135,21 @@ export async function VisitPanel({
   const { appointment, order, step } = visit;
   const arriving = visit.needsReception && canOrders && step !== "pronta";
   const repairing = Boolean(order) && (step === "recebida" || step === "reparacao");
-  const [{ notes, findings }, mechanics, catalog, parts] = await Promise.all([
+  const [{ notes, findings }, mechanics, catalog, parts, deferred] = await Promise.all([
     loadVisitNotes(context, visit),
     arriving || repairing ? loadReceptionMechanics(context, clock.date, clock.minutes) : [],
-    arriving && !order ? listServices(context) : [],
+    listServices(context),
     order && repairing ? listWorkOrderParts(context, order.id) : [],
+    listDeferredFindings(context, vehicle.id),
   ]);
+  const catalogChoices = catalog
+    .filter((item) => item.active)
+    .map((item) => ({
+      id: item.id,
+      name: item.name,
+      default_duration_minutes: item.default_duration_minutes,
+      default_price_cents: item.default_price_cents,
+    }));
   const progress = repairProgress(order?.services ?? [], now);
   const stamp = (value: string | null) =>
     value
@@ -402,6 +412,18 @@ export async function VisitPanel({
         </details>
       ) : null}
 
+      {deferred.length > 0 ? (
+        <div className="rounded-2xl border border-slate-200 bg-white p-4">
+          <h3 className="text-base font-semibold">Notas para a próxima revisão</h3>
+          <FindingList
+            findings={deferred}
+            canWrite={canAppointments}
+            timeZone={context.timezone}
+            catalog={catalogChoices}
+          />
+        </div>
+      ) : null}
+
       {order || findings.length > 0 ? (
         <div className="rounded-2xl border border-slate-200 bg-white p-4">
           <h3 className="text-base font-semibold">Notas da reparação</h3>
@@ -410,6 +432,7 @@ export async function VisitPanel({
               findings={findings}
               canWrite={canAppointments}
               timeZone={context.timezone}
+              catalog={catalogChoices}
             />
           ) : null}
           {order && canOrders ? <NoteForm key={order.id} workOrderId={order.id} /> : null}

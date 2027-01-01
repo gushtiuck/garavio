@@ -1,62 +1,107 @@
 import { assert, test } from "vitest";
 import { computeWorkshopPeriodCapacity } from "../src/lib/capacity";
 import {
+  buildTvCards,
   nextServiceDay,
-  openTvJobs,
   summarizeTvMechanics,
   tvDayOccupancy,
-  tvDayTotals,
-  tvLayout,
-  visibleTvDays,
+  type TvAppointmentInput,
+  type TvCard,
+  type TvOrderInput,
 } from "../src/lib/tv-board";
 
-test("destaca hoje e o próximo dia de serviço dentro da semana", () => {
-  const layout = tvLayout("week", "2026-12-31", [1, 2, 3, 4, 5, 6]);
-  assert.equal(layout.days.length, 7);
-  assert.equal(layout.days[0], "2026-12-28");
-  assert.deepEqual(layout.focusDays, ["2026-12-31", "2027-01-01"]);
+const TODAY = "2027-01-01";
+const isLate = (job: { status: string; date: string }) =>
+  job.date < TODAY && !["concluida", "entregue"].includes(job.status);
+const base = { period: "manha", vehicle: "Opel Corsa", services: "Óleo", mechanic: "Ana" };
+const order = (plate: string, input: Partial<TvOrderInput>): TvOrderInput => ({
+  ...base, id: plate, plate, appointmentId: null, status: "em_execucao", date: TODAY,
+  estimatedMinutes: 60, workedSeconds: 0, pendingServices: 1, totalServices: 1, lateSince: null, ...input,
 });
-
-test("ao sábado mostra também a segunda-feira seguinte", () => {
-  assert.equal(nextServiceDay("2027-01-02", [1, 2, 3, 4, 5, 6]), "2027-01-04");
-  const layout = tvLayout("week", "2027-01-02", [1, 2, 3, 4, 5, 6]);
-  assert.equal(layout.days.length, 8);
-  assert.equal(layout.days[7], "2027-01-04");
+const booking = (plate: string, status: string, date = TODAY): TvAppointmentInput => ({
+  ...base, id: `m-${plate}`, plate, status, date,
 });
+const cards = (orders: TvOrderInput[], appointments: TvAppointmentInput[] = []) =>
+  buildTvCards({ orders, appointments, today: TODAY, isLate });
+const byState = (list: TvCard[]) => Object.fromEntries(list.map((card) => [card.plate, card.state]));
 
-test("não mostra os dias em que a oficina está fechada", () => {
-  const serviceDays = [1, 2, 3, 4, 5, 6];
-  const { days } = tvLayout("week", "2026-12-31", serviceDays);
-  assert.notInclude(visibleTvDays(days, serviceDays, []), "2027-01-03");
-  assert.equal(visibleTvDays(days, serviceDays, []).length, 6);
-  assert.include(visibleTvDays(days, serviceDays, [{ date: "2027-01-03" }]), "2027-01-03");
-});
-
-test("ao domingo fechado destaca segunda e terça", () => {
-  const serviceDays = [1, 2, 3, 4, 5, 6];
-  const { days, focusDays } = tvLayout("week", "2027-01-03", serviceDays);
-  assert.deepEqual(focusDays, ["2027-01-04", "2027-01-05"]);
-  assert.equal(visibleTvDays(days, serviceDays, [])[0], "2027-01-04");
-});
-
-test("a vista diária mostra apenas o dia escolhido", () => {
-  assert.deepEqual(tvLayout("day", "2026-12-31", [1]), {
-    days: ["2026-12-31"],
-    focusDays: ["2026-12-31"],
+test("arruma as viaturas por estado, com a folha à frente da marcação", () => {
+  const list = cards(
+    [
+      order("RECEBIDA", { status: "recebida" }),
+      order("CURSO", { appointmentId: "m-CURSO" }),
+      order("PAUSA", { status: "pausada" }),
+      order("PECAS", { status: "pausada", appointmentId: "m-PECAS" }),
+      order("PRONTA", { status: "concluida" }),
+      order("LEVADA", { status: "concluida", appointmentId: "m-LEVADA" }),
+    ],
+    [
+      booking("CURSO", "veiculo_recebido"),
+      booking("PECAS", "aguarda_pecas"),
+      booking("LEVADA", "entregue"),
+      booking("SEM-FOLHA", "concluida"),
+      booking("CANCELADA", "cancelada"),
+    ],
+  );
+  assert.deepEqual(byState(list), {
+    RECEBIDA: "espera", CURSO: "reparacao", PAUSA: "parado", PECAS: "parado",
+    PRONTA: "pronto", "SEM-FOLHA": "pronto",
   });
+  assert.equal(list.length, 6);
+  const note = (plate: string) => list.find((card) => card.plate === plate)?.note;
+  assert.equal(note("PAUSA"), "Em pausa");
+  assert.equal(note("PECAS"), "Aguarda peças");
 });
 
-test("esconde trabalhos concluídos e põe os que estão em curso primeiro", () => {
-  const jobs = [
-    { status: "pendente", period: "manha", plate: "A" },
-    { status: "entregue", period: "manha", plate: "B" },
-    { status: "em_execucao", period: "tarde", plate: "C" },
-    { status: "concluida", period: "manha", plate: "D" },
-    { status: "aguarda_pecas", period: "manha", plate: "E" },
-  ];
-  assert.deepEqual(openTvJobs(jobs).map((job) => job.plate), ["C", "E", "A"]);
-  const totals = tvDayTotals(jobs);
-  assert.deepEqual(totals, { total: 5, done: 2, running: 1, waiting: 1, scheduled: 1 });
+test("a folha da viatura esconde a marcação da mesma visita, mesmo sem ligação", () => {
+  const list = cards(
+    [order("SOLTA", { appointmentId: null, status: "concluida" })],
+    [booking("SOLTA", "em_execucao", "2027-01-20")],
+  );
+  assert.deepEqual(list.map((card) => [card.plate, card.state, card.services]), [
+    ["SOLTA", "pronto", "Óleo"],
+  ]);
+});
+
+test("o que está na oficina aparece sempre; o que falta chegar, só até hoje", () => {
+  const list = cards(
+    [
+      // Folha ligada por engano à marcação, já entregue, de outra viatura.
+      order("TROCADA", { appointmentId: "m-OUTRA", date: "2027-03-03" }),
+      order("DONA", { appointmentId: "m-ALHEIA" }),
+    ],
+    [
+      booking("OUTRA", "entregue"),
+      booking("ALHEIA", "veiculo_recebido", "2027-01-20"),
+      booking("HOJE", "confirmada"),
+      booking("AMANHA", "confirmada", "2027-01-02"),
+      booking("FALTOU", "confirmada", "2026-12-31"),
+      booking("ANTIGA", "pendente", "2026-12-20"),
+    ],
+  );
+  assert.deepEqual(list.map((card) => card.plate), ["DONA", "ALHEIA", "TROCADA", "FALTOU", "HOJE"]);
+  assert.deepEqual(
+    list.filter((card) => card.lateSince).map((card) => [card.plate, card.lateSince]),
+    [["FALTOU", "2026-12-31"]],
+  );
+});
+
+test("a barra compara o tempo contado com o previsto", () => {
+  const [half, over, finished, unknown] = cards([
+    order("A", { workedSeconds: 1800, lateSince: "2026-12-30" }),
+    order("B", { workedSeconds: 7200 }),
+    order("C", { workedSeconds: 7200, pendingServices: 0 }),
+    order("D", { estimatedMinutes: 0 }),
+  ]);
+  assert.deepEqual([half?.progress, half?.overrun], [50, false]);
+  assert.deepEqual([half?.lateSince, over?.lateSince], ["2026-12-30", null]);
+  assert.deepEqual([over?.progress, over?.overrun], [100, true]);
+  assert.deepEqual([finished?.progress, finished?.overrun, finished?.note], [100, false, "Falta fechar a folha"]);
+  assert.equal(unknown?.progress, null);
+});
+
+test("ao sábado, o próximo dia de serviço é a segunda-feira", () => {
+  assert.equal(nextServiceDay("2027-01-02", [1, 2, 3, 4, 5, 6]), "2027-01-04");
 });
 
 test("a ocupação do dia é a média dos períodos e usa o recurso que limita", () => {

@@ -84,6 +84,7 @@ export async function createWorkScheduleAction(formData: FormData) {
     {
       mechanicId: parsed.data.mechanicId,
       mechanicMinutes: parsed.data.durationMinutes,
+      vehicleId: parsed.data.vehicleId,
     },
   );
   if (blocked) {
@@ -155,6 +156,7 @@ export async function updateWorkScheduleAction(formData: FormData) {
         mechanicId: parsed.data.mechanicId,
         mechanicMinutes: parsed.data.durationMinutes,
         ignoreScheduleId: id,
+        vehicleId: previous.vehicle_id,
         skipWorkshop: sameSlot && addedMinutes <= 0,
       },
     );
@@ -202,6 +204,7 @@ export async function moveWorkScheduleAction(formData: FormData) {
         mechanicId: previous.mechanic_id,
         mechanicMinutes: previous.duration_minutes,
         ignoreScheduleId: id,
+        vehicleId: previous.vehicle_id,
       },
     );
     if (blocked) {

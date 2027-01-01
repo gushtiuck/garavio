@@ -2,6 +2,7 @@ export const INTEGRATION_SUBTABS = [
   { id: "email", label: "Email / SMTP" },
   { id: "webhooks", label: "Webhooks" },
   { id: "faturacao", label: "Faturação" },
+  { id: "gemini", label: "IA / Gemini" },
   { id: "whatsapp", label: "WhatsApp" },
   { id: "sms", label: "SMS" },
   { id: "telegram", label: "Telegram" },

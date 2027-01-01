@@ -8,7 +8,7 @@ import { nationalHolidaysNextYear } from "@/lib/holidays";
 import { PERMISSIONS } from "@/lib/permissions";
 import { publishWorkshopChange } from "@/lib/realtime";
 import { requirePermission, type SessionContext } from "@/lib/session-context";
-import { formatIsoDatePt, todayInTimeZone } from "@/lib/workshop-time";
+import { formatIsoDatePt, toIsoDate, todayInTimeZone } from "@/lib/workshop-time";
 import { closureDate } from "@/modules/workshops/closures";
 
 const closureSchema = z.object({
@@ -103,7 +103,7 @@ export async function removeClosureAction(formData: FormData) {
   }
   await prisma.workshopClosure.delete({ where: { id: closure.id } });
   await recordChange(context, "workshop.closure_remove", {
-    date: closure.date.toISOString().slice(0, 10),
+    date: toIsoDate(closure.date),
     name: closure.name,
   });
   return { ok: true, message: "Removido." };

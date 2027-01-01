@@ -1,14 +1,22 @@
 import {
   CAPTURE_MAX_BYTES,
   CAPTURE_MAX_PDF_PAGES,
+  cleanText,
   emptyExtraction,
   hasAnyData,
   sanitizeExtraction,
   sniffMime,
   type CaptureExtraction,
 } from "@/lib/capture";
-import { extractWithAi, isAiConfigured } from "@/modules/capture/ai";
+import { claudeExtractionProvider, isAiConfigured } from "@/modules/capture/ai";
+import { GeminiExtractionProvider, isGeminiKeySet } from "@/modules/capture/gemini";
+import { getGeminiSettings, reserveGeminiRequest } from "@/modules/capture/gemini-settings";
 import { extractLocally } from "@/modules/capture/local";
+import {
+  ExtractionError,
+  type ExtractionFailure,
+  type ExtractionProvider,
+} from "@/modules/capture/provider";
 
 export type CaptureFile = { bytes: Buffer; mimeType: string; pdfText: string };
 
@@ -17,7 +25,34 @@ export type ExtractionResult = {
   provider: string | null;
   /** O que o operador precisa de saber quando a leitura falhou ou foi só local. */
   notice: string | null;
+  /** Porque é que a IA não serviu, para a auditoria. */
+  failure?: {
+    provider: string;
+    reason: ExtractionFailure;
+    attempts: number;
+    status: number | null;
+  };
 };
+
+const MAX_WARNINGS = 5;
+
+/** A Gemini manda se a oficina a ativou. Nunca se envia o mesmo documento a dois fornecedores. */
+async function activeProvider(context: {
+  workshopId: string;
+  timezone: string;
+}): Promise<ExtractionProvider | null> {
+  if (isGeminiKeySet()) {
+    const settings = await getGeminiSettings(context.workshopId, context.timezone);
+    if (settings.enabled) {
+      return new GeminiExtractionProvider({
+        model: settings.model,
+        timeoutMs: settings.timeoutSeconds * 1000,
+        reserve: () => reserveGeminiRequest(context.workshopId, context.timezone),
+      });
+    }
+  }
+  return isAiConfigured() ? claudeExtractionProvider : null;
+}
 
 /** Recusa o que não for imagem ou PDF pelo conteúdo, seja qual for o nome do ficheiro. */
 export async function inspectCaptureFile(bytes: Buffer): Promise<CaptureFile> {
@@ -52,26 +87,43 @@ export async function inspectCaptureFile(bytes: Buffer): Promise<CaptureFile> {
 }
 
 /** Nunca falha: sem leitura, devolve um rascunho vazio e o motivo. */
-export async function extractCapture(file: CaptureFile): Promise<ExtractionResult> {
-  let aiFailed = false;
-  if (isAiConfigured()) {
-    try {
-      const { provider, raw } = await extractWithAi(file.bytes, file.mimeType);
+export async function extractCapture(
+  file: CaptureFile,
+  context: { workshopId: string; timezone: string },
+): Promise<ExtractionResult> {
+  let failure: ExtractionResult["failure"];
+  let prefix = "";
+  let active: ExtractionProvider | null = null;
+  try {
+    active = await activeProvider(context);
+    if (active) {
+      const { provider, raw, warnings } = await active.extract(file.bytes, file.mimeType);
       const extraction = sanitizeExtraction(raw);
+      const shown = warnings
+        .flatMap((warning) => cleanText(warning, 200) ?? [])
+        .slice(0, MAX_WARNINGS);
       return {
         extraction,
         provider,
-        notice: hasAnyData(extraction)
-          ? null
-          : "Não se encontraram dados neste ficheiro. Preencha o que precisar.",
+        notice: !hasAnyData(extraction)
+          ? "Não se encontraram dados neste ficheiro. Preencha o que precisar."
+          : shown.length > 0
+            ? `A confirmar: ${shown.join(" ")}`
+            : null,
       };
-    } catch (error) {
-      aiFailed = true;
-      console.error("Captura inteligente: a IA falhou.", error);
     }
+  } catch (error) {
+    const known = error instanceof ExtractionError ? error : new ExtractionError("erro");
+    failure = {
+      provider: active?.name ?? "ia",
+      reason: known.reason,
+      attempts: known.attempts,
+      status: known.status,
+    };
+    prefix = `${known.message} Foi usada a leitura local. `;
+    console.error("Captura inteligente: a IA falhou.", known === error ? failure : error);
   }
 
-  const prefix = aiFailed ? "A leitura por IA falhou e foi usada a leitura local. " : "";
   try {
     const { provider, raw } = await extractLocally(file.bytes, file.mimeType, file.pdfText);
     const extraction = sanitizeExtraction(raw);
@@ -89,6 +141,7 @@ export async function extractCapture(file: CaptureFile): Promise<ExtractionResul
               : ""
           }`.trim() || null
         : `${prefix}Não foi possível ler dados neste ficheiro. O original ficou guardado: preencha o que precisar.`,
+      failure,
     };
   } catch (error) {
     console.error("Captura inteligente: a leitura local falhou.", error);
@@ -97,6 +150,7 @@ export async function extractCapture(file: CaptureFile): Promise<ExtractionResul
       provider: null,
       notice:
         "Não foi possível ler este ficheiro. O original ficou guardado: preencha o que precisar.",
+      failure,
     };
   }
 }

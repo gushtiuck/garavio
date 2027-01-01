@@ -6,7 +6,7 @@ import { writeAuditLog } from "@/lib/audit";
 import { isValidPortugueseNif, normalizeNif } from "@/lib/nif";
 import { PERMISSIONS } from "@/lib/permissions";
 import { requirePermission } from "@/lib/session-context";
-import { checkboxValue, emptyToNull } from "@/lib/workshop-db";
+import { checkboxValue, emptyToNull, withWorkshopTransaction } from "@/lib/workshop-db";
 import { linkCaptureFromForm } from "@/modules/capture/service";
 import {
   findCustomerByNif,
@@ -80,7 +80,17 @@ export async function createCustomerAction(formData: FormData) {
     }
   }
 
-  const id = await insertCustomer(context, input);
+  let id: string;
+  try {
+    id = await withWorkshopTransaction(context, () => insertCustomer(context, input));
+  } catch (error) {
+    const existing = input.nif ? await findCustomerByNif(context, input.nif) : null;
+    if (existing && `${(error as Error)?.message}`.includes("23505")) {
+      id = existing.id;
+    } else {
+      throw error;
+    }
+  }
   await writeAuditLog({
     tenantId: context.tenantId,
     workshopId: context.workshopId,
@@ -89,11 +99,14 @@ export async function createCustomerAction(formData: FormData) {
     entity: "customer",
     entityId: id,
   });
-  await linkCaptureFromForm(context, formData, {
+  const linked = await linkCaptureFromForm(context, formData, {
     customerId: id,
     vehicleId: null,
     workOrderId: null,
   });
+  if (!linked.ok) {
+    return { error: `A ficha ficou gravada, mas o original não ficou anexado. ${linked.error}` };
+  }
   revalidatePath("/clientes");
   return { ok: true };
 }

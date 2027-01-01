@@ -6,6 +6,7 @@ import { writeAuditLog } from "@/lib/audit";
 import { PERMISSIONS } from "@/lib/permissions";
 import { requirePermission } from "@/lib/session-context";
 import { emptyToNull } from "@/lib/workshop-db";
+import { zonedLocalToDate } from "@/lib/workshop-time";
 import {
   getMechanic,
   insertAbsence,
@@ -159,8 +160,8 @@ async function readAbsenceInput(
     return { error: "Mecânico não encontrado." };
   }
 
-  const startsAt = new Date(parsed.data.startsAt);
-  const endsAt = new Date(parsed.data.endsAt);
+  const startsAt = zonedLocalToDate(parsed.data.startsAt, context.timezone);
+  const endsAt = zonedLocalToDate(parsed.data.endsAt, context.timezone);
   if (!(startsAt < endsAt)) {
     return { error: "O fim da ausência deve ser posterior ao início." };
   }

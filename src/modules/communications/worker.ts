@@ -1,9 +1,12 @@
 import { prisma } from "@/lib/db";
 import type { SessionContext } from "@/lib/session-context";
+import { todayInTimeZone } from "@/lib/workshop-time";
 import {
   processCommunicationQueue,
   sendAppointmentReminders,
 } from "@/modules/communications/service";
+import { expireDueQuotes } from "@/modules/quotes/repo";
+import { resumeStaleCaptures } from "@/modules/capture/service";
 
 function workerContext(workshop: {
   id: string;
@@ -43,6 +46,8 @@ export async function runCommunicationWorker() {
   for (const workshop of workshops) {
     const context = workerContext(workshop);
     try {
+      await expireDueQuotes(context, todayInTimeZone(context.timezone));
+      await resumeStaleCaptures(context);
       await sendAppointmentReminders(context);
       await processCommunicationQueue(context);
     } catch (error) {

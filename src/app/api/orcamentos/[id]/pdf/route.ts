@@ -7,7 +7,7 @@ import { todayInTimeZone } from "@/lib/workshop-time";
 import { getCustomer } from "@/modules/customers/repo";
 import { getVehicle } from "@/modules/vehicles/repo";
 import { buildQuotePdf } from "@/modules/quotes/pdf";
-import { getQuote, listQuoteLines, updateQuoteStatus } from "@/modules/quotes/repo";
+import { getQuote, listQuoteLines } from "@/modules/quotes/repo";
 
 export async function GET(
   request: Request,
@@ -32,12 +32,7 @@ export async function GET(
     String(quote.valid_until),
     todayInTimeZone(context.timezone),
   );
-  if (status === "expirado" && quote.status !== "expirado") {
-    await updateQuoteStatus(context, quote.id, "expirado");
-    quote.status = "expirado";
-  } else {
-    quote.status = status;
-  }
+  quote.status = status;
 
   const [customer, vehicle, lines, workshop] = await Promise.all([
     getCustomer(context, quote.customer_id),

@@ -135,7 +135,7 @@ describe.skipIf(!process.env.DATABASE_URL)("importação da captura inteligente"
         order: {
           draft: { status: "recebida", complaints: "Barulho a travar" },
           services: [{ serviceId: service1.id, description: "troca oleo", quantity: 1, unitPrice: null }],
-          parts: [{ description: "Filtro", quantity: 2, unitPrice: 10 }],
+          parts: [{ description: "Filtro", quantity: 2, unitPrice: 10, vatRate: 23 }],
         },
       }),
     );

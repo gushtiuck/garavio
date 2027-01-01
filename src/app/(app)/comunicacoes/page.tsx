@@ -15,7 +15,6 @@ import { requireSessionContext } from "@/lib/session-context";
 import { whatsappLink } from "@/lib/whatsapp";
 import { listChannelAvailability } from "@/modules/communications/providers";
 import { listMessages } from "@/modules/communications/repo";
-import { processCommunicationQueue } from "@/modules/communications/service";
 import { getWhatsappConnection } from "@/modules/communications/whatsapp";
 
 export const instant = false;
@@ -51,10 +50,6 @@ export default async function CommunicationsPage({
     context.permissions,
     PERMISSIONS.COMMUNICATIONS_TEMPLATES,
   );
-
-  if (canWrite) {
-    await processCommunicationQueue(context);
-  }
 
   const { q } = await searchParams;
   const [messages, whatsapp] = await Promise.all([

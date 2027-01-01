@@ -91,7 +91,7 @@ export default async function EditWorkOrderPage({
               label="Data e hora de entrada"
               name="receivedAt"
               type="datetime-local"
-              defaultValue={dateTimeInputValue(workOrder.received_at)}
+              defaultValue={dateTimeInputValue(workOrder.received_at, context.timezone)}
               required
             />
           </div>
@@ -104,7 +104,7 @@ export default async function EditWorkOrderPage({
           label="Conclusão prevista"
           name="promisedAt"
           type="datetime-local"
-          defaultValue={dateTimeInputValue(workOrder.promised_at)}
+          defaultValue={dateTimeInputValue(workOrder.promised_at, context.timezone)}
         />
         <TextArea
           label="Danos existentes"

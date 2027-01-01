@@ -34,6 +34,22 @@ export async function withWorkshopSchema(context: WorkshopRef) {
   };
 }
 
+export function workshopTransactionActive(schemaName: string) {
+  const transaction = activeTransaction.getStore();
+  return Boolean(transaction && transaction.schemaName === schemaName);
+}
+
+/** Usa a transação já aberta; se não houver, abre uma. */
+export async function withWorkshopWrite<T>(
+  context: WorkshopRef,
+  work: () => Promise<T>,
+): Promise<T> {
+  if (workshopTransactionActive(context.schemaName)) {
+    return work();
+  }
+  return withWorkshopTransaction(context, work);
+}
+
 /** Grava tudo ou nada: se algo falhar, nenhuma das fichas fica criada. */
 export async function withWorkshopTransaction<T>(
   context: WorkshopRef,

@@ -4,9 +4,10 @@ import { dateSql, labelSql, LIST_CAP, searchCondition } from "@/lib/list-search"
 import type { SessionContext } from "@/lib/session-context";
 import type { TvContext } from "@/lib/tv-context";
 import { prisma } from "@/lib/db";
-import { PERIODS } from "@/lib/workshop-time";
+import { PERIODS, toIsoDate } from "@/lib/workshop-time";
 import { withWorkshopSchema } from "@/lib/workshop-db";
 import { ensureWorkshopSchema, workshopTable } from "@/lib/workshop-schema";
+import { syncWorkshopVisits } from "@/modules/work-orders/visit-link";
 
 type WorkshopRef = Pick<SessionContext, "workshopId" | "schemaName"> | TvContext;
 
@@ -41,10 +42,7 @@ export type WorkScheduleBoardItem = {
 };
 
 function isoDate(value: Date | string) {
-  if (typeof value === "string") {
-    return value.slice(0, 10);
-  }
-  return value.toISOString().slice(0, 10);
+  return toIsoDate(value);
 }
 
 function isSessionContext(context: WorkshopRef): context is SessionContext {
@@ -70,13 +68,14 @@ export async function listWorkSchedulesBetween(
   fromDate: string,
   toDate: string,
 ) {
+  await syncWorkshopVisits(context);
   const db = await workshopDb(context);
   const rows = await db.query<
     Omit<WorkScheduleBoardItem, "work_date"> & { work_date: Date | string }
   >(
     `SELECT w.id,
             w.appointment_id,
-            w.work_date,
+            w.work_date::text AS work_date,
             w.period,
             w.title,
             w.duration_minutes,
@@ -151,7 +150,7 @@ export async function listWorkSchedulesForAppointment(
   >(
     `SELECT w.id,
             w.appointment_id,
-            w.work_date,
+            w.work_date::text AS work_date,
             w.period,
             w.title,
             w.duration_minutes,
@@ -179,7 +178,9 @@ export async function listWorkSchedulesForAppointment(
 export async function getWorkSchedule(context: SessionContext, id: string) {
   const db = await withWorkshopSchema(context);
   const rows = await db.query<WorkScheduleRecord>(
-    `SELECT * FROM ${db.table("work_schedules")} WHERE id = $1`,
+    `SELECT id, appointment_id, vehicle_id, mechanic_id, work_date::text AS work_date,
+            period, title, duration_minutes, status, notes
+     FROM ${db.table("work_schedules")} WHERE id = $1`,
     id,
   );
   const row = rows[0];

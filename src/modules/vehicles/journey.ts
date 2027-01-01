@@ -10,9 +10,11 @@ import {
 import { withWorkshopSchema } from "@/lib/workshop-db";
 import { zonedDateTimeParts } from "@/lib/workshop-time";
 import { listFindingsForAppointments } from "@/modules/findings/repo";
+import { syncWorkshopVisits } from "@/modules/work-orders/visit-link";
 
 /** As visitas por acabar destas viaturas: marcação, folha e serviços, já ligados. */
 async function loadVisits(context: SessionContext, vehicleIds: string[], today: string) {
+  await syncWorkshopVisits(context);
   const db = await withWorkshopSchema(context);
   const [appointments, orders] = await Promise.all([
     hasPermission(context.permissions, PERMISSIONS.APPOINTMENTS_READ)

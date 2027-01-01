@@ -12,7 +12,7 @@ import {
   type QuoteLineInput,
 } from "@/lib/quotes";
 import { requirePermission } from "@/lib/session-context";
-import { emptyToNull } from "@/lib/workshop-db";
+import { emptyToNull, withWorkshopTransaction } from "@/lib/workshop-db";
 import { todayInTimeZone } from "@/lib/workshop-time";
 import { currentOwnerId, getAppointment } from "@/modules/appointments/repo";
 import { getService } from "@/modules/catalog/repo";
@@ -28,7 +28,7 @@ import {
   updateQuoteStatus,
 } from "@/modules/quotes/repo";
 import { persistQuoteEstimates } from "@/modules/estimates/engine";
-import { notifyOperationalEvent } from "@/modules/communications/service";
+import { flushOperationalEvents, notifyOperationalEvent } from "@/modules/communications/service";
 
 const headerSchema = z.object({
   customerId: z.string().uuid("Escolha o cliente."),
@@ -169,10 +169,7 @@ async function loadMutableQuote(
     String(quote.valid_until),
     todayInTimeZone(context.timezone),
   );
-  if (status === "expirado" && quote.status !== "expirado") {
-    await updateQuoteStatus(context, quote.id, "expirado");
-    quote.status = "expirado";
-  }
+  quote.status = status;
   return quote;
 }
 
@@ -271,7 +268,30 @@ async function changeStatus(
     return { error: "Este orçamento já não pode mudar de estado." };
   }
 
-  await updateQuoteStatus(context, id, nextStatus);
+  await withWorkshopTransaction(context, async () => {
+    await updateQuoteStatus(context, id, nextStatus);
+    if (nextStatus === "enviado") {
+      await notifyOperationalEvent(context, {
+        eventKey: "orcamento_disponivel",
+        customerId: quote.customer_id,
+        vehicleId: quote.vehicle_id,
+        entityType: "quote",
+        entityId: id,
+        quoteNumber: quote.number,
+      });
+    }
+    if (nextStatus === "aprovado") {
+      await notifyOperationalEvent(context, {
+        eventKey: "orcamento_aprovado",
+        customerId: quote.customer_id,
+        vehicleId: quote.vehicle_id,
+        entityType: "quote",
+        entityId: id,
+        quoteNumber: quote.number,
+      });
+    }
+  });
+  await flushOperationalEvents(context);
   await writeAuditLog({
     tenantId: context.tenantId,
     workshopId: context.workshopId,
@@ -280,26 +300,6 @@ async function changeStatus(
     entity: "quote",
     entityId: id,
   });
-  if (nextStatus === "enviado") {
-    await notifyOperationalEvent(context, {
-      eventKey: "orcamento_disponivel",
-      customerId: quote.customer_id,
-      vehicleId: quote.vehicle_id,
-      entityType: "quote",
-      entityId: id,
-      quoteNumber: quote.number,
-    });
-  }
-  if (nextStatus === "aprovado") {
-    await notifyOperationalEvent(context, {
-      eventKey: "orcamento_aprovado",
-      customerId: quote.customer_id,
-      vehicleId: quote.vehicle_id,
-      entityType: "quote",
-      entityId: id,
-      quoteNumber: quote.number,
-    });
-  }
   refreshQuotes(id);
   revalidatePath("/comunicacoes");
   return { ok: true };
@@ -384,7 +384,18 @@ export async function convertQuoteAction(formData: FormData) {
   }
 
   const lines = await listQuoteLines(context, id);
-  const workOrder = await insertWorkOrderFromQuote(context, quote, lines);
+  let workOrder;
+  try {
+    workOrder = await withWorkshopTransaction(context, () =>
+      insertWorkOrderFromQuote(context, quote, lines),
+    );
+  } catch (error) {
+    const existingAfterRace = await getWorkOrderByQuote(context, id);
+    if (existingAfterRace) {
+      redirect(`/folhas/${existingAfterRace.id}`);
+    }
+    throw error;
+  }
   await writeAuditLog({
     tenantId: context.tenantId,
     workshopId: context.workshopId,

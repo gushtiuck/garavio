@@ -5,7 +5,7 @@ import {
   nationalHolidaysNextYear,
 } from "@/lib/holidays";
 import { computeWorkshopPeriodCapacity } from "@/lib/capacity";
-import { nextServiceDay, visibleTvDays } from "@/lib/tv-board";
+import { nextServiceDay } from "@/lib/tv-board";
 import {
   closureQuestion,
   outOfHoursQuestion,
@@ -86,20 +86,11 @@ describe("feriados", () => {
     expect(closed.closedReason).toBe("Ano Novo");
   });
 
-  it("o monitor TV salta os dias encerrados, exceto se tiverem trabalhos", () => {
+  it("o monitor TV salta os dias encerrados", () => {
     const serviceDays = [1, 2, 3, 4, 5, 6];
     const closed = new Set(["2027-01-01"]);
     expect(nextServiceDay("2026-12-31", serviceDays, closed)).toBe(
       "2027-01-02",
     );
-    expect(visibleTvDays(["2027-01-01"], serviceDays, [], closed)).toEqual([]);
-    expect(
-      visibleTvDays(
-        ["2027-01-01"],
-        serviceDays,
-        [{ date: "2027-01-01" }],
-        closed,
-      ),
-    ).toEqual(["2027-01-01"]);
   });
 });

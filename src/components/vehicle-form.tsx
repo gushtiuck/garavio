@@ -6,6 +6,7 @@ import {
 import { confirmCreateVehicleAction } from "@/modules/recognition/actions";
 import type { CaptureFormDraft } from "@/modules/capture/service";
 import type { VehicleRecord } from "@/modules/vehicles/repo";
+import { toIsoDate } from "@/lib/workshop-time";
 
 export function VehicleForm({
   vehicle,
@@ -95,7 +96,7 @@ export function VehicleForm({
           type="date"
           defaultValue={
             vehicle?.first_registration_date
-              ? vehicle.first_registration_date.toISOString().slice(0, 10)
+              ? toIsoDate(vehicle.first_registration_date)
               : ""
           }
         />

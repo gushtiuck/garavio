@@ -24,6 +24,7 @@ export const COMMUNICATION_EVENTS = [
 
 export const COMMUNICATION_STATUSES = [
   { value: "queued", label: "Em fila" },
+  { value: "sending", label: "A enviar" },
   { value: "retrying", label: "A repetir" },
   { value: "sent", label: "Enviada" },
   { value: "failed", label: "Falhou" },

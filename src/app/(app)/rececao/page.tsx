@@ -8,6 +8,7 @@ import { requireSessionContext } from "@/lib/session-context";
 import { zonedDateTimeParts } from "@/lib/workshop-time";
 import { captureFormDraft } from "@/modules/capture/service";
 import { listServices } from "@/modules/catalog/repo";
+import { listDeferredFindings } from "@/modules/findings/repo";
 import { loadReceptionData, loadReceptionMechanics } from "@/modules/reception/repo";
 
 export const instant = false;
@@ -24,11 +25,12 @@ export default async function ReceptionPage({
 
   const now = zonedDateTimeParts(new Date(), context.timezone);
   const params = await searchParams;
-  const [data, mechanics, services, draft] = await Promise.all([
+  const [data, mechanics, services, draft, deferredFindings] = await Promise.all([
     loadReceptionData(context, now.date),
     loadReceptionMechanics(context, now.date, now.minutes),
     listServices(context),
     captureFormDraft(context, params.captura, "work_order_id"),
+    listDeferredFindings(context),
   ]);
   const initialVehicleId =
     !draft &&
@@ -67,6 +69,8 @@ export default async function ReceptionPage({
         canCreateVehicle={hasPermission(context.permissions, PERMISSIONS.VEHICLES_WRITE)}
         fromCapture={draft ?? undefined}
         initialVehicleId={initialVehicleId}
+        deferredFindings={deferredFindings}
+        timeZone={context.timezone}
       />
     </section>
   );

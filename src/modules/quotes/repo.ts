@@ -15,7 +15,8 @@ import {
   type QuoteLineInput,
   type QuoteLineTotals,
 } from "@/lib/quotes";
-import { withWorkshopSchema } from "@/lib/workshop-db";
+import { withWorkshopSchema, withWorkshopWrite } from "@/lib/workshop-db";
+import { todayInTimeZone, toIsoDate } from "@/lib/workshop-time";
 
 export type QuoteRecord = {
   id: string;
@@ -81,7 +82,7 @@ export type QuoteAppointmentOption = {
 };
 
 function isoDate(value: Date | string) {
-  return typeof value === "string" ? value.slice(0, 10) : value.toISOString().slice(0, 10);
+  return toIsoDate(value);
 }
 
 function normalizeQuote(row: QuoteRecord): QuoteRecord {
@@ -126,12 +127,16 @@ export async function listQuotes(context: SessionContext, query?: string) {
         FROM ${db.table("quote_lines")} l WHERE l.quote_id = q.id)`,
     ],
     words: [
-      `CASE WHEN q.status IN ('rascunho', 'enviado') AND q.valid_until < CURRENT_DATE
+      `CASE WHEN q.status IN ('rascunho', 'enviado') AND q.valid_until < '${todayInTimeZone(context.timezone)}'::date
         THEN 'Expirado' ELSE ${labelSql("q.status", QUOTE_STATUSES)} END`,
     ],
   });
   const rows = await db.query<QuoteListItem>(
-    `SELECT q.*, c.name AS customer_name, v.plate
+    `SELECT q.id, q.number, q.customer_id, q.vehicle_id, q.appointment_id,
+            q.quote_date::text AS quote_date, q.valid_until::text AS valid_until,
+            q.status, q.notes, q.labor_cents, q.parts_cents, q.discount_cents,
+            q.net_cents, q.vat_cents, q.total_cents, q.created_at, q.updated_at,
+            c.name AS customer_name, v.plate
      FROM ${db.table("quotes")} q
      JOIN ${db.table("customers")} c ON c.id = q.customer_id
      JOIN ${db.table("vehicles")} v ON v.id = q.vehicle_id
@@ -146,7 +151,11 @@ export async function listQuotes(context: SessionContext, query?: string) {
 export async function getQuote(context: SessionContext, id: string) {
   const db = await withWorkshopSchema(context);
   const rows = await db.query<QuoteRecord>(
-    `SELECT * FROM ${db.table("quotes")} WHERE id = $1`,
+    `SELECT id, number, customer_id, vehicle_id, appointment_id,
+            quote_date::text AS quote_date, valid_until::text AS valid_until,
+            status, notes, labor_cents, parts_cents, discount_cents,
+            net_cents, vat_cents, total_cents, created_at, updated_at
+     FROM ${db.table("quotes")} WHERE id = $1`,
     id,
   );
   return rows[0] ? normalizeQuote(rows[0]) : null;
@@ -213,6 +222,13 @@ export async function insertQuote(
     notes: string | null;
     lines: QuoteLineInput[];
   },
+) {
+  return withWorkshopWrite(context, () => insertQuoteRows(context, input));
+}
+
+async function insertQuoteRows(
+  context: SessionContext,
+  input: Parameters<typeof insertQuote>[1],
 ) {
   const db = await withWorkshopSchema(context);
   const id = randomUUID();
@@ -329,6 +345,17 @@ async function replaceQuoteLines(
   }
 }
 
+export async function expireDueQuotes(context: SessionContext, today: string) {
+  const db = await withWorkshopSchema(context);
+  await db.execute(
+    `UPDATE ${db.table("quotes")}
+     SET status = 'expirado', updated_at = now()
+     WHERE status IN ('rascunho', 'enviado')
+       AND valid_until < $1::date`,
+    today,
+  );
+}
+
 export async function updateQuoteStatus(
   context: SessionContext,
   id: string,
@@ -343,6 +370,14 @@ export async function updateQuoteStatus(
 }
 
 export async function insertWorkOrderFromQuote(
+  context: SessionContext,
+  quote: QuoteRecord,
+  lines: QuoteLineRecord[],
+) {
+  return withWorkshopWrite(context, () => insertWorkOrderFromQuoteRows(context, quote, lines));
+}
+
+async function insertWorkOrderFromQuoteRows(
   context: SessionContext,
   quote: QuoteRecord,
   lines: QuoteLineRecord[],

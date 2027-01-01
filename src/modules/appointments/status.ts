@@ -8,9 +8,15 @@ import {
   updateAppointmentStatus,
   type AppointmentRecord,
 } from "@/modules/appointments/repo";
-import { notifyOperationalEvent } from "@/modules/communications/service";
+import { flushOperationalEvents, notifyOperationalEvent } from "@/modules/communications/service";
+import { withWorkshopWrite, workshopTransactionActive } from "@/lib/workshop-db";
 import { cancelWorkSchedulesForAppointment } from "@/modules/planning/repo";
-import { listWorkOrdersByAppointment } from "@/modules/work-orders/repo";
+import { ignoreQueuedAppointmentMessages } from "@/modules/communications/repo";
+import {
+  linkWorkshopVisits,
+  listVisitWorkOrders,
+  syncWorkshopVisits,
+} from "@/modules/work-orders/visit-link";
 
 /** Estados que avisam o cliente. */
 const STATUS_EVENTS = {
@@ -39,7 +45,8 @@ export async function appointmentHandoverBlock(
   if (next !== "concluida" && next !== "entregue") {
     return null;
   }
-  const orders = await listWorkOrdersByAppointment(context, appointmentId);
+  await syncWorkshopVisits(context);
+  const orders = await listVisitWorkOrders(context, appointmentId);
   if (next === "concluida") {
     if (orders.length === 0) {
       return "Conclua a folha de obra para avisar que a viatura está pronta.";
@@ -64,27 +71,38 @@ export async function applyAppointmentStatus(
   { notify = true }: { notify?: boolean } = {},
 ) {
   const { id } = appointment;
-  const updated = await updateAppointmentStatus(context, id, status, appointment.status);
+  const opened = !workshopTransactionActive(context.schemaName);
+  const updated = await withWorkshopWrite(context, async () => {
+    const count = await updateAppointmentStatus(context, id, status, appointment.status);
+    if (count === 0) {
+      return 0;
+    }
+    if (status === "cancelada") {
+      await cancelWorkSchedulesForAppointment(context, id);
+      await ignoreQueuedAppointmentMessages(context, id);
+    }
+    const eventKey =
+      status in STATUS_EVENTS
+        ? STATUS_EVENTS[status as keyof typeof STATUS_EVENTS]
+        : null;
+    if (notify && eventKey && appointment.status !== status) {
+      await notifyOperationalEvent(context, {
+        eventKey,
+        customerId: appointment.customer_id,
+        vehicleId: appointment.vehicle_id,
+        entityType: "appointment",
+        entityId: id,
+        appointmentDate: String(appointment.appointment_date).slice(0, 10),
+        period: appointment.period,
+      });
+    }
+    return count;
+  });
   if (updated === 0) {
     return { error: "O estado desta marcação já mudou. Atualize a página." };
   }
-  if (status === "cancelada") {
-    await cancelWorkSchedulesForAppointment(context, id);
-  }
-  const eventKey =
-    status in STATUS_EVENTS
-      ? STATUS_EVENTS[status as keyof typeof STATUS_EVENTS]
-      : null;
-  if (notify && eventKey && appointment.status !== status) {
-    await notifyOperationalEvent(context, {
-      eventKey,
-      customerId: appointment.customer_id,
-      vehicleId: appointment.vehicle_id,
-      entityType: "appointment",
-      entityId: id,
-      appointmentDate: String(appointment.appointment_date).slice(0, 10),
-      period: appointment.period,
-    });
+  if (opened) {
+    await flushOperationalEvents(context);
   }
   await writeAuditLog({
     tenantId: context.tenantId,
@@ -108,6 +126,7 @@ export async function followWorkOrder(
   status: AppointmentStatus,
   options?: { notify?: boolean },
 ) {
+  if (appointmentId) await linkWorkshopVisits(context);
   const appointment = appointmentId ? await getAppointment(context, appointmentId) : null;
   if (!appointment) return null;
   if (canFollowOrder(appointment.status, status)) {

@@ -71,40 +71,55 @@ export async function reviseIdentificationAction(formData: FormData) {
 }
 
 export async function confirmExistingVehicleAction(formData: FormData) {
-  const context = await requirePermission(PERMISSIONS.IDENTIFICATION_READ);
+  const context = await requirePermission(PERMISSIONS.IDENTIFICATION_WRITE);
+  await requirePermission(PERMISSIONS.VEHICLES_WRITE);
   const id = String(formData.get("id") ?? "");
-  const identification = await getIdentification(context, id);
-  if (!identification) {
-    return { error: "Identificação não encontrada." };
-  }
 
-  const vehicle = identification.matched_vehicle_id
-    ? await getVehicle(context, identification.matched_vehicle_id)
-    : null;
-  if (!vehicle) {
-    return { error: "A ficha deste veículo já não existe." };
-  }
+  const vehicleId = await withWorkshopTransaction(context, async () => {
+    await lockKey(context, `identificacao:${id}`);
+    const identification = await getIdentification(context, id);
+    if (!identification) {
+      return { error: "Identificação não encontrada." };
+    }
+    if (identification.status === "confirmada") {
+      return { error: "Esta identificação já foi confirmada." };
+    }
+    const vehicle = identification.matched_vehicle_id
+      ? await getVehicle(context, identification.matched_vehicle_id)
+      : null;
+    if (!vehicle) {
+      return { error: "A ficha deste veículo já não existe." };
+    }
 
-  const visual = parseVisualSuggestions(identification.visual_json);
-  await markIdentificationConfirmed(context, {
-    id,
-    plate: vehicle.plate,
-    vin: vehicle.vin,
-    vehicleId: vehicle.id,
-    fieldOriginsJson: JSON.stringify({
-      plate: { value: vehicle.plate, source: "ficha_interna", provisional: false },
-      vehicle: { value: vehicle.id, source: "ficha_interna", provisional: false },
-      color: visual?.color
-        ? { value: visual.color.value, source: visual.color.source, provisional: true }
-        : null,
-      brand: vehicle.brand
-        ? { value: vehicle.brand, source: "ficha_interna", provisional: false }
-        : visual?.brand
-          ? { value: visual.brand.value, source: visual.brand.source, provisional: true }
+    const visual = parseVisualSuggestions(identification.visual_json);
+    const updated = await markIdentificationConfirmed(context, {
+      id,
+      plate: vehicle.plate,
+      vin: vehicle.vin,
+      vehicleId: vehicle.id,
+      fieldOriginsJson: JSON.stringify({
+        plate: { value: vehicle.plate, source: "ficha_interna", provisional: false },
+        vehicle: { value: vehicle.id, source: "ficha_interna", provisional: false },
+        color: visual?.color
+          ? { value: visual.color.value, source: visual.color.source, provisional: true }
           : null,
-    }),
+        brand: vehicle.brand
+          ? { value: vehicle.brand, source: "ficha_interna", provisional: false }
+          : visual?.brand
+            ? { value: visual.brand.value, source: visual.brand.source, provisional: true }
+            : null,
+      }),
+    });
+    if (updated === 0) {
+      return { error: "Esta identificação já foi confirmada." };
+    }
+    await attachPhotoToVehicle(context, id, vehicle.id);
+    return { vehicleId: vehicle.id };
   });
-  await attachPhotoToVehicle(context, id, vehicle.id);
+
+  if ("error" in vehicleId) {
+    return vehicleId;
+  }
   await writeAuditLog({
     tenantId: context.tenantId,
     workshopId: context.workshopId,
@@ -112,10 +127,10 @@ export async function confirmExistingVehicleAction(formData: FormData) {
     action: "identification.confirm_existing",
     entity: "vehicle_identification",
     entityId: id,
-    metadata: { vehicleId: vehicle.id },
+    metadata: { vehicleId: vehicleId.vehicleId },
   });
-  revalidatePath(`/veiculos/${vehicle.id}`);
-  redirect(`/veiculos/${vehicle.id}`);
+  revalidatePath(`/veiculos/${vehicleId.vehicleId}`);
+  redirect(`/veiculos/${vehicleId.vehicleId}`);
 }
 
 export async function confirmCreateVehicleAction(formData: FormData) {
