@@ -264,7 +264,7 @@ export default async function WorkOrderDetailPage({
       </section>
 
       <section className="rounded-3xl bg-white p-5 shadow-sm">
-        <h3 className="text-lg font-semibold">Fotografias</h3>
+        <h3 className="text-lg font-semibold">Fotografias e documentos</h3>
         <div className="mt-3 grid gap-3 sm:grid-cols-2">
           {photos.map((photo) => (
             <figure key={photo.id} className="overflow-hidden rounded-2xl border border-slate-200">

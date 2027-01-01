@@ -83,7 +83,7 @@ export function AppointmentStatusButtons({
   if (asking) {
     return (
       <div role="group" aria-label={`${plate} pronto`} className="mt-2">
-        <p className="text-xs">
+        <p className={steps ? "text-sm" : "text-xs"}>
           O cliente pode receber já o aviso de veículo pronto. Está mesmo
           pronto?
         </p>
@@ -126,30 +126,35 @@ export function AppointmentStatusButtons({
           </button>
         ))}
         {steps ? null : (
-        <select
-          aria-label={`Outro estado para ${plate}`}
-          disabled={pending}
-          value=""
-          onChange={(event) => {
-            if (isAppointmentStatus(event.target.value)) {
-              choose(event.target.value);
-            }
-          }}
-          className={`${size} min-w-0 max-w-full border-slate-300 bg-white text-slate-700`}
-        >
-          <option value="">{pending ? "A guardar..." : "Outro estado"}</option>
-          {APPOINTMENT_STATUSES.filter(
-            (item) => item.value !== status && item.value !== "cancelada",
-          ).map((item) => (
-            <option key={item.value} value={item.value}>
-              {SHORT_LABELS[item.value]}
+          <select
+            aria-label={`Outro estado para ${plate}`}
+            disabled={pending}
+            value=""
+            onChange={(event) => {
+              if (isAppointmentStatus(event.target.value)) {
+                choose(event.target.value);
+              }
+            }}
+            className={`${size} min-w-0 max-w-full border-slate-300 bg-white text-slate-700`}
+          >
+            <option value="">
+              {pending ? "A guardar..." : "Outro estado"}
             </option>
-          ))}
-        </select>
+            {APPOINTMENT_STATUSES.filter(
+              (item) => item.value !== status && item.value !== "cancelada",
+            ).map((item) => (
+              <option key={item.value} value={item.value}>
+                {SHORT_LABELS[item.value]}
+              </option>
+            ))}
+          </select>
         )}
       </div>
       {error ? (
-        <p role="alert" className="mt-1 text-xs font-medium text-red-700">
+        <p
+          role="alert"
+          className={`mt-1 font-medium text-red-700 ${steps ? "text-sm" : "text-xs"}`}
+        >
           {error}
         </p>
       ) : null}

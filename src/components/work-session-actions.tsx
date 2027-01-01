@@ -32,21 +32,21 @@ export function WorkSessionActions({
         >
           <input type="hidden" name="serviceId" value={serviceId} />
           {mechanics ? (
-          <label className="block text-sm font-medium text-slate-700">
-            Mecânico
-            <select
-              name="mechanicId"
-              defaultValue={defaultMechanicId ?? ""}
-              className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5"
-            >
-              <option value="">Usar o mecânico da sessão</option>
-              {mechanics.map((mechanic) => (
-                <option key={mechanic.id} value={mechanic.id}>
-                  {mechanic.name}
-                </option>
-              ))}
-            </select>
-          </label>
+            <label className="block text-sm font-medium text-slate-700">
+              Mecânico
+              <select
+                name="mechanicId"
+                defaultValue={defaultMechanicId ?? ""}
+                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5"
+              >
+                <option value="">Usar o mecânico da sessão</option>
+                {mechanics.map((mechanic) => (
+                  <option key={mechanic.id} value={mechanic.id}>
+                    {mechanic.name}
+                  </option>
+                ))}
+              </select>
+            </label>
           ) : null}
         </ActionForm>
       ) : (
@@ -54,7 +54,10 @@ export function WorkSessionActions({
           <input type="hidden" name="serviceId" value={serviceId} />
         </ActionForm>
       )}
-      <ActionForm action={completeWorkServiceAction} submitLabel="Concluir serviço">
+      <ActionForm
+        action={completeWorkServiceAction}
+        submitLabel="Concluir serviço"
+      >
         <input type="hidden" name="serviceId" value={serviceId} />
       </ActionForm>
     </div>

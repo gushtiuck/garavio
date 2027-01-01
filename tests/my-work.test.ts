@@ -2,6 +2,7 @@ import "dotenv/config";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { MECHANIC_STATUSES } from "@/lib/appointments";
+import type { SessionContext } from "@/lib/session-context";
 
 describe("estados do mecânico", () => {
   it("só deixa marcar em execução, aguarda peças e pronto", () => {
@@ -23,6 +24,7 @@ describe.skipIf(!process.env.DATABASE_URL)("trabalho do mecânico", () => {
   let run: (sql: string, ...values: unknown[]) => Promise<unknown>;
   let plates: (mechanicId: string) => Promise<string[]>;
   let table: (name: string) => string;
+  let context: SessionContext;
 
   async function appointment(
     plate: string,
@@ -72,11 +74,20 @@ describe.skipIf(!process.env.DATABASE_URL)("trabalho do mecânico", () => {
     const { listMechanicJobs } = await import("@/modules/my-work/repo");
     const schemaName = schema.schemaNameForWorkshop(workshopId);
     await schema.ensureWorkshopSchema(prisma, workshopId, schemaName);
+    context = {
+      workshopId,
+      schemaName,
+      timezone: "Europe/Lisbon",
+    } as SessionContext;
     table = (name) => schema.workshopTable(schemaName, name);
     run = (sql, ...values) => prisma.$executeRawUnsafe(sql, ...values);
     plates = async (mechanicId) =>
       (
-        await listMechanicJobs({ workshopId, schemaName }, mechanicId, TODAY)
+        await listMechanicJobs(
+          { workshopId, schemaName, timezone: "Europe/Lisbon" },
+          mechanicId,
+          TODAY,
+        )
       ).map((job) => job.plate);
     close = async () => {
       await run(`DROP SCHEMA IF EXISTS "${schemaName}" CASCADE`);
@@ -135,6 +146,56 @@ describe.skipIf(!process.env.DATABASE_URL)("trabalho do mecânico", () => {
     );
     expect(await plates(ana)).toContain("REPLANEADO");
     expect(await plates(rui)).not.toContain("REPLANEADO");
+  });
+
+  it("ignora um planeamento anterior à data da marcação", async () => {
+    const moved = await appointment("MUDOU-DE-DIA", { mechanic: ana });
+    await schedule(moved, rui, "2026-12-31");
+    expect(await plates(ana)).toContain("MUDOU-DE-DIA");
+    expect(await plates(rui)).not.toContain("MUDOU-DE-DIA");
+  });
+
+  it("mantém até ao fim do dia o carro antigo que ficou pronto hoje", async () => {
+    for (const [plate, doneAt] of [
+      ["PRONTO-HOJE", "2027-01-01T10:00:00Z"],
+      ["PRONTO-ONTEM", "2026-12-31T10:00:00Z"],
+    ]) {
+      const job = await appointment(plate, {
+        mechanic: rui,
+        date: "2026-12-30",
+        status: "concluida",
+      });
+      await run(
+        `UPDATE ${table("appointments")} SET updated_at = $2::timestamptz WHERE id = $1::uuid`,
+        job.id,
+        doneAt,
+      );
+    }
+    expect(await plates(rui)).toContain("PRONTO-HOJE");
+    expect(await plates(rui)).not.toContain("PRONTO-ONTEM");
+  });
+
+  it("leva o planeamento para o novo mecânico da marcação", async () => {
+    const { reassignPlannedWork } = await import("@/modules/planning/repo");
+    const job = await appointment("TROCOU", { mechanic: ana });
+    await schedule(job, rui);
+    await reassignPlannedWork(context, job.id, ana);
+    expect(await plates(ana)).toContain("TROCOU");
+    expect(await plates(rui)).not.toContain("TROCOU");
+    await reassignPlannedWork(context, job.id, null);
+    expect(await plates(rui)).not.toContain("TROCOU");
+  });
+
+  it("liga a conta a uma só ficha de mecânico e desliga-a", async () => {
+    const { findMechanicByUserId, linkMechanicToUser } =
+      await import("@/modules/mechanics/repo");
+    const user = randomUUID();
+    await linkMechanicToUser(context, user, ana);
+    expect((await findMechanicByUserId(context, user))?.id).toBe(ana);
+    await linkMechanicToUser(context, user, rui);
+    expect((await findMechanicByUserId(context, user))?.id).toBe(rui);
+    await linkMechanicToUser(context, user, null);
+    expect(await findMechanicByUserId(context, user)).toBeNull();
   });
 
   it("mostra no dia planeado um carro que entrou antes", async () => {

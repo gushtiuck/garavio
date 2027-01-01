@@ -2,7 +2,10 @@ import type { SessionContext } from "@/lib/session-context";
 import { withWorkshopSchema } from "@/lib/workshop-db";
 import { toIsoDate } from "@/lib/workshop-time";
 
-type WorkshopRef = Pick<SessionContext, "workshopId" | "schemaName">;
+type WorkshopRef = Pick<
+  SessionContext,
+  "workshopId" | "schemaName" | "timezone"
+>;
 
 export type MechanicJob = {
   id: string;
@@ -28,10 +31,11 @@ export type JobService = {
 
 /**
  * Veículos que um mecânico tem para hoje: os marcados ou planeados para o dia e
- * os de dias anteriores que ainda estão na oficina.
+ * os de dias anteriores que ainda estão por acabar ou que ficaram prontos hoje.
  *
  * O responsável é o da folha de obra aberta; sem ele, o do planeamento; sem ele,
- * o da marcação. Quem tem um serviço da folha por acabar também vê o veículo.
+ * o da marcação. Um planeamento anterior à data da marcação ficou desatualizado e
+ * não conta. Quem tem um serviço da folha por acabar também vê o veículo.
  */
 export async function listMechanicJobs(
   context: WorkshopRef,
@@ -58,6 +62,8 @@ export async function listMechanicJobs(
          a.appointment_date = $2::date
          OR (a.appointment_date < $2::date
              AND a.status IN ('veiculo_recebido', 'em_execucao', 'aguarda_pecas'))
+         OR (a.appointment_date < $2::date AND a.status = 'concluida'
+             AND (a.updated_at AT TIME ZONE $4)::date = $2::date)
          OR (a.appointment_date < $2::date AND EXISTS (
                SELECT 1 FROM ${schedules} p
                WHERE p.appointment_id = a.id AND p.status <> 'cancelado'
@@ -78,9 +84,11 @@ export async function listMechanicJobs(
                           AND w.mechanic_id = $1::uuid)
            WHEN EXISTS (SELECT 1 FROM ${schedules} p
                         WHERE p.appointment_id = a.id AND p.status <> 'cancelado'
+                          AND p.work_date >= a.appointment_date
                           AND p.mechanic_id IS NOT NULL)
            THEN EXISTS (SELECT 1 FROM ${schedules} p
                         WHERE p.appointment_id = a.id AND p.status <> 'cancelado'
+                          AND p.work_date >= a.appointment_date
                           AND p.mechanic_id = $1::uuid)
            ELSE COALESCE(a.preferred_mechanic_id = $1::uuid, false)
          END
@@ -89,6 +97,7 @@ export async function listMechanicJobs(
     mechanicId,
     today,
     appointmentId,
+    context.timezone,
   );
   return rows.map((row) => ({
     ...row,

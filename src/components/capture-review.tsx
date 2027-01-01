@@ -641,7 +641,7 @@ export function CaptureReview({
         >
           {saving
             ? "A gravar..."
-            : orderMode && orderMode !== "nenhuma"
+            : withOrder
               ? "Confirmar e abrir folha"
               : "Confirmar e guardar"}
         </button>

@@ -44,6 +44,11 @@ export function SmartCapture({ origin }: { origin: CaptureOrigin }) {
         );
         formData.set("origin", origin);
         const response = await fetch("/api/captura", { method: "POST", body: formData });
+        // Sem sessão, o pedido é desviado para a página de entrada.
+        if (response.redirected || response.status === 401) {
+          setError("A sessão terminou. Entre de novo e repita a captura.");
+          return;
+        }
         const payload = (await response.json().catch(() => ({}))) as {
           id?: string;
           error?: string;
