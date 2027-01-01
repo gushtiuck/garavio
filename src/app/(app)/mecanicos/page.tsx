@@ -1,10 +1,9 @@
+import { DataTable } from "@/components/data-table";
 import { ListFilter } from "@/components/list-filter";
 import {
   ListHeader,
   NewLink,
   NoAccess,
-  RecordList,
-  RecordRow,
 } from "@/components/list-page";
 import { matchesSearch } from "@/lib/list-search";
 import { hasPermission, PERMISSIONS } from "@/lib/permissions";
@@ -39,7 +38,7 @@ export default async function MechanicsPage({
   const canWrite = hasPermission(context.permissions, PERMISSIONS.MECHANICS_WRITE);
 
   return (
-    <section className="rounded-3xl bg-white p-5 shadow-sm">
+    <section className="card">
       <ListHeader title="Mecânicos">
         {canWrite ? <NewLink href="/mecanicos/novo" label="Novo mecânico" /> : null}
       </ListHeader>
@@ -48,23 +47,27 @@ export default async function MechanicsPage({
         value={q}
         placeholder="Filtrar por nome, telefone, email, observações ou estado"
       />
-      <RecordList
-        count={mechanics.length}
+      <DataTable
+        label="Mecânicos"
         query={q}
         empty="Não há mecânicos para mostrar."
-      >
-        {mechanics.map((mechanic) => (
-          <RecordRow
-            key={mechanic.id}
-            href={`/mecanicos/${mechanic.id}`}
-            action={canWrite ? "Editar" : "Ver"}
-            title={mechanic.name}
-            detail={[mechanic.active ? "Ativo" : "Inativo", mechanic.phone, mechanic.email]
-              .filter(Boolean)
-              .join(" · ")}
-          />
-        ))}
-      </RecordList>
+        columns={[
+          { id: "nome", label: "Nome" },
+          { id: "telefone", label: "Telefone" },
+          { id: "email", label: "Email" },
+          { id: "estado", label: "Estado" },
+        ]}
+        rows={mechanics.map((mechanic) => ({
+          id: mechanic.id,
+          href: `/mecanicos/${mechanic.id}`,
+          cells: {
+            nome: mechanic.name,
+            telefone: mechanic.phone,
+            email: mechanic.email,
+            estado: mechanic.active ? "Ativo" : "Inativo",
+          },
+        }))}
+      />
     </section>
   );
 }

@@ -1,8 +1,13 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { ActionForm, Field, TextArea } from "@/components/action-form";
+import { ComboField } from "@/components/combo-field";
+import { DraftNote } from "@/components/draft-note";
 import { FreshForm } from "@/components/fresh-form";
+import { MoreFields } from "@/components/more-fields";
+import { useStateDraft } from "@/components/use-draft";
+import { draftVersion } from "@/lib/form-draft";
 import { formatEuros } from "@/lib/money";
 import { createQuoteAction, updateQuoteAction } from "@/modules/quotes/actions";
 
@@ -43,6 +48,8 @@ type LineState = {
   vatRate: string;
   suggestion: string;
 };
+
+type QuoteDraft = { customerId: string; vehicleId: string; lines: LineState[] };
 
 function centsToInput(cents: number) {
   return (cents / 100).toFixed(2);
@@ -137,6 +144,20 @@ function QuoteFormFields({
       : [emptyLine()],
   );
 
+  const original = useRef({ customerId, vehicleId, lines: lineState });
+  const restoreFields = (saved: QuoteDraft) => {
+    setCustomerId(saved.customerId);
+    setVehicleId(saved.vehicleId);
+    // Chaves novas: as guardadas podem repetir-se depois de recarregar a página.
+    setLineState(saved.lines.map((line) => ({ ...line, key: newLineKey() })));
+  };
+  const draft = useStateDraft<QuoteDraft>(
+    `orcamento:${quote?.id ?? "novo"}`,
+    draftVersion([quote, lines]),
+    { customerId, vehicleId, lines: lineState },
+    restoreFields,
+  );
+
   const visibleVehicles = useMemo(
     () =>
       vehicles.filter(
@@ -205,74 +226,52 @@ function QuoteFormFields({
       action={quote ? updateQuoteAction : createQuoteAction}
       submitLabel={quote ? "Guardar orçamento" : "Criar orçamento"}
       returnTo="/orcamentos"
+      doneMessage={quote ? "Orçamento guardado." : "Orçamento criado."}
+      onSaved={draft.forget}
+      onCancel={draft.forget}
     >
+      {draft.restored ? (
+        <DraftNote
+          onDiscard={() => {
+            draft.forget();
+            restoreFields(original.current);
+          }}
+        />
+      ) : null}
       {quote ? <input type="hidden" name="id" value={quote.id} /> : null}
-      <label className="block text-sm font-medium text-slate-700">
-        Cliente
-        <select
-          name="customerId"
-          required
-          value={customerId}
-          onChange={(event) => {
-            setCustomerId(event.target.value);
-            setVehicleId("");
-          }}
-          className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5"
-        >
-          <option value="">Escolher cliente</option>
-          {customers.map((customer) => (
-            <option key={customer.id} value={customer.id}>
-              {customer.name}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label className="block text-sm font-medium text-slate-700">
-        Veículo
-        <select
-          name="vehicleId"
-          required
-          value={vehicleId}
-          onChange={(event) => {
-            const nextVehicleId = event.target.value;
-            setVehicleId(nextVehicleId);
-            const owner = vehicles.find((item) => item.id === nextVehicleId)?.customer_id;
-            if (owner) setCustomerId(owner);
-            for (const line of lineState) {
-              if (line.serviceId) {
-                void applySuggestion(line.key, line.serviceId, nextVehicleId);
-              }
-            }
-          }}
-          className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5"
-        >
-          <option value="">Escolher veículo</option>
-          {visibleVehicles.map((vehicle) => (
-            <option key={vehicle.id} value={vehicle.id}>
-              {vehicle.plate}
-              {vehicle.brand || vehicle.model
-                ? ` · ${[vehicle.brand, vehicle.model].filter(Boolean).join(" ")}`
-                : ""}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label className="block text-sm font-medium text-slate-700">
-        Marcação associada
-        <select
-          name="appointmentId"
-          defaultValue={quote?.appointment_id ?? ""}
-          className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5"
-        >
-          <option value="">Sem marcação</option>
-          {visibleAppointments.map((appointment) => (
-            <option key={appointment.id} value={appointment.id}>
-              {appointment.appointment_date} · {appointment.plate} ·{" "}
-              {appointment.period === "tarde" ? "Tarde" : "Manhã"}
-            </option>
-          ))}
-        </select>
-      </label>
+      <ComboField
+        label="Cliente"
+        name="customerId"
+        required
+        placeholder="Nome do cliente"
+        options={customers.map((customer) => ({ id: customer.id, title: customer.name }))}
+        value={customerId}
+        onChange={(id) => {
+          setCustomerId(id);
+          setVehicleId("");
+        }}
+      />
+      <ComboField
+        label="Veículo"
+        name="vehicleId"
+        required
+        placeholder="Matrícula, marca ou modelo"
+        options={visibleVehicles.map((vehicle) => ({
+          id: vehicle.id,
+          title: vehicle.plate,
+          detail: [vehicle.brand, vehicle.model].filter(Boolean).join(" "),
+        }))}
+        value={vehicleId}
+        onChange={(id) => {
+          setVehicleId(id);
+          if (!id) return;
+          const owner = vehicles.find((item) => item.id === id)?.customer_id;
+          if (owner) setCustomerId(owner);
+          for (const line of lineState) {
+            if (line.serviceId) void applySuggestion(line.key, line.serviceId, id);
+          }
+        }}
+      />
       <div className="grid gap-3 sm:grid-cols-2">
         <Field
           label="Data"
@@ -295,7 +294,7 @@ function QuoteFormFields({
           <h3 className="text-sm font-medium text-slate-700">Linhas</h3>
           <button
             type="button"
-            className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
+            className="btn btn-secondary"
             onClick={() => setLineState((current) => [...current, emptyLine()])}
           >
             Adicionar linha
@@ -304,18 +303,18 @@ function QuoteFormFields({
         {lineState.map((line, index) => (
           <fieldset
             key={line.key}
-            className="space-y-2 rounded-2xl border border-slate-200 p-3"
+            className="space-y-2 rounded-2xl border border-line p-3"
           >
             <legend className="px-1 text-sm font-medium text-slate-700">
               Linha {index + 1}
             </legend>
-            <label className="block text-sm font-medium text-slate-700">
+            <label className="label">
               Serviço
               <select
                 name="lineServiceId"
                 value={line.serviceId}
                 onChange={(event) => applyService(line.key, event.target.value)}
-                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5"
+                className="field mt-1"
               >
                 <option value="">Serviço livre</option>
                 {services.map((service) => (
@@ -325,7 +324,7 @@ function QuoteFormFields({
                 ))}
               </select>
             </label>
-            <label className="block text-sm font-medium text-slate-700">
+            <label className="label">
               Descrição
               <input
                 name="lineDescription"
@@ -334,11 +333,11 @@ function QuoteFormFields({
                 onChange={(event) =>
                   updateLine(line.key, { description: event.target.value })
                 }
-                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5"
+                className="field mt-1"
               />
             </label>
             <div className="grid gap-3 sm:grid-cols-2">
-              <label className="block text-sm font-medium text-slate-700">
+              <label className="label">
                 Quantidade
                 <input
                   name="lineQuantity"
@@ -346,10 +345,10 @@ function QuoteFormFields({
                   onChange={(event) =>
                     updateLine(line.key, { quantity: event.target.value })
                   }
-                  className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5"
+                  className="field mt-1"
                 />
               </label>
-              <label className="block text-sm font-medium text-slate-700">
+              <label className="label">
                 Tempo estimado (minutos)
                 <input
                   name="lineMinutes"
@@ -358,12 +357,12 @@ function QuoteFormFields({
                   onChange={(event) =>
                     updateLine(line.key, { estimatedMinutes: event.target.value })
                   }
-                  className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5"
+                  className="field mt-1"
                 />
               </label>
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
-              <label className="block text-sm font-medium text-slate-700">
+              <label className="label">
                 Mão de obra (€)
                 <input
                   name="lineLabor"
@@ -371,10 +370,10 @@ function QuoteFormFields({
                   onChange={(event) =>
                     updateLine(line.key, { labor: event.target.value })
                   }
-                  className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5"
+                  className="field mt-1"
                 />
               </label>
-              <label className="block text-sm font-medium text-slate-700">
+              <label className="label">
                 IVA (%)
                 <input
                   name="lineVat"
@@ -382,11 +381,15 @@ function QuoteFormFields({
                   onChange={(event) =>
                     updateLine(line.key, { vatRate: event.target.value })
                   }
-                  className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5"
+                  className="field mt-1"
                 />
               </label>
             </div>
-            <label className="block text-sm font-medium text-slate-700">
+            <MoreFields
+              label="Peças e desconto"
+              open={Boolean(line.partsDescription) || Number(line.parts) > 0 || Number(line.discount) > 0}
+            >
+            <label className="label">
               Peças
               <input
                 name="linePartsDescription"
@@ -394,11 +397,11 @@ function QuoteFormFields({
                 onChange={(event) =>
                   updateLine(line.key, { partsDescription: event.target.value })
                 }
-                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5"
+                className="field mt-1"
               />
             </label>
             <div className="grid gap-3 sm:grid-cols-2">
-              <label className="block text-sm font-medium text-slate-700">
+              <label className="label">
                 Preço das peças (€)
                 <input
                   name="lineParts"
@@ -406,10 +409,10 @@ function QuoteFormFields({
                   onChange={(event) =>
                     updateLine(line.key, { parts: event.target.value })
                   }
-                  className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5"
+                  className="field mt-1"
                 />
               </label>
-              <label className="block text-sm font-medium text-slate-700">
+              <label className="label">
                 Desconto (€)
                 <input
                   name="lineDiscount"
@@ -417,12 +420,13 @@ function QuoteFormFields({
                   onChange={(event) =>
                     updateLine(line.key, { discount: event.target.value })
                   }
-                  className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5"
+                  className="field mt-1"
                 />
               </label>
             </div>
+            </MoreFields>
             {line.suggestion ? (
-              <p className="text-xs text-slate-500">{line.suggestion}</p>
+              <p className="text-xs text-slate-600">{line.suggestion}</p>
             ) : null}
             {lineState.length > 1 ? (
               <button
@@ -440,7 +444,25 @@ function QuoteFormFields({
           </fieldset>
         ))}
       </div>
-      <TextArea label="Observações" name="notes" defaultValue={quote?.notes} />
+      <MoreFields label="Marcação e observações" open={Boolean(quote?.notes || quote?.appointment_id)}>
+      <label className="label">
+        Marcação associada
+        <select
+          name="appointmentId"
+          defaultValue={quote?.appointment_id ?? ""}
+          className="field mt-1"
+        >
+          <option value="">Sem marcação</option>
+          {visibleAppointments.map((appointment) => (
+            <option key={appointment.id} value={appointment.id}>
+              {appointment.appointment_date} · {appointment.plate} ·{" "}
+              {appointment.period === "tarde" ? "Tarde" : "Manhã"}
+            </option>
+          ))}
+        </select>
+      </label>
+        <TextArea label="Observações" name="notes" defaultValue={quote?.notes} />
+      </MoreFields>
     </ActionForm>
   );
 }

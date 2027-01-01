@@ -20,7 +20,7 @@ export default async function ProductivityPage({
   const context = await requireSessionContext();
   if (!hasPermission(context.permissions, PERMISSIONS.PRODUCTIVITY_READ)) {
     return (
-      <p className="rounded-2xl bg-white p-5 text-sm text-slate-600 shadow-sm">
+      <p className="card text-sm text-slate-600">
         Não tem permissão para consultar a produtividade.
       </p>
     );
@@ -42,8 +42,8 @@ export default async function ProductivityPage({
 
   return (
     <div className="space-y-4">
-      <section className="rounded-3xl bg-white p-5 shadow-sm">
-        <h2 className="text-xl font-semibold">Produtividade</h2>
+      <section className="card">
+        <h2 className="text-xl font-bold">Produtividade</h2>
         <p className="mt-1 text-sm text-slate-600">
           Compara o tempo aprovado com o tempo real das folhas concluídas entre{" "}
           {formatIsoDatePt(range.from)} e {formatIsoDatePt(range.to)}.
@@ -52,7 +52,7 @@ export default async function ProductivityPage({
           <select
             name="periodo"
             defaultValue={period}
-            className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
+            className="field w-auto"
           >
             <option value="dia">Dia</option>
             <option value="semana">Semana</option>
@@ -62,19 +62,19 @@ export default async function ProductivityPage({
             type="date"
             name="data"
             defaultValue={date}
-            className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
+            className="field w-auto"
           />
           <button
             type="submit"
-            className="rounded-xl bg-slate-900 px-4 py-2 text-sm font-semibold text-white"
+            className="btn btn-primary"
           >
             Filtrar
           </button>
         </form>
       </section>
 
-      <section className="rounded-3xl bg-white p-5 shadow-sm">
-        <h3 className="text-lg font-semibold">Por mecânico</h3>
+      <section className="card">
+        <h3 className="text-lg font-bold">Por mecânico</h3>
         {productivity.mechanics.length === 0 ? (
           <p className="mt-3 text-sm text-slate-600">Sem folhas concluídas neste período.</p>
         ) : (
@@ -90,12 +90,12 @@ export default async function ProductivityPage({
         )}
       </section>
 
-      <section className="rounded-3xl bg-white p-5 shadow-sm">
-        <h3 className="text-lg font-semibold">Por serviço</h3>
+      <section className="card">
+        <h3 className="text-lg font-bold">Por serviço</h3>
         {productivity.services.length === 0 ? (
           <p className="mt-3 text-sm text-slate-600">Sem serviços concluídos neste período.</p>
         ) : (
-          <ul className="mt-3 divide-y divide-slate-100">
+          <ul className="mt-3 divide-y divide-line">
             {productivity.services.map((item) => (
               <li key={`${item.id}-${item.name}`} className="py-2 text-sm text-slate-600">
                 {item.name} · {item.jobs} execuções · previsto{" "}

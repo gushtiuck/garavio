@@ -38,7 +38,7 @@ export default async function MechanicDetailPage({
   const context = await requireSessionContext();
   if (!hasPermission(context.permissions, PERMISSIONS.MECHANICS_READ)) {
     return (
-      <p className="rounded-2xl bg-white p-5 text-sm text-slate-600 shadow-sm">
+      <p className="card text-sm text-slate-600">
         Não tem permissão para consultar mecânicos.
       </p>
     );
@@ -48,7 +48,7 @@ export default async function MechanicDetailPage({
   const mechanic = await getMechanic(context, id);
   if (!mechanic) {
     return (
-      <p className="rounded-2xl bg-white p-5 text-sm text-slate-600 shadow-sm">
+      <p className="card text-sm text-slate-600">
         Mecânico não encontrado.
       </p>
     );
@@ -68,9 +68,9 @@ export default async function MechanicDetailPage({
   const tabs = visibleMechanicTabs(context.permissions);
 
   return (
-    <section className="rounded-3xl bg-white p-5 shadow-sm">
+    <section className="card">
       <div className="mb-4 flex items-start justify-between gap-3">
-        <h2 className="text-xl font-semibold">{mechanic.name}</h2>
+        <h2 className="text-xl font-bold">{mechanic.name}</h2>
         <BackToList href="/mecanicos" />
       </div>
       <TabSheet
@@ -88,7 +88,7 @@ export default async function MechanicDetailPage({
             >
               <input type="hidden" name="id" value={mechanic.id} />
               <Field label="Nome" name="name" defaultValue={mechanic.name} required />
-              <Field label="Telefone" name="phone" defaultValue={mechanic.phone} />
+              <Field label="Telefone" name="phone" mask="phone" defaultValue={mechanic.phone} />
               <Field label="Email" name="email" type="email" defaultValue={mechanic.email} />
               <TextArea label="Observações" name="notes" defaultValue={mechanic.notes} />
               <Check label="Ativo" name="active" defaultChecked={mechanic.active} />
@@ -122,7 +122,7 @@ export default async function MechanicDetailPage({
               })}
             </ActionForm>
           ) : (
-            <ul className="divide-y divide-slate-100">
+            <ul className="divide-y divide-line">
               {availability.map((slot) => (
                 <li key={slot.id} className="py-2 text-sm">
                   {WEEKDAYS[slot.weekday - 1]} · {slot.start_time} - {slot.end_time}
@@ -131,7 +131,7 @@ export default async function MechanicDetailPage({
             </ul>
           ),
           ausencias: (
-            <ul className="divide-y divide-slate-100">
+            <ul className="divide-y divide-line">
               {absences.length === 0 ? (
                 <li className="py-3 text-sm text-slate-600">Sem ausências registadas.</li>
               ) : (

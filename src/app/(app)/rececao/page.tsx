@@ -43,9 +43,9 @@ export default async function ReceptionPage({
     .join(":");
 
   return (
-    <section className="rounded-3xl bg-white p-5 shadow-sm">
+    <section className="card">
       <div className="mb-4 flex items-start justify-between gap-3">
-        <h2 className="text-xl font-semibold">Receção de veículo</h2>
+        <h2 className="text-xl font-bold">Receção de veículo</h2>
         <BackToList href="/folhas" />
       </div>
       {draft ? (

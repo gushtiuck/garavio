@@ -1,5 +1,8 @@
 "use client";
 
+import { notify } from "@/lib/toast";
+import { Banner } from "@/components/ui";
+import { useConfirm } from "@/components/confirm-dialog";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { runAction, type FormAction } from "@/components/action-runner";
@@ -48,7 +51,7 @@ export function AppointmentStatusButtons({
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
-  const [asking, setAsking] = useState(false);
+  const { confirm, dialog } = useConfirm();
   const [error, setError] = useState<string | null>(null);
 
   if (!isAppointmentStatus(status) || status === "cancelada") {
@@ -63,7 +66,6 @@ export function AppointmentStatusButtons({
   );
 
   function change(next: AppointmentStatus) {
-    setAsking(false);
     setError(null);
     startTransition(async () => {
       const formData = new FormData();
@@ -74,44 +76,24 @@ export function AppointmentStatusButtons({
         setError(result.error);
         return;
       }
+      notify(`${plate}: ${SHORT_LABELS[next].toLowerCase()}.`);
       router.refresh();
     });
   }
 
-  function choose(next: AppointmentStatus) {
+  async function choose(next: AppointmentStatus) {
     // O aviso de veículo pronto sai logo para o cliente: um engano não se desfaz.
-    if (next === "concluida") {
-      setAsking(true);
+    if (
+      next === "concluida" &&
+      !(await confirm({
+        title: `${plate} está pronto?`,
+        question: "O cliente pode receber já o aviso de veículo pronto.",
+        confirmLabel: "Sim, está pronto",
+      }))
+    ) {
       return;
     }
     change(next);
-  }
-
-  if (asking) {
-    return (
-      <div role="group" aria-label={`${plate} pronto`} className="mt-2">
-        <p className={steps ? "text-sm" : "text-xs"}>
-          O cliente pode receber já o aviso de veículo pronto. Está mesmo
-          pronto?
-        </p>
-        <div className="mt-1 flex flex-wrap gap-1">
-          <button
-            type="button"
-            onClick={() => change("concluida")}
-            className={`${size} border-slate-900 bg-slate-900 font-semibold text-white`}
-          >
-            Sim, está pronto
-          </button>
-          <button
-            type="button"
-            onClick={() => setAsking(false)}
-            className={`${size} border-slate-300 bg-white text-slate-700`}
-          >
-            Não
-          </button>
-        </div>
-      </div>
-    );
   }
 
   return (
@@ -126,7 +108,7 @@ export function AppointmentStatusButtons({
             key={next}
             type="button"
             disabled={pending}
-            onClick={() => choose(next)}
+            onClick={() => void choose(next)}
             className={`${size} border-slate-400 font-semibold ${statusTone(next)}`}
           >
             {SHORT_LABELS[next]}
@@ -139,10 +121,10 @@ export function AppointmentStatusButtons({
             value=""
             onChange={(event) => {
               if (isAppointmentStatus(event.target.value)) {
-                choose(event.target.value);
+                void choose(event.target.value);
               }
             }}
-            className={`${size} min-w-0 max-w-full border-slate-300 bg-white text-slate-700`}
+            className={`${size} min-w-0 max-w-full border-line bg-white text-slate-700`}
           >
             <option value="">
               {pending ? "A guardar..." : "Outro estado"}
@@ -155,14 +137,8 @@ export function AppointmentStatusButtons({
           </select>
         ) : null}
       </div>
-      {error ? (
-        <p
-          role="alert"
-          className={`mt-1 font-medium text-red-700 ${steps ? "text-sm" : "text-xs"}`}
-        >
-          {error}
-        </p>
-      ) : null}
+      {error ? <Banner tone="error" className="mt-2">{error}</Banner> : null}
+      {dialog}
     </div>
   );
 }

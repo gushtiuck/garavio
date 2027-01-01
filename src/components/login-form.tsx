@@ -1,5 +1,6 @@
 "use client";
 
+import { Banner } from "@/components/ui";
 import { useActionState } from "react";
 import { loginAction } from "@/modules/identity/actions";
 
@@ -18,7 +19,7 @@ export function LoginForm() {
           type="email"
           autoComplete="username"
           required
-          className="w-full rounded-xl border border-slate-300 bg-white px-3 py-3 text-base outline-none ring-brand-teal focus:ring-2"
+          className="field"
         />
       </div>
       <div>
@@ -31,18 +32,16 @@ export function LoginForm() {
           type="password"
           autoComplete="current-password"
           required
-          className="w-full rounded-xl border border-slate-300 bg-white px-3 py-3 text-base outline-none ring-brand-teal focus:ring-2"
+          className="field"
         />
       </div>
       {state?.error ? (
-        <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">
-          {state.error}
-        </p>
+        <Banner tone="error">{state.error}</Banner>
       ) : null}
       <button
         type="submit"
         disabled={pending}
-        className="w-full rounded-xl bg-brand-navy px-4 py-3 text-base font-semibold text-white hover:bg-brand-teal disabled:opacity-60"
+        className="btn btn-primary min-h-12 w-full text-base"
       >
         {pending ? "A entrar..." : "Entrar"}
       </button>

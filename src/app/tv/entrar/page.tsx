@@ -14,11 +14,11 @@ async function CompanyLogo() {
 export default function TvLoginPage() {
   return (
     <div className="flex min-h-full items-center justify-center px-4 py-10">
-      <div className="w-full max-w-md rounded-3xl border border-brand-mint bg-white p-6 shadow-sm">
+      <div className="card w-full max-w-md p-6">
         <Suspense fallback={<div className="h-32" />}>
           <CompanyLogo />
         </Suspense>
-        <h1 className="mt-4 text-2xl font-semibold text-brand-navy">
+        <h1 className="mt-4 text-2xl font-bold text-brand-navy">
           Ecrã da oficina
         </h1>
         <p className="mt-2 mb-6 text-sm text-slate-600">

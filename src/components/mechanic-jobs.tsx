@@ -44,7 +44,7 @@ export async function MechanicJobs({
                     scroll={false}
                     aria-current={open ? "true" : undefined}
                     className={`block h-full rounded-2xl border p-3 text-sm ${
-                      open ? "border-[#0D9488] bg-[#CCFBF1]" : "border-slate-200 bg-white"
+                      open ? "border-brand-teal bg-brand-mint" : "border-line bg-white"
                     }`}
                   >
                     <span className="flex flex-wrap items-center justify-between gap-2">

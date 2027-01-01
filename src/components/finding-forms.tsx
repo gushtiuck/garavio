@@ -1,5 +1,7 @@
 "use client";
 
+import { notify } from "@/lib/toast";
+import { Banner } from "@/components/ui";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { runAction } from "@/components/action-runner";
@@ -29,10 +31,7 @@ export function AddFindingForm({
   const router = useRouter();
   const [text, setText] = useState("");
   const [pending, startTransition] = useTransition();
-  const [message, setMessage] = useState<{
-    text: string;
-    error: boolean;
-  } | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
 
   return (
     <form
@@ -50,19 +49,16 @@ export function AddFindingForm({
             formData,
           );
           if (result?.error) {
-            setMessage({ text: result.error, error: true });
+            setMessage(result.error);
             return;
           }
           setText("");
-          setMessage({
-            text: mechanic ? "Nota guardada." : "Nota enviada à receção.",
-            error: false,
-          });
+          notify(mechanic ? "Nota guardada." : "Nota enviada à receção.");
           router.refresh();
         });
       }}
     >
-      <label className="block text-sm font-medium text-slate-700">
+      <label className="label">
         {mechanic ? "O que foi detetado" : "Detetou mais alguma coisa?"}
         <textarea
           aria-label={`Nota sobre ${plate}`}
@@ -71,24 +67,17 @@ export function AddFindingForm({
           required
           maxLength={1000}
           placeholder="Ex.: pastilhas da frente no fim, fuga de óleo no cárter..."
-          className="mt-1 min-h-20 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-base font-normal"
+          className="field mt-1 min-h-20"
         />
       </label>
       <button
         type="submit"
         disabled={pending}
-        className="min-h-11 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-60"
+        className="btn btn-primary min-h-11"
       >
         {pending ? "A enviar..." : mechanic ? "Guardar nota" : "Enviar nota"}
       </button>
-      {message ? (
-        <p
-          role={message.error ? "alert" : "status"}
-          className={`text-sm ${message.error ? "text-red-700" : "text-emerald-800"}`}
-        >
-          {message.text}
-        </p>
-      ) : null}
+      {message ? <Banner tone="error">{message}</Banner> : null}
     </form>
   );
 }
@@ -129,7 +118,7 @@ export function FindingDecisionForm({
             type="button"
             disabled={pending}
             onClick={() => setApprove(true)}
-            className="rounded-lg bg-slate-900 px-3 py-1.5 text-sm font-medium text-white disabled:opacity-60"
+            className="btn btn-primary btn-sm"
           >
             O cliente aprova
           </button>
@@ -142,7 +131,7 @@ export function FindingDecisionForm({
               formData.set("decision", "proxima_revisao");
               submit(formData);
             }}
-            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 disabled:opacity-60"
+            className="btn btn-secondary btn-sm"
           >
             Fica para a próxima revisão
           </button>
@@ -155,15 +144,13 @@ export function FindingDecisionForm({
               formData.set("decision", "recusado");
               submit(formData);
             }}
-            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 disabled:opacity-60"
+            className="btn btn-secondary btn-sm"
           >
             O cliente recusa
           </button>
         </div>
         {error ? (
-          <p role="alert" className="text-xs text-red-700">
-            {error}
-          </p>
+          <Banner tone="error">{error}</Banner>
         ) : null}
       </div>
     );
@@ -185,7 +172,7 @@ export function FindingDecisionForm({
         <select
           name="serviceId"
           defaultValue=""
-          className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2"
+          className="field mt-1"
         >
           <option value="">Sem serviço do catálogo</option>
           {catalog.map((item) => (
@@ -201,7 +188,7 @@ export function FindingDecisionForm({
           name="serviceDescription"
           defaultValue={description}
           required
-          className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2"
+          className="field mt-1"
         />
       </label>
       <div className="grid grid-cols-2 gap-2">
@@ -210,7 +197,7 @@ export function FindingDecisionForm({
           <input
             name="estimatedMinutes"
             inputMode="numeric"
-            className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2"
+            className="field mt-1"
           />
         </label>
         <label className="block text-sm">
@@ -218,7 +205,7 @@ export function FindingDecisionForm({
           <input
             name="laborPrice"
             inputMode="decimal"
-            className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2"
+            className="field mt-1"
           />
         </label>
       </div>
@@ -239,7 +226,7 @@ export function FindingDecisionForm({
                 )
               }
               placeholder="Peça"
-              className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
+              className="field w-auto"
             />
             <input
               name="partQuantity"
@@ -254,7 +241,7 @@ export function FindingDecisionForm({
                 )
               }
               placeholder="Qtd"
-              className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
+              className="field w-auto"
             />
             <input
               name="partPrice"
@@ -269,7 +256,7 @@ export function FindingDecisionForm({
                 )
               }
               placeholder="€"
-              className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
+              className="field w-auto"
             />
           </div>
         ))}
@@ -290,22 +277,20 @@ export function FindingDecisionForm({
         <button
           type="submit"
           disabled={pending}
-          className="rounded-lg bg-slate-900 px-3 py-1.5 text-sm font-medium text-white disabled:opacity-60"
+          className="btn btn-primary btn-sm"
         >
           {pending ? "A guardar..." : "Acrescentar à folha"}
         </button>
         <button
           type="button"
           onClick={() => setApprove(false)}
-          className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
+          className="btn btn-secondary btn-sm"
         >
           Cancelar
         </button>
       </div>
       {error ? (
-        <p role="alert" className="text-xs text-red-700">
-          {error}
-        </p>
+        <Banner tone="error">{error}</Banner>
       ) : null}
     </form>
   );

@@ -119,7 +119,7 @@ export default async function CapturePage({
             <iframe
               src={fileUrl}
               title="Documento original"
-              className="h-[28rem] w-full rounded-2xl border border-slate-200 lg:h-[70vh]"
+              className="h-[28rem] w-full rounded-2xl border border-line lg:h-[70vh]"
             />
           ) : (
             // eslint-disable-next-line @next/next/no-img-element
@@ -160,7 +160,7 @@ export default async function CapturePage({
         </div>
         <div>
           {notice ? (
-            <p className="mb-4 rounded-2xl bg-amber-50 p-3 text-sm text-amber-900">{notice}</p>
+            <p className="banner banner-warning mb-4">{notice}</p>
           ) : null}
           <CaptureReview
             key={id}

@@ -7,9 +7,11 @@ import { listUrl } from "@/lib/list-return";
 export function BackToList({
   href,
   label = "Voltar à lista",
+  onLeave,
 }: {
   href: string;
   label?: string;
+  onLeave?: () => void;
 }) {
   const router = useRouter();
   return (
@@ -18,9 +20,10 @@ export function BackToList({
       onClick={(event) => {
         if (event.ctrlKey || event.metaKey || event.shiftKey) return;
         event.preventDefault();
+        onLeave?.();
         router.push(listUrl(href));
       }}
-      className="shrink-0 rounded-xl border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700"
+      className="btn btn-secondary shrink-0"
     >
       {label}
     </Link>

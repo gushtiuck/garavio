@@ -3,6 +3,7 @@ import type { SessionContext } from "@/lib/session-context";
 import { withWorkshopSchema } from "@/lib/workshop-db";
 import {
   addDaysIso,
+  formatIsoDatePt,
   isoDateInTimeZone,
   toIsoDate,
   weekdayFromIsoDate,
@@ -125,7 +126,7 @@ export async function analyzePlanning(
           emptyFinding({
             kind: "sobrecarga",
             fingerprint: overloadFindingFingerprint(date, period),
-            title: `Sobrecarga em ${date} (${period === "tarde" ? "tarde" : "manhã"})`,
+            title: `Sobrecarga em ${formatIsoDatePt(date)} (${period === "tarde" ? "tarde" : "manhã"})`,
             details: `Ocupação ${snapshot.occupancyPercent}% · ${snapshot.occupiedMinutes} min ocupados de ${snapshot.availableMinutes} min.`,
             workDate: date,
             period,
@@ -136,7 +137,7 @@ export async function analyzePlanning(
           emptyFinding({
             kind: "capacidade",
             fingerprint: capacityFindingFingerprint(date, period),
-            title: `Capacidade livre em ${date} (${period === "tarde" ? "tarde" : "manhã"})`,
+            title: `Capacidade livre em ${formatIsoDatePt(date)} (${period === "tarde" ? "tarde" : "manhã"})`,
             details: `${snapshot.freeMinutes} min livres.`,
             workDate: date,
             period,
@@ -215,7 +216,7 @@ export async function analyzePlanning(
             schedule.mechanic_id,
           ),
           title: `Conflito de disponibilidade: ${schedule.plate}`,
-          details: `${schedule.mechanic_name ?? "Mecânico"} não está disponível em ${schedule.work_date}.`,
+          details: `${schedule.mechanic_name ?? "Mecânico"} não está disponível em ${formatIsoDatePt(schedule.work_date)}.`,
           scheduleId: schedule.id,
           workDate: schedule.work_date,
           period,
@@ -243,7 +244,7 @@ export async function analyzePlanning(
             schedule.period,
           ]),
           kind: "reatribuir",
-          title: `Reatribuir ${schedule.plate} de ${schedule.work_date} (${periodLabel(schedule.period)})`,
+          title: `Reatribuir ${schedule.plate} de ${formatIsoDatePt(schedule.work_date)} (${periodLabel(schedule.period)})`,
           details: `Passar o trabalho interno de ${schedule.mechanic_name ?? "mecânico"} para outro mecânico disponível. A marcação do cliente não é alterada.`,
           schedule_id: schedule.id,
           work_order_id: null,
@@ -280,7 +281,7 @@ export async function analyzePlanning(
         destination.period,
       ]),
       kind: "mover",
-      title: `Mover ${schedule.plate} de ${schedule.work_date} (${periodLabel(schedule.period)}) para ${destination.date}`,
+      title: `Mover ${schedule.plate} de ${formatIsoDatePt(schedule.work_date)} (${periodLabel(schedule.period)}) para ${formatIsoDatePt(destination.date)}`,
       details: `O período atual está sobrecarregado. A sugestão muda só o planeamento interno para ${destination.period === "tarde" ? "a tarde" : "a manhã"}.`,
       schedule_id: schedule.id,
       work_order_id: null,
@@ -332,7 +333,7 @@ export async function analyzePlanning(
     drafts.push({
       fingerprint: fingerprint(["duracao", schedule.id, historical]),
       kind: "duracao",
-      title: `Ajustar duração de ${schedule.plate} em ${schedule.work_date} (${periodLabel(schedule.period)})`,
+      title: `Ajustar duração de ${schedule.plate} em ${formatIsoDatePt(schedule.work_date)} (${periodLabel(schedule.period)})`,
       details: `O histórico sugere ${historical} min e o planeamento interno tem ${schedule.duration_minutes} min. A marcação do cliente mantém-se.`,
       schedule_id: schedule.id,
       work_order_id: null,
@@ -513,8 +514,8 @@ export async function findLivePlanningFinding(
       fingerprint,
       title:
         kind === "capacidade"
-          ? `Capacidade livre em ${date}`
-          : `Sobrecarga em ${date}`,
+          ? `Capacidade livre em ${formatIsoDatePt(date)}`
+          : `Sobrecarga em ${formatIsoDatePt(date)}`,
       details: "",
       workDate: date,
       period,

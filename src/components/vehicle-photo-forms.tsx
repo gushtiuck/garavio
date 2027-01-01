@@ -1,18 +1,12 @@
 "use client";
 
-import { useId, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useId, useRef, useState } from "react";
+import { ActionForm } from "@/components/action-form";
 import { PhotoInput } from "@/components/photo-input";
+import { UploadForm } from "@/components/upload-form";
 import { CAPTURE_ACCEPT } from "@/lib/capture";
-import { uploadPhotoForm } from "@/lib/photo-upload";
 import { removeVehiclePhotoAction } from "@/modules/vehicles/actions";
-
-async function uploadVehicleFile(
-  vehicleId: string,
-  form: HTMLFormElement,
-  fallbackError: string,
-) {
-  return uploadPhotoForm(`/api/veiculos/${vehicleId}/fotos`, form, fallbackError);
-}
 
 export function VehiclePrimaryPhotoForm({
   vehicleId,
@@ -21,60 +15,27 @@ export function VehiclePrimaryPhotoForm({
   vehicleId: string;
   photoId?: string;
 }) {
-  const [message, setMessage] = useState<string | null>(null);
-  const [pending, setPending] = useState(false);
-
   return (
     <div className="mt-3 space-y-3">
-      <form
-        className="space-y-3"
-        onSubmit={async (event) => {
-          event.preventDefault();
-          const form = event.currentTarget;
-          setPending(true);
-          setMessage(null);
-          const result = await uploadVehicleFile(
-            vehicleId,
-            form,
-            "Não foi possível guardar a fotografia.",
-          );
-          setPending(false);
-          if (result.error !== undefined) {
-            setMessage(result.error);
-            return;
-          }
-          window.location.reload();
-        }}
+      <UploadForm
+        url={`/api/veiculos/${vehicleId}/fotos`}
+        submitLabel={photoId ? "Substituir foto" : "Carregar foto"}
+        doneMessage="Foto principal guardada."
+        errorMessage="Não foi possível guardar a fotografia."
       >
         <input type="hidden" name="role" value="principal" />
         <PhotoInput
           label={photoId ? "Substituir foto principal" : "Carregar foto principal"}
           required
         />
-        <button
-          type="submit"
-          disabled={pending}
-          className="rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-60"
-        >
-          {pending
-            ? "A guardar..."
-            : photoId
-              ? "Substituir foto"
-              : "Carregar foto"}
-        </button>
-      </form>
+      </UploadForm>
       {photoId ? (
-        <RemoveButton
+        <RemoveFile
           vehicleId={vehicleId}
           photoId={photoId}
-          confirmLabel="Remover a foto principal desta viatura?"
+          title="Remover a foto principal?"
           submitLabel="Remover foto"
         />
-      ) : null}
-      {message ? (
-        <p role="alert" className="text-sm text-red-700">
-          {message}
-        </p>
       ) : null}
     </div>
   );
@@ -85,9 +46,16 @@ function AttachmentFileInput() {
   const inputRef = useRef<HTMLInputElement>(null);
   const [name, setName] = useState<string | null>(null);
 
+  useEffect(() => {
+    const form = inputRef.current?.form;
+    const clear = () => setName(null);
+    form?.addEventListener("reset", clear);
+    return () => form?.removeEventListener("reset", clear);
+  }, []);
+
   return (
     <div className="space-y-2">
-      <label htmlFor={id} className="block text-sm font-medium text-slate-700">
+      <label htmlFor={id} className="label">
         Novo anexo
       </label>
       <input
@@ -106,7 +74,7 @@ function AttachmentFileInput() {
       <button
         type="button"
         onClick={() => inputRef.current?.click()}
-        className="rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700"
+        className="btn btn-secondary"
       >
         Escolher ficheiro
       </button>
@@ -118,48 +86,21 @@ function AttachmentFileInput() {
 }
 
 export function VehicleAttachmentForm({ vehicleId }: { vehicleId: string }) {
-  const [message, setMessage] = useState<string | null>(null);
-  const [pending, setPending] = useState(false);
-
   return (
-    <form
-      className="mt-4 space-y-3"
-      onSubmit={async (event) => {
-        event.preventDefault();
-        const form = event.currentTarget;
-        setPending(true);
-        setMessage(null);
-        const result = await uploadVehicleFile(
-          vehicleId,
-          form,
-          "Não foi possível guardar o anexo.",
-        );
-        setPending(false);
-        if (result.error !== undefined) {
-          setMessage(result.error);
-          return;
-        }
-        window.location.reload();
-      }}
-    >
-      <input type="hidden" name="role" value="anexo" />
-      <AttachmentFileInput />
-      <p className="text-sm text-slate-600">
-        Pode acrescentar documentos PDF ou outras imagens da viatura.
-      </p>
-      <button
-        type="submit"
-        disabled={pending}
-        className="rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-60"
+    <div className="mt-4">
+      <UploadForm
+        url={`/api/veiculos/${vehicleId}/fotos`}
+        submitLabel="Carregar anexo"
+        doneMessage="Anexo guardado."
+        errorMessage="Não foi possível guardar o anexo."
       >
-        {pending ? "A guardar..." : "Carregar anexo"}
-      </button>
-      {message ? (
-        <p role="alert" className="text-sm text-red-700">
-          {message}
+        <input type="hidden" name="role" value="anexo" />
+        <AttachmentFileInput />
+        <p className="text-sm text-slate-600">
+          Pode acrescentar documentos PDF ou outras imagens da viatura.
         </p>
-      ) : null}
-    </form>
+      </UploadForm>
+    </div>
   );
 }
 
@@ -171,59 +112,43 @@ export function VehicleAttachmentRemove({
   photoId: string;
 }) {
   return (
-    <RemoveButton
+    <RemoveFile
       vehicleId={vehicleId}
       photoId={photoId}
-      confirmLabel="Remover este anexo?"
+      title="Remover este anexo?"
       submitLabel="Remover anexo"
     />
   );
 }
 
-function RemoveButton({
+function RemoveFile({
   vehicleId,
   photoId,
-  confirmLabel,
+  title,
   submitLabel,
 }: {
   vehicleId: string;
   photoId: string;
-  confirmLabel: string;
+  title: string;
   submitLabel: string;
 }) {
-  const [message, setMessage] = useState<string | null>(null);
-  const [pending, setPending] = useState(false);
-
+  const router = useRouter();
   return (
-    <form
-      onSubmit={async (event) => {
-        event.preventDefault();
-        if (!window.confirm(confirmLabel)) return;
-        setPending(true);
-        setMessage(null);
-        const result = await removeVehiclePhotoAction(new FormData(event.currentTarget));
-        setPending(false);
-        if (result?.error) {
-          setMessage(result.error);
-          return;
-        }
-        window.location.reload();
+    <ActionForm
+      action={removeVehiclePhotoAction}
+      submitLabel={submitLabel}
+      look="danger"
+      confirm={{
+        title,
+        question: "O ficheiro é apagado e não se pode recuperar.",
+        confirmLabel: "Remover",
+        danger: true,
       }}
+      doneMessage="Ficheiro removido."
+      onSaved={() => router.refresh()}
     >
       <input type="hidden" name="vehicleId" value={vehicleId} />
       <input type="hidden" name="photoId" value={photoId} />
-      <button
-        type="submit"
-        disabled={pending}
-        className="rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 disabled:opacity-60"
-      >
-        {pending ? "A remover..." : submitLabel}
-      </button>
-      {message ? (
-        <p role="alert" className="mt-2 text-sm text-red-700">
-          {message}
-        </p>
-      ) : null}
-    </form>
+    </ActionForm>
   );
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { ActionForm } from "@/components/action-form";
+import { SubmitButton } from "@/components/submit-button";
 import {
   approveQuoteAction,
   convertQuoteAction,
@@ -29,19 +30,16 @@ export function QuoteStatusActions({
       <div className="flex flex-wrap gap-2">
         <a
           href={`/api/orcamentos/${quoteId}/pdf`}
-          className="rounded-xl border border-slate-300 px-3 py-2 text-sm font-medium"
+          className="btn btn-secondary"
         >
           Descarregar PDF
         </a>
         {canWrite ? (
           <form action={duplicateQuoteAction}>
             <input type="hidden" name="id" value={quoteId} />
-            <button
-              type="submit"
-              className="rounded-xl border border-slate-300 px-3 py-2 text-sm font-medium"
-            >
+            <SubmitButton className="btn btn-secondary" pendingLabel="A duplicar...">
               Duplicar
-            </button>
+            </SubmitButton>
           </form>
         ) : null}
       </div>
@@ -57,10 +55,19 @@ export function QuoteStatusActions({
       ) : null}
       {canApprove && (status === "rascunho" || status === "enviado") ? (
         <div className="grid gap-3 sm:grid-cols-2">
-          <ActionForm action={approveQuoteAction} submitLabel="Aprovar">
+          <ActionForm action={approveQuoteAction} submitLabel="Aprovar" doneMessage="Orçamento aprovado.">
             <input type="hidden" name="id" value={quoteId} />
           </ActionForm>
-          <ActionForm action={rejectQuoteAction} submitLabel="Rejeitar">
+          <ActionForm action={rejectQuoteAction} submitLabel="Rejeitar"
+            look="danger"
+            confirm={{
+              title: "Rejeitar este orçamento?",
+              question: "Um orçamento rejeitado já não pode ser aprovado.",
+              confirmLabel: "Rejeitar",
+              danger: true,
+            }}
+            doneMessage="Orçamento rejeitado."
+          >
             <input type="hidden" name="id" value={quoteId} />
           </ActionForm>
         </div>

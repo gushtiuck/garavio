@@ -33,7 +33,7 @@ export default async function AppointmentDetailPage({
   const context = await requireSessionContext();
   if (!hasPermission(context.permissions, PERMISSIONS.APPOINTMENTS_READ)) {
     return (
-      <p className="rounded-2xl bg-white p-5 text-sm text-slate-600 shadow-sm">
+      <p className="card text-sm text-slate-600">
         Não tem permissão para consultar marcações.
       </p>
     );
@@ -45,7 +45,7 @@ export default async function AppointmentDetailPage({
   const current = appointment ? ((await getAppointment(context, id)) ?? appointment) : null;
   if (!current) {
     return (
-      <p className="rounded-2xl bg-white p-5 text-sm text-slate-600 shadow-sm">
+      <p className="card text-sm text-slate-600">
         Marcação não encontrada.
       </p>
     );
@@ -79,8 +79,8 @@ export default async function AppointmentDetailPage({
   return (
     <div className="space-y-4">
       {findings.length > 0 ? (
-        <section className="rounded-3xl bg-amber-50 p-5 shadow-sm">
-          <h3 className="text-lg font-semibold">Notas do mecânico</h3>
+        <section className="banner banner-warning p-5">
+          <h3 className="text-lg font-bold">Notas do mecânico</h3>
           <FindingList
             findings={findings}
             canWrite={canWrite}
@@ -97,8 +97,8 @@ export default async function AppointmentDetailPage({
         </section>
       ) : null}
       {deferred.length > 0 ? (
-        <section className="rounded-3xl bg-white p-5 shadow-sm">
-          <h3 className="text-lg font-semibold">Notas para esta visita</h3>
+        <section className="card">
+          <h3 className="text-lg font-bold">Notas para esta visita</h3>
           <FindingList
             findings={deferred}
             canWrite={canWrite}
@@ -114,9 +114,9 @@ export default async function AppointmentDetailPage({
           />
         </section>
       ) : null}
-      <section className="rounded-3xl bg-white p-5 shadow-sm">
+      <section className="card">
         <div className="flex items-start justify-between gap-3">
-          <h2 className="text-xl font-semibold">Marcação</h2>
+          <h2 className="text-xl font-bold">Marcação</h2>
           <BackToList href="/marcacoes" />
         </div>
         <p className="mt-1 mb-4 text-sm text-slate-600">
@@ -149,12 +149,12 @@ export default async function AppointmentDetailPage({
           </p>
         )}
       </section>
-      <section className="rounded-3xl bg-white p-5 shadow-sm">
-        <h3 className="text-lg font-semibold">Planeamento interno</h3>
+      <section className="card">
+        <h3 className="text-lg font-bold">Planeamento interno</h3>
         <p className="mt-1 text-sm text-slate-600">
           A entrega do veículo e a execução do trabalho podem ficar em períodos diferentes.
         </p>
-        <ul className="mt-3 divide-y divide-slate-100">
+        <ul className="mt-3 divide-y divide-line">
           {related.length === 0 ? (
             <li className="py-3 text-sm text-slate-600">
               Ainda não há trabalho planeado para esta marcação.

@@ -88,7 +88,7 @@ export function ServicePicker({
 
   return (
     <div>
-      <span aria-hidden className="block text-sm font-medium text-slate-700">
+      <span aria-hidden className="label">
         {label}
       </span>
       {value.length > 0 ? (
@@ -96,7 +96,7 @@ export function ServicePicker({
           {value.map((item, index) => (
             <li
               key={`${item.serviceId ?? item.description}-${index}`}
-              className="inline-flex items-center gap-1 rounded-xl bg-[#CCFBF1] py-1 pl-3 pr-1 text-sm font-medium text-[#1F2937]"
+              className="inline-flex items-center gap-1 rounded-xl bg-brand-mint py-1 pl-3 pr-1 text-sm font-medium text-foreground"
             >
               {item.quantity !== 1 ? `${item.quantity.toLocaleString("pt-PT")} × ` : ""}
               {item.description}

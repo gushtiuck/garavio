@@ -22,15 +22,17 @@ export function AbsenceForm({
       submitLabel={absence ? "Guardar ausência" : "Registar ausência"}
       returnTo="/disponibilidade"
       record={absence}
+      draft={`ausencia:${absence?.id ?? "nova"}`}
+      doneMessage={absence ? "Ausência guardada." : "Ausência registada."}
     >
       {absence ? <input type="hidden" name="id" value={absence.id} /> : null}
-      <label className="block text-sm font-medium text-slate-700">
+      <label className="label">
         Mecânico
         <select
           name="mechanicId"
           required
           defaultValue={absence?.mechanic_id ?? ""}
-          className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5"
+          className="field mt-1"
         >
           <option value="" disabled>
             Escolher mecânico
@@ -42,12 +44,12 @@ export function AbsenceForm({
           ))}
         </select>
       </label>
-      <label className="block text-sm font-medium text-slate-700">
+      <label className="label">
         Tipo
         <select
           name="kind"
           defaultValue={absence?.kind ?? "ferias"}
-          className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5"
+          className="field mt-1"
         >
           {ABSENCE_KINDS.map((kind) => (
             <option key={kind.value} value={kind.value}>

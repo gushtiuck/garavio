@@ -1,5 +1,7 @@
 "use client";
 
+import { notify } from "@/lib/toast";
+import { Banner } from "@/components/ui";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type CSSProperties } from "react";
@@ -46,6 +48,8 @@ export function PlanningBoard({
       setError(result.error);
       return;
     }
+    if (result?.cancelled) return;
+    notify("Trabalho mudado.");
     router.refresh();
   }
 
@@ -53,19 +57,16 @@ export function PlanningBoard({
     <>
       {dialog}
       {error ? (
-        <p
-          role="alert"
-          className="sticky top-20 z-10 rounded-2xl border border-red-200 bg-red-50 p-3 text-sm text-red-800 shadow-sm"
-        >
+        <Banner tone="error" className="sticky top-20 z-10">
           Não foi possível mover: {error}
-        </p>
+        </Banner>
       ) : null}
       <div className="grid gap-3 lg:grid-cols-[repeat(var(--days),minmax(0,1fr))]"
         style={{ "--days": days.length } as CSSProperties}>
         {days.map((date) => (
-          <section key={date} className="rounded-2xl bg-white p-3 shadow-sm">
-            <h3 className="text-sm font-semibold">{weekdayLabelPt(date)}</h3>
-            <p className="text-xs text-slate-500">{formatIsoDatePt(date)}</p>
+          <section key={date} className="card p-3">
+            <h3 className="text-sm font-bold">{weekdayLabelPt(date)}</h3>
+            <p className="text-xs text-slate-600">{formatIsoDatePt(date)}</p>
             {(["manha", "tarde"] as Period[]).map((period) => {
               const items = schedules.filter(
                 (item) => item.work_date === date && item.period === period,
@@ -76,8 +77,8 @@ export function PlanningBoard({
                   id={`periodo-${date}-${period}`}
                   className={`mt-3 rounded-xl border border-dashed p-2 ${
                     highlightDate === date && highlightPeriod === period
-                      ? "border-slate-900 bg-slate-50"
-                      : "border-slate-200"
+                      ? "border-brand-teal bg-slate-50"
+                      : "border-line"
                   }`}
                   onDragOver={(event) => {
                     if (canWrite) {
@@ -95,7 +96,7 @@ export function PlanningBoard({
                     }
                   }}
                 >
-                  <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                  <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-600">
                     {period === "manha" ? "Manhã" : "Tarde"}
                   </p>
                   {capacity[date]?.[period] ? (
@@ -124,13 +125,13 @@ export function PlanningBoard({
                           <div className="mt-2 flex flex-wrap gap-1">
                             <Link
                               href={`/planeamento/${item.id}`}
-                              className="rounded-lg border border-slate-300 px-2 py-1 text-[11px]"
+                              className="btn btn-secondary btn-sm px-2 text-xs"
                             >
                               Editar
                             </Link>
                             <button
                               type="button"
-                              className="rounded-lg border border-slate-300 px-2 py-1 text-[11px]"
+                              className="btn btn-secondary btn-sm px-2 text-xs"
                               onClick={() =>
                                 void move(
                                   item.id,

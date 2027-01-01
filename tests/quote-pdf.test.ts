@@ -1,5 +1,7 @@
 import { writeFileSync } from "node:fs";
+import sharp from "sharp";
 import { describe, expect, it } from "vitest";
+import { trimLogo } from "@/lib/logo-image";
 import { calculateQuoteLine, calculateQuoteTotals } from "@/lib/quotes";
 import { buildQuotePdf, vatByRate } from "@/modules/quotes/pdf";
 import type { QuoteLineRecord, QuoteRecord } from "@/modules/quotes/repo";
@@ -99,6 +101,20 @@ describe("PDF do orçamento", () => {
 
   it("continua noutra página quando há muitas linhas", async () => {
     expect(await build("longo", 14, true)).toBe(2);
+  });
+
+  it("coloca o logotipo da oficina no cabeçalho", async () => {
+    const mark = await sharp({
+      create: { width: 120, height: 40, channels: 3, background: "#c00" },
+    })
+      .png()
+      .toBuffer();
+    const logo = await trimLogo(mark);
+    const pdf = await buildQuotePdf({ ...sample(1, true), logo });
+    expect(pdf.toString("latin1")).toContain("/Subtype /Image");
+    const { extractText } = await import("unpdf");
+    const { text } = await extractText(new Uint8Array(pdf), { mergePages: true });
+    expect(text.replace(/\s/g, "")).not.toContain("OFICINAEXEMPLO");
   });
 
   it("separa o IVA por taxa", () => {

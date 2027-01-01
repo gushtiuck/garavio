@@ -43,6 +43,8 @@ export function UserForm({
       submitLabel={user ? "Guardar utilizador" : "Criar utilizador"}
       returnTo="/utilizadores"
       record={user}
+      draft={`utilizador:${user?.membershipId ?? "novo"}`}
+      doneMessage={user ? "Utilizador guardado." : "Utilizador criado."}
     >
       {user ? (
         <input type="hidden" name="id" value={user.membershipId} />
@@ -55,7 +57,7 @@ export function UserForm({
         defaultValue={user?.email}
         required
       />
-      <label className="block text-sm font-medium text-slate-700">
+      <label className="label">
         {user ? "Nova palavra-passe" : "Palavra-passe"}
         <input
           name="password"
@@ -63,7 +65,7 @@ export function UserForm({
           required={!user}
           minLength={10}
           autoComplete="new-password"
-          className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-base"
+          className="field mt-1"
         />
         {user ? (
           <span className="mt-1 block text-sm font-normal text-slate-600">

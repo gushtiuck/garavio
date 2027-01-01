@@ -4,7 +4,7 @@ import { useState } from "react";
 import { ROLE_DESCRIPTIONS, ROLE_LABELS } from "@/lib/permissions";
 
 const SELECT =
-  "mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-base";
+  "field mt-1";
 
 /** Papel do utilizador e, para um mecânico, a ficha de onde vem o trabalho dele. */
 export function UserRoleFields({
@@ -20,7 +20,7 @@ export function UserRoleFields({
 
   return (
     <>
-      <label className="block text-sm font-medium text-slate-700">
+      <label className="label">
         Papel
         <select
           name="roleCode"
@@ -39,7 +39,7 @@ export function UserRoleFields({
         </span>
       </label>
       {role === "MECANICO" ? (
-        <label className="block text-sm font-medium text-slate-700">
+        <label className="label">
           Ficha de mecânico
           <select
             name="mechanicId"

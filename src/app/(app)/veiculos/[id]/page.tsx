@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ActionForm } from "@/components/action-form";
 import { AttachmentPreview } from "@/components/attachment-preview";
+import { ComboSelect } from "@/components/combo-field";
 import { BackToList } from "@/components/back-to-list";
 import { VehicleForm } from "@/components/vehicle-form";
 import { VehicleJourney } from "@/components/vehicle-journey";
@@ -83,7 +84,7 @@ export default async function VehicleDetailPage({
   const context = await requireSessionContext();
   if (!hasPermission(context.permissions, PERMISSIONS.VEHICLES_READ)) {
     return (
-      <p className="rounded-2xl bg-white p-5 text-sm text-slate-600 shadow-sm">
+      <p className="card text-sm text-slate-600">
         Não tem permissão para consultar veículos.
       </p>
     );
@@ -93,7 +94,7 @@ export default async function VehicleDetailPage({
   const vehicle = await getVehicle(context, id);
   if (!vehicle) {
     return (
-      <p className="rounded-2xl bg-white p-5 text-sm text-slate-600 shadow-sm">
+      <p className="card text-sm text-slate-600">
         Veículo não encontrado.
       </p>
     );
@@ -130,10 +131,10 @@ export default async function VehicleDetailPage({
   const { primary, attachments } = splitVehiclePhotos(photos);
 
   return (
-    <section className="rounded-3xl bg-white p-5 shadow-sm">
+    <section className="card">
       <div className="mb-4 flex items-start justify-between gap-3">
         <div>
-          <h2 className="text-xl font-semibold">{vehicle.plate}</h2>
+          <h2 className="text-xl font-bold">{vehicle.plate}</h2>
           <p className="mt-1 text-sm text-slate-600">
             {[vehicle.brand, vehicle.model].filter(Boolean).join(" ")}
             {owner ? ` · ${owner.customer_name}` : " · Sem proprietário"}
@@ -150,7 +151,7 @@ export default async function VehicleDetailPage({
           dados: (
             <div className="space-y-6">
               <div>
-                <h3 className="text-lg font-semibold">Foto principal</h3>
+                <h3 className="text-lg font-bold">Foto principal</h3>
                 {primary ? (
                   <div className="mt-3">
                     <AttachmentPreview
@@ -205,36 +206,33 @@ export default async function VehicleDetailPage({
               <ActionForm
                 action={changeVehicleOwnerAction}
                 submitLabel="Atualizar proprietário"
+                doneMessage="Proprietário atualizado."
               >
                 <input type="hidden" name="vehicleId" value={vehicle.id} />
-                <select
+                <ComboSelect
+                  key={owner?.customer_id ?? "sem-dono"}
+                  label="Novo proprietário"
                   name="customerId"
                   required
-                  className="w-full rounded-xl border border-slate-300 px-3 py-2.5"
-                  defaultValue=""
-                >
-                  <option value="" disabled>
-                    Escolher cliente
-                  </option>
-                  {customers.map((customer) => (
-                    <option key={customer.id} value={customer.id}>
-                      {customer.name}
-                    </option>
-                  ))}
-                </select>
+                  placeholder="Nome do cliente"
+                  options={customers.map((customer) => ({
+                    id: customer.id,
+                    title: customer.name,
+                  }))}
+                />
               </ActionForm>
             </div>
           ) : null,
           historico: (
             <div>
-              <h3 className="text-lg font-semibold">Histórico do veículo</h3>
+              <h3 className="text-lg font-bold">Histórico do veículo</h3>
               {timeline.length === 0 ? (
                 <p className="mt-3 text-sm text-slate-600">
                   Ainda não há histórico de proprietários, matrículas ou
                   quilometragem.
                 </p>
               ) : (
-                <ul className="mt-3 divide-y divide-slate-100">
+                <ul className="mt-3 divide-y divide-line">
                   {timeline.map((event) => (
                     <li key={event.id} className="py-3 text-sm">
                       <p className="font-medium">{event.title}</p>
@@ -247,7 +245,7 @@ export default async function VehicleDetailPage({
           ),
           anexos: (
             <div>
-              <h3 className="text-lg font-semibold">Anexos</h3>
+              <h3 className="text-lg font-bold">Anexos</h3>
               {primary ? (
                 <p className="mt-2 text-sm text-slate-600">
                   A foto da viatura está na página principal. Aqui ficam os
@@ -276,6 +274,8 @@ export default async function VehicleDetailPage({
                         <ActionForm
                           action={setVehiclePrimaryPhotoAction}
                           submitLabel="Usar como foto principal"
+                          look="secondary"
+                          doneMessage="Foto principal atualizada."
                         >
                           <input
                             type="hidden"
@@ -299,13 +299,13 @@ export default async function VehicleDetailPage({
           ),
           reparacoes: (
             <div>
-              <h3 className="text-lg font-semibold">Histórico de reparações</h3>
+              <h3 className="text-lg font-bold">Histórico de reparações</h3>
               {repairs.length === 0 ? (
                 <p className="mt-3 text-sm text-slate-600">
                   Ainda não há folhas de obra desta viatura.
                 </p>
               ) : (
-                <ul className="mt-3 divide-y divide-slate-100">
+                <ul className="mt-3 divide-y divide-line">
                   {repairs.map((order) => (
                     <li key={order.id} className="py-3">
                       <Link href={`/folhas/${order.id}`} className="block">

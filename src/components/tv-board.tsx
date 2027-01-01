@@ -53,7 +53,7 @@ export function TvBoard({
   return (
     <div
       data-tv-board
-      className="flex min-h-screen flex-col gap-3 bg-[#0e1726] p-4 text-slate-100 tv:h-screen tv:min-h-0 tv:overflow-hidden"
+      className="flex min-h-screen flex-col gap-3 bg-tv-page p-4 text-slate-100 tv:h-screen tv:min-h-0 tv:overflow-hidden"
     >
       <RealtimeRefresh
         workshopId={workshopId}
@@ -64,11 +64,11 @@ export function TvBoard({
       <header className="flex flex-wrap items-center justify-between gap-3 tv:shrink-0 tv:flex-nowrap">
         <div className="flex min-w-0 items-center gap-3">
           {logoUrl ? (
-            // Fundo branco: o logotipo pode ser escuro e o monitor é escuro.
+            // Fundo branco: o logótipo pode ser escuro e o monitor é escuro.
             // eslint-disable-next-line @next/next/no-img-element
             <img
               src={logoUrl}
-              alt="Logotipo da oficina"
+              alt="Logótipo da oficina"
               className="h-10 max-w-28 rounded-md bg-white object-contain p-0.5"
             />
           ) : (
@@ -82,7 +82,7 @@ export function TvBoard({
             />
           )}
           <div className="min-w-0">
-            <h1 className="truncate text-xl leading-tight font-semibold text-white">
+            <h1 className="truncate text-xl leading-tight font-bold text-white">
               {board.workshopName}
             </h1>
             <p className="text-[0.8rem] leading-tight text-slate-300">
@@ -176,9 +176,9 @@ function Column({
   const { containerRef, listRef, page, pageCount, offset, isVisible } = usePagedList(cards.length);
 
   return (
-    <section className="flex min-w-0 flex-col rounded-xl bg-[#172235] p-3 tv:min-h-0 tv:overflow-hidden">
+    <section className="flex min-w-0 flex-col rounded-xl border border-tv-card bg-tv-column p-3 tv:min-h-0 tv:overflow-hidden">
       <div className="mb-2 flex items-baseline justify-between gap-2">
-        <h2 className={`text-[1.1rem] leading-none font-semibold ${tone}`}>{title}</h2>
+        <h2 className={`text-[1.1rem] leading-none font-bold ${tone}`}>{title}</h2>
         <p className="text-[1.6rem] leading-none font-semibold text-white tabular-nums">
           {cards.length}
         </p>
@@ -277,7 +277,7 @@ function usePagedList(itemCount: number) {
 function Plate({ value }: { value: string }) {
   return (
     <span className="inline-flex h-7 shrink-0 items-stretch overflow-hidden rounded bg-white text-[1.1rem] leading-none font-bold text-slate-950">
-      <span className="w-2 bg-[#1d4ed8]" />
+      <span className="w-2 bg-plate-eu" />
       <span className="flex items-center px-1.5 tracking-wide whitespace-nowrap tabular-nums">
         {value}
       </span>
@@ -290,7 +290,7 @@ function VehicleCard({ card, today }: { card: TvCard; today: string }) {
   const details = [ready ? null : card.mechanic ?? "Sem mecânico", card.note].filter(Boolean);
 
   return (
-    <article className="rounded-lg bg-[#213049] px-2.5 py-2">
+    <article className="rounded-lg bg-tv-card px-2.5 py-2">
       <div className="flex items-center gap-2">
         <Plate value={card.plate} />
         <h3 className="min-w-0 flex-1 truncate text-[0.8rem] text-slate-200">
@@ -314,7 +314,7 @@ function VehicleCard({ card, today }: { card: TvCard; today: string }) {
       ) : null}
       {card.progress !== null ? (
         <div className="mt-1.5 flex items-center gap-2">
-          <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-[#33445f]">
+          <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-tv-track">
             <div
               className={`h-full ${card.overrun ? "bg-amber-400" : "bg-teal-400"}`}
               style={{ width: `${card.progress}%` }}

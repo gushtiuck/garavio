@@ -30,7 +30,7 @@ export default async function QuoteDetailPage({
   const context = await requireSessionContext();
   if (!hasPermission(context.permissions, PERMISSIONS.QUOTES_READ)) {
     return (
-      <p className="rounded-2xl bg-white p-5 text-sm text-slate-600 shadow-sm">
+      <p className="card text-sm text-slate-600">
         Não tem permissão para consultar orçamentos.
       </p>
     );
@@ -40,7 +40,7 @@ export default async function QuoteDetailPage({
   const quote = await getQuote(context, id);
   if (!quote) {
     return (
-      <p className="rounded-2xl bg-white p-5 text-sm text-slate-600 shadow-sm">
+      <p className="card text-sm text-slate-600">
         Orçamento não encontrado.
       </p>
     );
@@ -74,9 +74,9 @@ export default async function QuoteDetailPage({
 
   return (
     <div className="space-y-4">
-      <section className="rounded-3xl bg-white p-5 shadow-sm">
+      <section className="card">
         <div className="flex items-start justify-between gap-3">
-          <h2 className="text-xl font-semibold">{quote.number}</h2>
+          <h2 className="text-xl font-bold">{quote.number}</h2>
           <BackToList href="/orcamentos" />
         </div>
         <p className="mt-1 text-sm text-slate-600">
@@ -100,7 +100,7 @@ export default async function QuoteDetailPage({
           />
         </div>
       </section>
-      <section className="rounded-3xl bg-white p-5 shadow-sm">
+      <section className="card">
         {editable ? (
           <QuoteForm
             quote={{
@@ -138,9 +138,9 @@ export default async function QuoteDetailPage({
           />
         ) : (
           <div className="space-y-3">
-            <h3 className="text-lg font-semibold">Linhas</h3>
+            <h3 className="text-lg font-bold">Linhas</h3>
             {lines.map((line) => (
-              <article key={line.id} className="rounded-2xl border border-slate-200 p-3">
+              <article key={line.id} className="rounded-2xl border border-line p-3">
                 <p className="font-medium">{line.description}</p>
                 <p className="text-sm text-slate-600">
                   Qtd {Number(line.quantity)} · {line.estimated_minutes} min ·

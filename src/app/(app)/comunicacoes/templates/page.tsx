@@ -20,7 +20,7 @@ export default async function CommunicationTemplatesPage({
   const context = await requireSessionContext();
   if (!hasPermission(context.permissions, PERMISSIONS.COMMUNICATIONS_TEMPLATES)) {
     return (
-      <NoAccess>Não tem permissão para gerir os templates de comunicação.</NoAccess>
+      <NoAccess>Não tem permissão para gerir os modelos de mensagem.</NoAccess>
     );
   }
 
@@ -41,8 +41,8 @@ export default async function CommunicationTemplatesPage({
   );
 
   return (
-    <section className="rounded-3xl bg-white p-5 shadow-sm">
-      <ListHeader title="Templates de comunicação">
+    <section className="card">
+      <ListHeader title="Modelos de mensagem">
         <BackToList href="/comunicacoes" label="Voltar ao histórico" />
       </ListHeader>
       <ListFilter
@@ -53,7 +53,7 @@ export default async function CommunicationTemplatesPage({
       <RecordList
         count={templates.length}
         query={q}
-        empty="Não há templates para mostrar."
+        empty="Não há modelos para mostrar."
       >
         {templates.map((template) => (
           <RecordRow

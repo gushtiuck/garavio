@@ -1,5 +1,6 @@
 "use client";
 
+import { Banner } from "@/components/ui";
 import { CalendarDays } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -81,7 +82,7 @@ export function AppointmentBoard({
       {moved ? (
         <p
           role="status"
-          className="rounded-2xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900"
+          className="banner banner-success"
         >
           {moved.text}{" "}
           {days.includes(moved.date) ? null : (
@@ -95,19 +96,16 @@ export function AppointmentBoard({
         </p>
       ) : null}
       {error ? (
-        <p
-          role="alert"
-          className="sticky top-20 z-10 rounded-2xl border border-red-200 bg-red-50 p-3 text-sm text-red-800 shadow-sm"
-        >
+        <Banner tone="error" className="sticky top-20 z-10">
           Não foi possível mover: {error}
-        </p>
+        </Banner>
       ) : null}
       <div className="grid gap-3 lg:grid-cols-[repeat(var(--days),minmax(0,1fr))]"
         style={{ "--days": days.length } as CSSProperties}>
       {days.map((date) => (
-        <section key={date} className="rounded-2xl bg-white p-3 shadow-sm">
-          <h3 className="text-sm font-semibold">{weekdayLabelPt(date)}</h3>
-          <p className="text-xs text-slate-500">{formatIsoDatePt(date)}</p>
+        <section key={date} className="card p-3">
+          <h3 className="text-sm font-bold">{weekdayLabelPt(date)}</h3>
+          <p className="text-xs text-slate-600">{formatIsoDatePt(date)}</p>
           {(["manha", "tarde"] as Period[]).map((period) => {
             const items = appointments.filter(
               (item) => item.appointment_date === date && item.period === period,
@@ -115,7 +113,7 @@ export function AppointmentBoard({
             return (
               <div
                 key={period}
-                className="mt-3 rounded-xl border border-dashed border-slate-200 p-2"
+                className="mt-3 rounded-xl border border-dashed border-line p-2"
                 onDragOver={(event) => {
                   if (canWrite) {
                     event.preventDefault();
@@ -132,7 +130,7 @@ export function AppointmentBoard({
                   }
                 }}
               >
-                <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-600">
                   {period === "manha" ? "Manhã" : "Tarde"}
                 </p>
                 {capacity[date]?.[period] ? (
@@ -146,7 +144,7 @@ export function AppointmentBoard({
                       onDragStart={(event) => {
                         event.dataTransfer.setData("text/plain", item.id);
                       }}
-                      className={`rounded-xl p-2 text-sm shadow-sm ${statusTone(item.status)}`}
+                      className={`rounded-xl p-2 text-sm ${statusTone(item.status)}`}
                     >
                       <Link href={`/marcacoes/${item.id}`} className="block">
                         <p className="font-semibold">{item.plate}</p>
@@ -167,7 +165,7 @@ export function AppointmentBoard({
                         <div className="mt-2 flex flex-wrap gap-1">
                           <button
                             type="button"
-                            className="min-h-10 rounded-lg border border-slate-300 px-3 py-1 text-sm lg:min-h-0 lg:px-2 lg:text-[11px]"
+                            className="btn btn-secondary btn-sm min-h-10 lg:min-h-0 lg:px-2 lg:text-[11px]"
                             onClick={() =>
                               void move(
                                 item.id,
@@ -182,7 +180,7 @@ export function AppointmentBoard({
                             type="button"
                             aria-label={`Mudar ${item.plate} para outro dia`}
                             title="Mudar para outro dia"
-                            className="flex min-h-10 min-w-10 items-center justify-center rounded-lg border border-slate-300 lg:min-h-0 lg:min-w-0 lg:px-1.5 lg:py-1"
+                            className="flex min-h-10 min-w-10 items-center justify-center rounded-lg border border-line lg:min-h-0 lg:min-w-0 lg:px-1.5 lg:py-1"
                             onClick={() =>
                               setTarget({ id: item.id, plate: item.plate, date, period })
                             }

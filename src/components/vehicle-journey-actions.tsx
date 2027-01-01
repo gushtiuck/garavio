@@ -1,5 +1,8 @@
 "use client";
 
+import { notify } from "@/lib/toast";
+import { useConfirm } from "@/components/confirm-dialog";
+import { Banner } from "@/components/ui";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition } from "react";
@@ -20,11 +23,11 @@ import {
 } from "@/modules/work-orders/actions";
 
 const PRIMARY =
-  "min-h-11 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50";
+  "btn btn-primary min-h-11";
 const SECONDARY =
-  "min-h-11 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 disabled:opacity-50";
+  "btn btn-secondary min-h-11";
 const INPUT =
-  "mt-1 min-h-12 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-base font-normal";
+  "field mt-1 min-h-12";
 
 type MechanicOption = { id: string; name: string; label: string };
 
@@ -50,9 +53,7 @@ function useJourneyAction() {
 
 function ErrorText({ children }: { children: string | null }) {
   return children ? (
-    <p role="alert" className="mt-2 text-sm text-red-700">
-      {children}
-    </p>
+    <Banner tone="error" className="mt-2">{children}</Banner>
   ) : null;
 }
 
@@ -71,37 +72,27 @@ export function JourneyButton({
   primary?: boolean;
 }) {
   const { run, pending, error } = useJourneyAction();
-  const [asking, setAsking] = useState(false);
-  const go = () => {
-    setAsking(false);
-    run(action, fields);
-  };
+  const { confirm, dialog } = useConfirm();
+
+  async function go() {
+    if (question && !(await confirm({ title: label, question, confirmLabel: "Sim, continuar" }))) {
+      return;
+    }
+    run(action, fields, () => notify(`${label}: feito.`));
+  }
 
   return (
     <div>
-      {asking ? (
-        <div role="group" aria-label={label} className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
-          <p>{question}</p>
-          <div className="mt-2 flex gap-2">
-            <button type="button" onClick={go} className={PRIMARY}>
-              Sim
-            </button>
-            <button type="button" onClick={() => setAsking(false)} className={SECONDARY}>
-              Não
-            </button>
-          </div>
-        </div>
-      ) : (
-        <button
-          type="button"
-          disabled={pending}
-          onClick={() => (question ? setAsking(true) : go())}
-          className={primary ? PRIMARY : SECONDARY}
-        >
-          {pending ? "A guardar..." : label}
-        </button>
-      )}
+      <button
+        type="button"
+        disabled={pending}
+        onClick={() => void go()}
+        className={primary ? PRIMARY : SECONDARY}
+      >
+        {pending ? "A guardar..." : label}
+      </button>
       <ErrorText>{error}</ErrorText>
+      {dialog}
     </div>
   );
 }
@@ -185,7 +176,7 @@ export function ArrivalForm({
       }}
     >
       <div className="grid gap-3 sm:grid-cols-2">
-        <label className="block text-sm font-medium text-slate-700">
+        <label className="label">
           Quilómetros *
           <input
             value={mileage}
@@ -196,7 +187,7 @@ export function ArrivalForm({
             className={INPUT}
           />
         </label>
-        <label className="block text-sm font-medium text-slate-700">
+        <label className="label">
           Mecânico
           <select
             value={mechanicId}
@@ -226,7 +217,7 @@ export function ArrivalForm({
           onChange={setServices}
         />
       )}
-      <label className="block text-sm font-medium text-slate-700">
+      <label className="label">
         Queixas e observações
         <textarea
           value={notes}
@@ -255,7 +246,7 @@ export function ArrivalForm({
 const SERVICE_TONES: Record<string, string> = {
   em_execucao: "bg-sky-100 text-sky-900",
   pausado: "bg-amber-100 text-amber-900",
-  concluido: "bg-emerald-100 text-emerald-900",
+  concluido: "bg-brand-mint text-foreground",
 };
 
 /** Os serviços da folha, com começar, pausar e concluir. */
@@ -277,7 +268,7 @@ export function RepairServices({
   return (
     <div>
       {canExecute && toStart ? (
-        <label className="mb-3 block text-sm font-medium text-slate-700 sm:max-w-sm">
+        <label className="mb-3 label sm:max-w-sm">
           Quem faz o trabalho
           <select
             value={mechanicId}
@@ -293,7 +284,7 @@ export function RepairServices({
           </select>
         </label>
       ) : null}
-      <ul className="divide-y divide-slate-100">
+      <ul className="divide-y divide-line">
         {services.map((item) => (
           <li key={item.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
             <div className="min-w-0">
@@ -371,7 +362,7 @@ function WorkTimeForm({
   const serviceId = services.some((item) => item.id === chosen) ? chosen : services[0]!.id;
 
   return (
-    <details className="mt-2 border-t border-slate-100 pt-3">
+    <details className="mt-2 border-t border-line pt-3">
       <summary className="cursor-pointer text-sm font-semibold">Registar tempo já feito</summary>
       <form
         className="mt-3 flex flex-wrap items-end gap-2"

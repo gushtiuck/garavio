@@ -15,7 +15,7 @@ export function GeminiSettingsForm({ values }: { values: GeminiSettingsInput }) 
         name="enabled"
         defaultChecked={values.enabled}
       />
-      <label className="block text-sm font-medium text-slate-700">
+      <label className="label">
         Modelo
         <input
           name="model"
@@ -24,7 +24,7 @@ export function GeminiSettingsForm({ values }: { values: GeminiSettingsInput }) 
           defaultValue={values.model}
           autoComplete="off"
           spellCheck={false}
-          className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-base"
+          className="field mt-1"
         />
         <datalist id="gemini-models">
           {GEMINI_MODELS.map((model) => (

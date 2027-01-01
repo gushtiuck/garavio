@@ -1,7 +1,7 @@
 "use client";
 
 import { unstable_rethrow } from "next/navigation";
-import { useRef } from "react";
+import { useConfirm } from "@/components/confirm-dialog";
 import { clientErrorMessage } from "@/lib/client-errors";
 
 export type ActionResult = {
@@ -29,26 +29,7 @@ export async function runAction(action: FormAction, formData: FormData) {
 
 /** Corre uma ação e, se o servidor pedir confirmação, pergunta antes de continuar. */
 export function useActionRunner() {
-  const dialogRef = useRef<HTMLDialogElement>(null);
-  const questionRef = useRef<HTMLParagraphElement>(null);
-
-  function ask(question: string) {
-    return new Promise<boolean>((resolve) => {
-      const dialog = dialogRef.current;
-      if (!dialog || !questionRef.current) {
-        resolve(false);
-        return;
-      }
-      questionRef.current.textContent = question;
-      dialog.returnValue = "";
-      dialog.addEventListener(
-        "close",
-        () => resolve(dialog.returnValue === "sim"),
-        { once: true },
-      );
-      dialog.showModal();
-    });
-  }
+  const { confirm, dialog } = useConfirm();
 
   async function run(
     action: FormAction,
@@ -58,39 +39,17 @@ export function useActionRunner() {
     if (!result?.confirm) {
       return result;
     }
-    if (!(await ask(result.confirm))) {
+    const accepted = await confirm({
+      title: "Oficina encerrada",
+      question: result.confirm,
+      confirmLabel: "Marcar mesmo assim",
+    });
+    if (!accepted) {
       return { cancelled: true };
     }
     formData.set("closedDayConfirmed", "1");
     return runAction(action, formData);
   }
 
-  const dialog = (
-    <dialog
-      ref={dialogRef}
-      aria-label="Oficina encerrada"
-      className="m-auto w-[min(26rem,calc(100vw-2rem))] rounded-3xl bg-white p-5 shadow-xl backdrop:bg-slate-900/50"
-    >
-      <p className="text-lg font-semibold text-slate-900">Oficina encerrada</p>
-      <p ref={questionRef} className="mt-2 text-sm text-slate-700" />
-      <div className="mt-5 flex flex-wrap justify-end gap-2">
-        <button
-          type="button"
-          onClick={() => dialogRef.current?.close("nao")}
-          className="rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700"
-        >
-          Cancelar
-        </button>
-        <button
-          type="button"
-          onClick={() => dialogRef.current?.close("sim")}
-          className="rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white"
-        >
-          Marcar mesmo assim
-        </button>
-      </div>
-    </dialog>
-  );
-
-  return { run, dialog };
+  return { run, confirm, dialog };
 }

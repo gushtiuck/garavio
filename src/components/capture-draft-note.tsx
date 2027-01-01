@@ -9,7 +9,7 @@ export function CaptureDraftNote({
   children?: React.ReactNode;
 }) {
   return (
-    <p className="mb-4 rounded-2xl bg-amber-50 p-3 text-sm text-amber-900">
+    <p className="banner banner-warning mb-4">
       Rascunho lido do documento: confira os campos com{" "}
       <a
         href={`/api/captura/${captureId}/ficheiro`}

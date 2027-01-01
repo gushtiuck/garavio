@@ -1,3 +1,4 @@
+import { Banner } from "@/components/ui";
 import Link from "next/link";
 import { ActionForm, Field } from "@/components/action-form";
 import { FormSection, NoAccess } from "@/components/list-page";
@@ -87,7 +88,7 @@ export default async function VehicleFromPhotoResultPage({
 
         {match ? (
           <div className="space-y-6">
-            <div className="rounded-2xl bg-emerald-50 p-4 text-emerald-950">
+            <div className="rounded-2xl border border-line-mint bg-brand-mint p-4">
               <p className="text-2xl font-semibold">{match.plate}</p>
               <p className="mt-1 text-sm">
                 {[match.brand, match.model, match.color]
@@ -107,7 +108,7 @@ export default async function VehicleFromPhotoResultPage({
             >
               <input type="hidden" name="id" value={id} />
             </ActionForm>
-            <div className="border-t border-slate-100 pt-4">
+            <div className="border-t border-line pt-4">
               <ActionForm
                 key={version}
                 action={reviseIdentificationAction}
@@ -117,6 +118,7 @@ export default async function VehicleFromPhotoResultPage({
                 <Field
                   label="Não é este carro? Corrija a matrícula"
                   name="plate"
+                  mask="plate"
                   defaultValue={plate}
                   required
                 />
@@ -125,19 +127,13 @@ export default async function VehicleFromPhotoResultPage({
           </div>
         ) : (
           <div className="space-y-4">
-            <p
-              className={`rounded-2xl p-3 text-sm ${
-                plate && !unsure
-                  ? "bg-emerald-50 text-emerald-950"
-                  : "bg-amber-50 text-amber-900"
-              }`}
-            >
+            <Banner tone={plate && !unsure ? "success" : "warning"}>
               {!plate
                 ? "Não foi possível ler a matrícula. Escreva-a à mão ou use outra fotografia, mais de perto."
                 : unsure
                   ? `A matrícula parece ser ${plate}, mas a leitura é pouco segura. Compare com a fotografia.`
                   : `Matrícula ${plate}. Confirme os dados e complete o que faltar.`}
-            </p>
+            </Banner>
             <VehicleForm
               customers={customers.map((item) => ({
                 id: item.id,

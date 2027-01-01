@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { ActionForm, Field } from "@/components/action-form";
+import { MoreFields } from "@/components/more-fields";
 import { WeeklyHoursField } from "@/components/weekly-hours-field";
 import type { WeeklyHours } from "@/lib/weekly-hours";
 import {
@@ -33,30 +34,6 @@ type SettingsValues = {
   efficiencyPercent: number;
 };
 
-function Field({
-  label,
-  name,
-  defaultValue,
-  type = "text",
-}: {
-  label: string;
-  name: string;
-  defaultValue?: string | number;
-  type?: string;
-}) {
-  return (
-    <label className="block text-sm font-medium text-slate-700">
-      {label}
-      <input
-        name={name}
-        type={type}
-        defaultValue={defaultValue}
-        className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-base"
-      />
-    </label>
-  );
-}
-
 export function WorkshopForm({
   values,
   canWrite,
@@ -64,70 +41,53 @@ export function WorkshopForm({
   values: WorkshopValues;
   canWrite: boolean;
 }) {
-  const [message, setMessage] = useState<string | null>(null);
-
-  return (
-    <form
-      className="space-y-3"
-      action={async (formData) => {
-        if (!canWrite) {
-          return;
-        }
-        const result = await updateWorkshopAction(formData);
-        setMessage(result.error ?? "Dados da oficina guardados.");
-      }}
-    >
-      <fieldset disabled={!canWrite} className="space-y-3">
+  const fields = (
+    <>
       <Field label="Nome" name="name" defaultValue={values.name} />
-      <Field label="NIF" name="nif" defaultValue={values.nif} />
+      <Field label="NIF" name="nif" mask="nif" defaultValue={values.nif} />
       <Field label="Morada" name="address" defaultValue={values.address} />
       <div className="grid gap-3 sm:grid-cols-2">
         <Field
           label="Código postal"
           name="postalCode"
+          mask="postalCode"
           defaultValue={values.postalCode}
         />
         <Field label="Localidade" name="city" defaultValue={values.city} />
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Telefone" name="phone" defaultValue={values.phone} />
+        <Field label="Telefone" name="phone" mask="phone" defaultValue={values.phone} />
         <Field label="Email" name="email" type="email" defaultValue={values.email} />
       </div>
       <Field label="Fuso horário" name="timezone" defaultValue={values.timezone} />
+    </>
+  );
+  return canWrite ? (
+    <ActionForm
+      action={updateWorkshopAction}
+      submitLabel="Guardar oficina"
+      doneMessage="Dados da oficina guardados."
+      keepValues
+    >
+      {fields}
+    </ActionForm>
+  ) : (
+    <div className="space-y-3">
+      <fieldset disabled className="space-y-3">
+        {fields}
       </fieldset>
-      {canWrite ? (
-        <button
-          type="submit"
-          className="rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white"
-        >
-          Guardar oficina
-        </button>
-      ) : (
-        <p className="text-sm text-slate-500">Só pode consultar estes dados.</p>
-      )}
-      {message ? <p className="text-sm text-slate-600">{message}</p> : null}
-    </form>
+      <p className="text-sm text-slate-600">Só pode consultar estes dados.</p>
+    </div>
   );
 }
 
 export function SettingsForm({ values }: { values: SettingsValues }) {
-  const [pending, startTransition] = useTransition();
-  const [message, setMessage] = useState<string | null>(null);
-
-  // onSubmit em vez de action: o React limpa o formulário depois de uma action,
-  // e um erro de validação apagava o que já estava escrito.
   return (
-    <form
-      className="space-y-3"
-      onSubmit={(event) => {
-        event.preventDefault();
-        const formData = new FormData(event.currentTarget);
-        setMessage(null);
-        startTransition(async () => {
-          const result = await updateWorkshopSettingsAction(formData);
-          setMessage(result.error ?? "Definições operacionais guardadas.");
-        });
-      }}
+    <ActionForm
+      action={updateWorkshopSettingsAction}
+      submitLabel="Guardar definições"
+      doneMessage="Definições operacionais guardadas."
+      keepValues
     >
       <WeeklyHoursField hours={values.weeklyHours} />
       <div className="grid gap-3 sm:grid-cols-2">
@@ -170,6 +130,7 @@ export function SettingsForm({ values }: { values: SettingsValues }) {
           defaultValue={values.efficiencyPercent}
         />
       </div>
+      <MoreFields label="Avisos, estimativas e fotografias">
       <div className="grid gap-3 sm:grid-cols-3">
         <Field
           label="Aviso de capacidade (%)"
@@ -196,19 +157,12 @@ export function SettingsForm({ values }: { values: SettingsValues }) {
         type="number"
         defaultValue={values.identificationPhotoRetentionDays}
       />
+      </MoreFields>
       <p className="text-sm text-slate-600">
         O n.º de mecânicos a 0 usa a equipa ativa. A pausa aplica-se a todos os
         dias e reduz a janela útil de cada turno. As fotografias não confirmadas são eliminadas ao fim do
         prazo indicado.
       </p>
-      <button
-        type="submit"
-        disabled={pending}
-        className="rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-60"
-      >
-        {pending ? "A guardar..." : "Guardar definições"}
-      </button>
-      {message ? <p className="text-sm text-slate-600">{message}</p> : null}
-    </form>
+    </ActionForm>
   );
 }

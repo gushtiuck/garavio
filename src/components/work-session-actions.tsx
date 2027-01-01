@@ -32,12 +32,12 @@ export function WorkSessionActions({
         >
           <input type="hidden" name="serviceId" value={serviceId} />
           {mechanics ? (
-            <label className="block text-sm font-medium text-slate-700">
+            <label className="label">
               Mecânico
               <select
                 name="mechanicId"
                 defaultValue={defaultMechanicId ?? ""}
-                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5"
+                className="field mt-1"
               >
                 <option value="">Usar o mecânico da sessão</option>
                 {mechanics.map((mechanic) => (

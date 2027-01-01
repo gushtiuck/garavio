@@ -15,6 +15,7 @@ export async function AppShell({
       permissions={context.permissions}
       workshopName={context.workshopName}
       workshopId={context.workshopId}
+      userId={context.userId}
       workshops={context.workshops}
     >
       {children}

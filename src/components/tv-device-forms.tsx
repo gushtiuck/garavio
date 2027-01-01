@@ -1,6 +1,9 @@
 "use client";
 
 import { useState } from "react";
+import { ActionForm } from "@/components/action-form";
+import { SubmitButton } from "@/components/submit-button";
+import { Banner } from "@/components/ui";
 import {
   createTvDeviceAction,
   revokeTvDeviceAction,
@@ -12,7 +15,7 @@ export function TvDeviceForms({
   devices: { id: string; name: string; active: boolean }[];
 }) {
   const [createdToken, setCreatedToken] = useState<string | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   return (
     <div className="space-y-4">
@@ -20,37 +23,27 @@ export function TvDeviceForms({
         className="space-y-3"
         action={async (formData) => {
           const result = await createTvDeviceAction(formData);
-          if (result.error) {
-            setMessage(result.error);
-            setCreatedToken(null);
-            return;
-          }
-          setCreatedToken(result.token ?? null);
-          setMessage("Dispositivo criado. Copie o código agora; não volta a ser mostrado.");
+          setError(result.error ?? null);
+          setCreatedToken(result.error ? null : (result.token ?? null));
         }}
       >
-        <label className="block text-sm font-medium text-slate-700">
+        <label className="label">
           Nome do ecrã
           <input
             name="name"
             required
-            className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5"
+            className="field mt-1"
           />
         </label>
-        <button
-          type="submit"
-          className="rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white"
-        >
-          Criar dispositivo TV
-        </button>
+<SubmitButton>Criar dispositivo TV</SubmitButton>
       </form>
       {createdToken ? (
-        <p className="rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-950">
-          Código: <span className="font-mono">{createdToken}</span>
-        </p>
+        <Banner tone="warning" title="Copie o código agora: não volta a ser mostrado.">
+          <span className="font-mono break-all">{createdToken}</span>
+        </Banner>
       ) : null}
-      {message ? <p className="text-sm text-slate-600">{message}</p> : null}
-      <ul className="divide-y divide-slate-100">
+      {error ? <Banner tone="error">{error}</Banner> : null}
+      <ul className="divide-y divide-line">
         {devices.map((device) => (
           <li key={device.id} className="flex items-center justify-between gap-3 py-3">
             <div>
@@ -60,19 +53,20 @@ export function TvDeviceForms({
               </p>
             </div>
             {device.active ? (
-              <form
-                action={async (formData) => {
-                  await revokeTvDeviceAction(formData);
+              <ActionForm
+                action={revokeTvDeviceAction}
+                submitLabel="Revogar"
+                look="danger"
+                confirm={{
+                  title: `Revogar ${device.name}?`,
+                  question: "O ecrã deixa de mostrar o quadro e vai precisar de um código novo.",
+                  confirmLabel: "Revogar",
+                  danger: true,
                 }}
+                doneMessage="Dispositivo revogado."
               >
                 <input type="hidden" name="id" value={device.id} />
-                <button
-                  type="submit"
-                  className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
-                >
-                  Revogar
-                </button>
-              </form>
+              </ActionForm>
             ) : null}
           </li>
         ))}

@@ -10,7 +10,7 @@ import {
 } from "@/modules/customers/repairs";
 
 const BUTTON =
-  "inline-flex min-h-11 items-center rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700";
+  "btn btn-secondary min-h-11";
 
 function day(value: Date, timeZone: string) {
   return new Intl.DateTimeFormat("pt-PT", { dateStyle: "short", timeZone }).format(value);
@@ -32,7 +32,7 @@ export async function CustomerRepairs({
   }
 
   return (
-    <ul className="divide-y divide-slate-100">
+    <ul className="divide-y divide-line">
       {repairs.map((repair) => {
         const documents = [
           { label: "Imprimir folha", url: `/api/folhas/${repair.id}/pdf?abrir=1` },
@@ -111,7 +111,7 @@ export async function CustomerNotes({
   }
 
   return (
-    <ul className="divide-y divide-slate-100">
+    <ul className="divide-y divide-line">
       {notes.map((note) => (
         <li key={note.id} className="py-3 text-sm">
           <p className="break-words whitespace-pre-line">{note.text}</p>

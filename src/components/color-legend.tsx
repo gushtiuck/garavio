@@ -15,7 +15,7 @@ function Legend({
         {items.map((item) => (
           <li
             key={item.text}
-            className={`rounded-lg border border-slate-300 px-2 py-0.5 ${item.tone}`}
+            className={`rounded-lg border border-line px-2 py-0.5 ${item.tone}`}
           >
             {item.text}
           </li>

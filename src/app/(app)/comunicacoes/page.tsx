@@ -3,12 +3,13 @@ import {
   OpenWhatsappActions,
   RetryCommunicationForm,
 } from "@/components/communication-actions";
+import { Banner, EmptyState } from "@/components/ui";
 import { ListFilter } from "@/components/list-filter";
 import {
-  canManuallySendCommunication,
   communicationChannelLabel,
   communicationEventLabel,
   communicationStatusLabel,
+  needsManualSend,
 } from "@/lib/communications";
 import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 import { requireSessionContext } from "@/lib/session-context";
@@ -36,7 +37,7 @@ export default async function CommunicationsPage({
   const context = await requireSessionContext();
   if (!hasPermission(context.permissions, PERMISSIONS.COMMUNICATIONS_READ)) {
     return (
-      <p className="rounded-2xl bg-white p-5 text-sm text-slate-600 shadow-sm">
+      <p className="card text-sm text-slate-600">
         Não tem permissão para consultar comunicações.
       </p>
     );
@@ -61,12 +62,14 @@ export default async function CommunicationsPage({
     channels.filter((item) => item.available).map((item) => item.channel),
   );
 
+  const failed = messages.filter((message) => needsManualSend(message.status)).length;
+
   return (
     <div className="space-y-4">
-      <section className="rounded-3xl bg-white p-5 shadow-sm">
+      <section className="card">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h2 className="text-xl font-semibold">Comunicações</h2>
+            <h2 className="text-xl font-bold">Comunicações</h2>
             <p className="mt-2 text-sm text-slate-600">
               As mensagens são criadas quando ocorre um evento da oficina e
               enviadas pelos canais ativos. O WhatsApp configura-se em
@@ -77,9 +80,9 @@ export default async function CommunicationsPage({
           {canTemplates ? (
             <Link
               href="/comunicacoes/templates"
-              className="rounded-xl border border-slate-300 px-3 py-2 text-sm font-medium"
+              className="btn btn-secondary"
             >
-              Templates
+              Modelos
             </Link>
           ) : null}
         </div>
@@ -87,7 +90,7 @@ export default async function CommunicationsPage({
           {channels.map((item) => (
             <li
               key={item.channel}
-              className="rounded-2xl border border-slate-200 p-3 text-sm"
+              className="rounded-2xl border border-line p-3 text-sm"
             >
               <p className="font-medium">
                 {communicationChannelLabel(item.channel)}
@@ -106,31 +109,38 @@ export default async function CommunicationsPage({
         </p>
       </section>
 
-      <section className="rounded-3xl bg-white p-5 shadow-sm">
-        <h3 className="text-lg font-semibold">Histórico</h3>
+      <section className="card">
+        <h3 className="text-lg font-bold">Histórico</h3>
+        {failed > 0 ? (
+          <Banner tone="warning" className="mt-3" title="Há mensagens que não chegaram ao cliente">
+            {failed === 1 ? "1 mensagem precisa" : `${failed} mensagens precisam`} de envio manual.
+          </Banner>
+        ) : null}
         <ListFilter
           basePath="/comunicacoes"
           value={q}
           placeholder="Filtrar por cliente, destinatário, texto, canal, evento, data ou estado"
         />
-        <ul className="mt-3 divide-y divide-slate-100">
-          {messages.length === 0 ? (
-            <li className="py-3 text-sm text-slate-600">
+        {messages.length === 0 ? (
+          <div className="mt-4">
+            <EmptyState>
               {q?.trim()
                 ? "Nenhuma comunicação corresponde ao filtro."
                 : "Ainda não há comunicações nesta oficina."}
-            </li>
-          ) : (
-            messages.map((message) => {
+            </EmptyState>
+          </div>
+        ) : (
+          <ul className="mt-3 divide-y divide-line">
+            {messages.map((message) => {
+              const notSent = needsManualSend(message.status);
               const manualLink =
-                canWrite &&
-                message.channel === "whatsapp" &&
-                (message.status === "blocked" || message.status === "failed")
+                canWrite && notSent && message.channel === "whatsapp"
                   ? whatsappLink(message.recipient, message.body)
                   : null;
+              const canRetry = canWrite && notSent && availableChannels.has(message.channel);
               return (
                 <li key={message.id} className="space-y-2 py-4">
-                  <p className="font-medium">
+                  <p className="font-semibold">
                     {communicationEventLabel(message.event_key)} ·{" "}
                     {communicationChannelLabel(message.channel)}
                   </p>
@@ -143,41 +153,40 @@ export default async function CommunicationsPage({
                   <p className="whitespace-pre-wrap text-sm text-slate-700">
                     {message.body}
                   </p>
-                  {message.error ? (
-                    <p className="text-sm text-amber-800">
-                      {manualLink && message.error.includes("fornecedor")
-                        ? "Ainda não foi enviada. Abra no WhatsApp e marque-a como enviada."
-                        : message.error}
-                    </p>
+                  {notSent ? (
+                    <Banner
+                      tone="warning"
+                      title={
+                        message.status === "failed"
+                          ? "O envio automático falhou"
+                          : "O envio automático não foi possível"
+                      }
+                    >
+                      {message.error ? <p>{message.error}</p> : null}
+                      {manualLink || canRetry ? (
+                        <div className="mt-2 flex flex-wrap items-start gap-2">
+                          {manualLink ? (
+                            <OpenWhatsappActions messageId={message.id} link={manualLink} />
+                          ) : null}
+                          {canRetry ? <RetryCommunicationForm messageId={message.id} /> : null}
+                        </div>
+                      ) : null}
+                    </Banner>
+                  ) : message.status === "retrying" ? (
+                    <Banner tone="info">
+                      O envio falhou e vai repetir-se sozinho. Não é preciso fazer nada.
+                    </Banner>
                   ) : null}
                   {message.external_id ? (
                     <p className="text-sm text-slate-600">
                       Identificador externo: {message.external_id}
                     </p>
                   ) : null}
-                  {manualLink ? (
-                    <OpenWhatsappActions
-                      messageId={message.id}
-                      link={manualLink}
-                    />
-                  ) : null}
-                  {canWrite &&
-                  availableChannels.has(message.channel) &&
-                  canManuallySendCommunication(message.status) ? (
-                    <RetryCommunicationForm
-                      messageId={message.id}
-                      label={
-                        message.status === "blocked"
-                          ? "Enviar manualmente"
-                          : "Reenviar"
-                      }
-                    />
-                  ) : null}
                 </li>
               );
-            })
-          )}
-        </ul>
+            })}
+          </ul>
+        )}
       </section>
     </div>
   );

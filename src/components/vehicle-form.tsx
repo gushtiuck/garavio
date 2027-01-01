@@ -1,4 +1,7 @@
 import { ActionForm, Field, TextArea } from "@/components/action-form";
+import { ComboSelect } from "@/components/combo-field";
+import { DuplicateGuard } from "@/components/duplicate-guard";
+import { MoreFields } from "@/components/more-fields";
 import {
   createVehicleAction,
   updateVehicleAction,
@@ -38,6 +41,8 @@ export function VehicleForm({
       submitLabel={vehicle ? "Guardar veículo" : "Criar veículo"}
       returnTo="/veiculos"
       record={vehicle ?? fromPhoto ?? fromCapture}
+      draft={`viatura:${vehicle?.id ?? fromPhoto?.identificationId ?? fromCapture?.captureId ?? "nova"}`}
+      doneMessage={vehicle ? "Veículo guardado." : "Veículo criado."}
     >
       {vehicle ? <input type="hidden" name="id" value={vehicle.id} /> : null}
       {fromPhoto ? (
@@ -50,59 +55,27 @@ export function VehicleForm({
       {fromCapture ? (
         <input type="hidden" name="captureId" value={fromCapture.captureId} />
       ) : null}
-      <Field
-        label="Matrícula"
-        name="plate"
-        defaultValue={vehicle?.plate ?? fromPhoto?.plate ?? read?.plate}
-        required
-      />
-      <Field label="VIN" name="vin" defaultValue={vehicle?.vin ?? fromPhoto?.vin ?? read?.vin} />
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid gap-3 sm:grid-cols-3">
+        <Field
+          label="Matrícula"
+          name="plate"
+          mask="plate"
+          defaultValue={vehicle?.plate ?? fromPhoto?.plate ?? read?.plate}
+          required
+        />
         <Field label="Marca" name="brand" defaultValue={vehicle?.brand ?? fromPhoto?.brand ?? read?.brand} />
         <Field label="Modelo" name="model" defaultValue={vehicle?.model ?? read?.model} />
-        <Field label="Versão" name="version" defaultValue={vehicle?.version} />
-        <Field
-          label="Motorização"
-          name="engine"
-          defaultValue={vehicle?.engine}
-        />
-        <Field
-          label="Código do motor"
-          name="engineCode"
-          defaultValue={vehicle?.engine_code}
-        />
-        <Field label="Combustível" name="fuel" defaultValue={vehicle?.fuel ?? read?.fuel} />
-        <Field
-          label="Cilindrada"
-          name="displacementCc"
-          type="number"
-          defaultValue={vehicle?.displacement_cc}
-        />
-        <Field
-          label="Potência (kW)"
-          name="powerKw"
-          type="number"
-          defaultValue={vehicle?.power_kw}
-        />
-        <Field
-          label="Ano"
-          name="year"
-          type="number"
-          defaultValue={vehicle?.year ?? read?.year}
-        />
-        <Field
-          label="Primeira matrícula"
-          name="firstRegistrationDate"
-          type="date"
-          defaultValue={
-            vehicle?.first_registration_date
-              ? toIsoDate(vehicle.first_registration_date)
-              : ""
-          }
-        />
-        <Field label="Caixa" name="gearbox" defaultValue={vehicle?.gearbox} />
-        <Field label="Carroçaria" name="body" defaultValue={vehicle?.body} />
-        <Field label="Cor" name="color" defaultValue={vehicle?.color ?? fromPhoto?.color} />
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        {!vehicle ? (
+          <ComboSelect
+            label="Proprietário"
+            name="customerId"
+            placeholder="Nome do cliente"
+            defaultValue={fromCapture?.customerId}
+            options={customers.map((customer) => ({ id: customer.id, title: customer.name }))}
+          />
+        ) : null}
         <Field
           label="Quilometragem"
           name="mileage"
@@ -110,28 +83,54 @@ export function VehicleForm({
           defaultValue={vehicle?.mileage ?? read?.mileage}
         />
       </div>
-      {!vehicle ? (
-        <label className="block text-sm font-medium text-slate-700">
-          Proprietário
-          <select
-            name="customerId"
-            className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5"
-            defaultValue={fromCapture?.customerId ?? ""}
-          >
-            <option value="">Sem proprietário</option>
-            {customers.map((customer) => (
-              <option key={customer.id} value={customer.id}>
-                {customer.name}
-              </option>
-            ))}
-          </select>
-        </label>
-      ) : null}
-      <TextArea
-        label="Observações"
-        name="notes"
-        defaultValue={vehicle?.notes}
-      />
+      <DuplicateGuard kind="viatura" exceptId={vehicle?.id} />
+      <MoreFields
+        label="Dados técnicos"
+        hint="VIN, motor, combustível, cor"
+        open={Boolean(fromPhoto?.vin || fromPhoto?.color || read?.vin || read?.year || read?.fuel)}
+      >
+        <Field label="VIN" name="vin" defaultValue={vehicle?.vin ?? fromPhoto?.vin ?? read?.vin} />
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="Versão" name="version" defaultValue={vehicle?.version} />
+          <Field
+            label="Ano"
+            name="year"
+            type="number"
+            defaultValue={vehicle?.year ?? read?.year}
+          />
+          <Field label="Combustível" name="fuel" defaultValue={vehicle?.fuel ?? read?.fuel} />
+          <Field label="Cor" name="color" defaultValue={vehicle?.color ?? fromPhoto?.color} />
+          <Field label="Motorização" name="engine" defaultValue={vehicle?.engine} />
+          <Field label="Código do motor" name="engineCode" defaultValue={vehicle?.engine_code} />
+          <Field
+            label="Cilindrada"
+            name="displacementCc"
+            type="number"
+            defaultValue={vehicle?.displacement_cc}
+          />
+          <Field
+            label="Potência (kW)"
+            name="powerKw"
+            type="number"
+            defaultValue={vehicle?.power_kw}
+          />
+          <Field
+            label="Primeira matrícula"
+            name="firstRegistrationDate"
+            type="date"
+            defaultValue={
+              vehicle?.first_registration_date
+                ? toIsoDate(vehicle.first_registration_date)
+                : ""
+            }
+          />
+          <Field label="Caixa" name="gearbox" defaultValue={vehicle?.gearbox} />
+          <Field label="Carroçaria" name="body" defaultValue={vehicle?.body} />
+        </div>
+      </MoreFields>
+      <MoreFields label="Observações" open={Boolean(vehicle?.notes)}>
+        <TextArea label="Observações" name="notes" defaultValue={vehicle?.notes} />
+      </MoreFields>
     </ActionForm>
   );
 }

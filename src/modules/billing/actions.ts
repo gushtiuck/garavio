@@ -9,7 +9,10 @@ import {
   retryBillingDocument,
   validateWorkOrderForBilling,
 } from "@/modules/billing/service";
-import { resolveIntegrationError } from "@/modules/billing/repo";
+import {
+  getBillingDocumentByWorkOrder,
+  resolveIntegrationError,
+} from "@/modules/billing/repo";
 
 function refreshBilling(workOrderId?: string) {
   revalidatePath("/faturacao");
@@ -41,6 +44,66 @@ export async function validateWorkOrderBillingAction(formData: FormData) {
   });
   refreshBilling(workOrderId);
   return { ok: true };
+}
+
+/** Valida a folha, se ainda faltar, e pede a fatura ao software externo. */
+export async function convertWorkOrderToInvoiceAction(formData: FormData) {
+  const context = await requirePermission(PERMISSIONS.BILLING_WRITE);
+  const workOrderId = String(formData.get("workOrderId") ?? "");
+  const validated = await validateWorkOrderForBilling(
+    context,
+    workOrderId,
+    context.userId,
+  );
+  if ("error" in validated) {
+    return validated;
+  }
+  if (!validated.alreadyValidated) {
+    await writeAuditLog({
+      tenantId: context.tenantId,
+      workshopId: context.workshopId,
+      userId: context.userId,
+      action: "billing.validate",
+      entity: "work_order",
+      entityId: workOrderId,
+    });
+  }
+
+  const existing = await getBillingDocumentByWorkOrder(context, workOrderId);
+  const result =
+    existing && (existing.status === "falhada" || existing.status === "indisponivel")
+      ? await retryBillingDocument(context, existing.id)
+      : await requestWorkOrderBilling(context, {
+          workOrderId,
+          requestedBy: context.userId,
+        });
+  if ("error" in result) {
+    refreshBilling(workOrderId);
+    return result;
+  }
+  await writeAuditLog({
+    tenantId: context.tenantId,
+    workshopId: context.workshopId,
+    userId: context.userId,
+    action: result.duplicated ? "billing.request.duplicate" : "billing.request",
+    entity: "work_order",
+    entityId: workOrderId,
+  });
+  refreshBilling(workOrderId);
+  if (result.document?.status === "emitida") {
+    return { ok: true, message: "Fatura emitida." };
+  }
+  if (result.document?.status === "indisponivel" || result.document?.status === "falhada") {
+    return {
+      error:
+        result.document.error ??
+        "A faturação externa não está disponível.",
+    };
+  }
+  if (result.duplicated) {
+    return { ok: true, message: "O pedido de faturação já tinha sido enviado." };
+  }
+  return { ok: true, message: "Pedido de faturação enviado." };
 }
 
 export async function requestWorkOrderBillingAction(formData: FormData) {

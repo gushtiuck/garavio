@@ -45,6 +45,8 @@ export type WorkOrderRecord = {
 export type WorkOrderListItem = WorkOrderRecord & {
   customer_name: string;
   plate: string;
+  billing_document_id?: string | null;
+  billing_status?: string | null;
 };
 
 export type WorkOrderServiceRecord = {
@@ -155,7 +157,11 @@ export async function listOpenWorkOrders(context: {
 export async function searchWorkOrders(
   context: SessionContext,
   query?: string,
-  options: { onlyValidated?: boolean } = {},
+  options: {
+    onlyValidated?: boolean;
+    billing?: "unbilled" | "billed";
+    status?: string;
+  } = {},
 ) {
   const db = await withWorkshopSchema(context);
   const search = searchCondition(query, {
@@ -181,17 +187,41 @@ export async function searchWorkOrders(
     ],
     words: [labelSql("w.status", WORK_ORDER_STATUSES)],
   });
+  const values = [...search.values];
+  const status = WORK_ORDER_STATUSES.some((item) => item.value === options.status)
+    ? options.status
+    : undefined;
+  if (status) values.push(status);
   return db.query<WorkOrderListItem>(
-    `SELECT w.*, c.name AS customer_name, v.plate
+    `SELECT w.*, c.name AS customer_name, v.plate,
+            d.id AS billing_document_id, d.status AS billing_status
      FROM ${db.table("work_orders")} w
      JOIN ${db.table("customers")} c ON c.id = w.customer_id
      JOIN ${db.table("vehicles")} v ON v.id = w.vehicle_id
      LEFT JOIN ${db.table("mechanics")} m ON m.id = w.mechanic_id
+     LEFT JOIN ${db.table("billing_documents")} d ON d.work_order_id = w.id
      WHERE ${search.sql}
        ${options.onlyValidated ? "AND w.status = 'concluida' AND w.billing_validated_at IS NOT NULL" : ""}
+       ${
+         options.billing === "billed"
+           ? `AND (w.billing_validated_at IS NOT NULL OR EXISTS (
+                SELECT 1 FROM ${db.table("billing_documents")} billed
+                WHERE billed.work_order_id = w.id AND billed.status = 'emitida'
+              ))`
+           : ""
+       }
+       ${
+         options.billing === "unbilled"
+           ? `AND w.billing_validated_at IS NULL AND NOT EXISTS (
+                SELECT 1 FROM ${db.table("billing_documents")} billed
+                WHERE billed.work_order_id = w.id AND billed.status = 'emitida'
+              )`
+           : ""
+       }
+       ${status ? `AND w.status = $${values.length}` : ""}
      ORDER BY w.created_at DESC
      LIMIT ${LIST_CAP}`,
-    ...search.values,
+    ...values,
   );
 }
 

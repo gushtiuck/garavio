@@ -36,6 +36,11 @@ export function canManuallySendCommunication(status: string) {
   return status === "failed" || status === "blocked" || status === "retrying";
 }
 
+/** O automático já desistiu: só aqui faz sentido pedir a alguém que envie à mão. */
+export function needsManualSend(status: string) {
+  return status === "failed" || status === "blocked";
+}
+
 export type CommunicationChannel = (typeof COMMUNICATION_CHANNELS)[number]["value"];
 export type CommunicationPurpose = (typeof COMMUNICATION_PURPOSES)[number]["value"];
 export type CommunicationEvent = (typeof COMMUNICATION_EVENTS)[number]["value"];

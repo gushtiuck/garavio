@@ -1,5 +1,7 @@
 "use client";
 
+import { SubmitButton } from "@/components/submit-button";
+import { Banner } from "@/components/ui";
 import { useState } from "react";
 import { loginTvAction } from "@/modules/tv/actions";
 
@@ -16,21 +18,18 @@ export function TvLoginForm() {
         }
       }}
     >
-      <label className="block text-sm font-medium text-slate-700">
+      <label className="label">
         Código do dispositivo
         <input
           name="token"
           required
-          className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5"
+          className="field mt-1"
         />
       </label>
-      <button
-        type="submit"
-        className="w-full rounded-xl bg-brand-navy px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-teal"
-      >
+      <SubmitButton pendingLabel="A ligar..." className="btn btn-primary w-full">
         Ligar televisão
-      </button>
-      {error ? <p className="text-sm text-rose-700">{error}</p> : null}
+      </SubmitButton>
+      {error ? <Banner tone="error">{error}</Banner> : null}
     </form>
   );
 }

@@ -91,7 +91,7 @@ export function ListFilter({
         aria-label="Filtrar a lista"
         aria-busy={pending}
         autoComplete="off"
-        className="w-full rounded-xl border border-slate-300 px-3 py-2.5"
+        className="field"
       />
       {text ? (
         <button
@@ -100,7 +100,7 @@ export function ListFilter({
             setText("");
             apply("");
           }}
-          className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
+          className="btn btn-secondary"
         >
           Limpar
         </button>

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { RetryBillingForm } from "@/components/billing-actions";
+import { Banner } from "@/components/ui";
 import { ListFilter } from "@/components/list-filter";
 import { billingStatusLabel } from "@/lib/billing";
 import { formatEuros } from "@/lib/money";
@@ -28,7 +29,7 @@ export default async function BillingPage({
   const context = await requireSessionContext();
   if (!hasPermission(context.permissions, PERMISSIONS.BILLING_READ)) {
     return (
-      <p className="rounded-2xl bg-white p-5 text-sm text-slate-600 shadow-sm">
+      <p className="card text-sm text-slate-600">
         Não tem permissão para consultar a faturação.
       </p>
     );
@@ -44,8 +45,8 @@ export default async function BillingPage({
 
   return (
     <div className="space-y-4">
-      <section className="rounded-3xl bg-white p-5 shadow-sm">
-        <h2 className="text-xl font-semibold">Faturação</h2>
+      <section className="card">
+        <h2 className="text-xl font-bold">Faturação</h2>
         <p className="mt-2 text-sm text-slate-600">
           A aplicação não emite documentos fiscais. Os pedidos seguem para o
           software externo quando existir fornecedor contratado.
@@ -62,9 +63,9 @@ export default async function BillingPage({
         />
       </section>
 
-      <section className="rounded-3xl bg-white p-5 shadow-sm">
-        <h3 className="text-lg font-semibold">Folhas validadas</h3>
-        <ul className="mt-3 divide-y divide-slate-100">
+      <section className="card">
+        <h3 className="text-lg font-bold">Folhas validadas</h3>
+        <ul className="mt-3 divide-y divide-line">
           {ready.length === 0 ? (
             <li className="py-2 text-sm text-slate-600">
               {q?.trim()
@@ -87,9 +88,9 @@ export default async function BillingPage({
         </ul>
       </section>
 
-      <section className="rounded-3xl bg-white p-5 shadow-sm">
-        <h3 className="text-lg font-semibold">Pedidos</h3>
-        <ul className="mt-3 divide-y divide-slate-100">
+      <section className="card">
+        <h3 className="text-lg font-bold">Pedidos</h3>
+        <ul className="mt-3 divide-y divide-line">
           {documents.length === 0 ? (
             <li className="py-2 text-sm text-slate-600">
               {q?.trim()
@@ -122,7 +123,9 @@ export default async function BillingPage({
                   </p>
                 ) : null}
                 {document.error ? (
-                  <p className="text-amber-800">{document.error}</p>
+                  <Banner tone="warning" title="O pedido automático falhou">
+                    {document.error}
+                  </Banner>
                 ) : null}
                 {canWrite && document.status !== "emitida" ? (
                   <RetryBillingForm documentId={document.id} />

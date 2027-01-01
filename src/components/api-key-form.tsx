@@ -1,6 +1,9 @@
 "use client";
 
 import { useState } from "react";
+import { ActionForm } from "@/components/action-form";
+import { SubmitButton } from "@/components/submit-button";
+import { Banner } from "@/components/ui";
 import { createApiKeyAction, revokeApiKeyAction } from "@/modules/integrations/actions";
 
 export function CreateApiKeyForm() {
@@ -12,53 +15,40 @@ export function CreateApiKeyForm() {
       className="space-y-3"
       action={async (formData) => {
         const result = await createApiKeyAction(formData);
-        if (result.error) {
-          setError(result.error);
-          setToken(null);
-          return;
-        }
-        setError(null);
-        setToken(result.token ?? null);
+        setError(result.error ?? null);
+        setToken(result.error ? null : (result.token ?? null));
       }}
     >
-      <label className="block space-y-1 text-sm">
-        <span>Nome da chave</span>
-        <input
-          name="name"
-          required
-          className="w-full rounded-xl border border-slate-200 px-3 py-2"
-        />
+      <label className="label">
+        Nome da chave
+        <input name="name" required className="field mt-1" />
       </label>
-      <button
-        type="submit"
-        className="rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white"
-      >
-        Criar chave
-      </button>
-      {error ? <p className="text-sm text-red-700">{error}</p> : null}
+      <SubmitButton pendingLabel="A criar...">Criar chave</SubmitButton>
+      {error ? <Banner tone="error">{error}</Banner> : null}
       {token ? (
-        <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
-          Guarde esta chave agora. Ela não volta a ser mostrada: {token}
-        </p>
+        <Banner tone="warning" title="Copie a chave agora: não volta a ser mostrada.">
+          <span className="font-mono break-all">{token}</span>
+        </Banner>
       ) : null}
     </form>
   );
 }
 
 export function RevokeApiKeyForm({ apiKeyId }: { apiKeyId: string }) {
-  const [error, setError] = useState<string | null>(null);
   return (
-    <form
-      action={async (formData) => {
-        const result = await revokeApiKeyAction(formData);
-        setError(result.error ?? null);
+    <ActionForm
+      action={revokeApiKeyAction}
+      submitLabel="Revogar"
+      look="danger"
+      confirm={{
+        title: "Revogar esta chave?",
+        question: "Os sistemas que a usam deixam logo de ter acesso. Não se pode desfazer.",
+        confirmLabel: "Revogar",
+        danger: true,
       }}
+      doneMessage="Chave revogada."
     >
       <input type="hidden" name="id" value={apiKeyId} />
-      <button type="submit" className="text-sm font-medium text-red-700">
-        Revogar
-      </button>
-      {error ? <p className="text-sm text-red-700">{error}</p> : null}
-    </form>
+    </ActionForm>
   );
 }

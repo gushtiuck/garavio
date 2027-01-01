@@ -23,7 +23,7 @@ function SecretField({
   hasValue: boolean;
 }) {
   return (
-    <label className="block text-sm font-medium text-slate-700">
+    <label className="label">
       {label}
       <input
         name={name}
@@ -32,7 +32,7 @@ function SecretField({
         placeholder={
           hasValue ? "Guardada. Preencha só para a substituir." : ""
         }
-        className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-base"
+        className="field mt-1"
       />
     </label>
   );
@@ -70,12 +70,12 @@ export function SmtpSettingsForm({
             required
           />
         </div>
-        <label className="block text-sm font-medium text-slate-700">
+        <label className="label">
           Segurança
           <select
             name="security"
             defaultValue={values.security}
-            className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-base"
+            className="field mt-1"
           >
             <option value="starttls">STARTTLS (porta 587)</option>
             <option value="ssl">SSL/TLS (porta 465)</option>
@@ -133,7 +133,7 @@ export function WebhookSettingsForm({
 }) {
   return (
     <div className="space-y-6">
-      <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-700">
+      <div className="rounded-2xl border border-line bg-slate-50 p-4 text-sm text-slate-700">
         <p>
           URL de receção: <span className="font-medium">{values.inboundUrl}</span>
         </p>
@@ -202,13 +202,13 @@ export function BillingSettingsForm({
         action={saveBillingSettingsAction}
         submitLabel="Guardar faturação"
       >
-        <label className="block text-sm font-medium text-slate-700">
+        <label className="label">
           Software de faturação
           <select
             name="provider"
             value={provider}
             onChange={(event) => setProvider(event.target.value)}
-            className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-base"
+            className="field mt-1"
           >
             <option value="nenhum">Nenhum (envio indisponível)</option>
             <option value="moloni">Moloni</option>

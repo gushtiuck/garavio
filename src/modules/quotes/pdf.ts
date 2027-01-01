@@ -34,6 +34,7 @@ function lineDetails(line: QuoteLineRecord) {
 
 export async function buildQuotePdf(input: {
   workshop: QuotePdfWorkshop;
+  logo?: Buffer | null;
   quote: QuoteRecord;
   customerName: string;
   customerNif: string | null;
@@ -45,6 +46,7 @@ export async function buildQuotePdf(input: {
   const vehicle = [input.plate, input.vehicleLabel].filter(Boolean).join(" · ");
   return buildWorkshopDocumentPdf({
     workshop: input.workshop,
+    logo: input.logo,
     title: "Orçamento",
     infoTitle: `Orçamento ${quote.number}`,
     statusLabel: quoteStatusLabel(quote.status),

@@ -21,7 +21,7 @@ const PLACES = {
   },
 } as const;
 
-/** Logotipo da empresa; enquanto não houver um carregado, o da Garavio. */
+/** Logótipo da empresa; enquanto não houver um carregado, o da Garavio. */
 export function BrandLogo({
   place,
   logoUrl,
@@ -34,7 +34,7 @@ export function BrandLogo({
       // eslint-disable-next-line @next/next/no-img-element
       <img
         src={logoUrl}
-        alt="Logotipo da oficina"
+        alt="Logótipo da oficina"
         className={PLACES[place].own}
       />
     );

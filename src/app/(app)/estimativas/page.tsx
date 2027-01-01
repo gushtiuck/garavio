@@ -25,7 +25,7 @@ export default async function EstimatesPage({
   const context = await requireSessionContext();
   if (!hasPermission(context.permissions, PERMISSIONS.ESTIMATES_READ)) {
     return (
-      <p className="rounded-2xl bg-white p-5 text-sm text-slate-600 shadow-sm">
+      <p className="card text-sm text-slate-600">
         Não tem permissão para consultar estimativas.
       </p>
     );
@@ -40,8 +40,8 @@ export default async function EstimatesPage({
 
   return (
     <div className="space-y-4">
-      <section className="rounded-3xl bg-white p-5 shadow-sm">
-        <h2 className="text-xl font-semibold">Estimativas</h2>
+      <section className="card">
+        <h2 className="text-xl font-bold">Estimativas</h2>
         <p className="mt-1 text-sm text-slate-600">
           O tempo e o preço são sugeridos a partir de folhas concluídas. Os valores
           sugeridos podem ser alterados pelo operador e o catálogo não é atualizado
@@ -57,8 +57,8 @@ export default async function EstimatesPage({
         </div>
       </section>
 
-      <section className="rounded-3xl bg-white p-5 shadow-sm">
-        <h3 className="text-lg font-semibold">Histórico</h3>
+      <section className="card">
+        <h3 className="text-lg font-bold">Histórico</h3>
         <ListFilter
           basePath="/estimativas"
           value={q}
@@ -66,9 +66,9 @@ export default async function EstimatesPage({
         />
       </section>
 
-      <section className="rounded-3xl bg-white p-5 shadow-sm">
-        <h3 className="text-lg font-semibold">Histórico de sugestões de tempo</h3>
-        <ul className="mt-3 divide-y divide-slate-100">
+      <section className="card">
+        <h3 className="text-lg font-bold">Histórico de sugestões de tempo</h3>
+        <ul className="mt-3 divide-y divide-line">
           {history.timeRows.length === 0 ? (
             <li className="py-2 text-sm text-slate-600">
               {q?.trim()
@@ -89,9 +89,9 @@ export default async function EstimatesPage({
         </ul>
       </section>
 
-      <section className="rounded-3xl bg-white p-5 shadow-sm">
-        <h3 className="text-lg font-semibold">Histórico de sugestões de preço</h3>
-        <ul className="mt-3 divide-y divide-slate-100">
+      <section className="card">
+        <h3 className="text-lg font-bold">Histórico de sugestões de preço</h3>
+        <ul className="mt-3 divide-y divide-line">
           {history.priceRows.length === 0 ? (
             <li className="py-2 text-sm text-slate-600">
               {q?.trim()

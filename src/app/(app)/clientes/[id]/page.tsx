@@ -28,7 +28,7 @@ export default async function CustomerDetailPage({
   const context = await requireSessionContext();
   if (!hasPermission(context.permissions, PERMISSIONS.CUSTOMERS_READ)) {
     return (
-      <p className="rounded-2xl bg-white p-5 text-sm text-slate-600 shadow-sm">
+      <p className="card text-sm text-slate-600">
         Não tem permissão para consultar clientes.
       </p>
     );
@@ -38,7 +38,7 @@ export default async function CustomerDetailPage({
   const customer = await getCustomer(context, id);
   if (!customer) {
     return (
-      <p className="rounded-2xl bg-white p-5 text-sm text-slate-600 shadow-sm">
+      <p className="card text-sm text-slate-600">
         Cliente não encontrado.
       </p>
     );
@@ -62,9 +62,9 @@ export default async function CustomerDetailPage({
   const canRepairs = tabs.some((item) => item.id === "reparacoes");
 
   return (
-    <section className="rounded-3xl bg-white p-5 shadow-sm">
+    <section className="card">
       <div className="mb-4 flex items-start justify-between gap-3">
-        <h2 className="text-xl font-semibold">{customer.name}</h2>
+        <h2 className="text-xl font-bold">{customer.name}</h2>
         <BackToList href="/clientes" />
       </div>
       <TabSheet
@@ -81,7 +81,7 @@ export default async function CustomerDetailPage({
             </p>
           ),
           viaturas: (
-            <ul className="divide-y divide-slate-100">
+            <ul className="divide-y divide-line">
               {vehicles.length === 0 ? (
                 <li className="py-3 text-sm text-slate-600">Sem veículos associados.</li>
               ) : (
@@ -125,7 +125,7 @@ export default async function CustomerDetailPage({
               </p>
             ),
           comunicacoes: (
-            <ul className="divide-y divide-slate-100">
+            <ul className="divide-y divide-line">
               {communications.length === 0 ? (
                 <li className="py-3 text-sm text-slate-600">
                   Ainda não há comunicações com este cliente.

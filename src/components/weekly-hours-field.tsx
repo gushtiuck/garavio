@@ -78,7 +78,7 @@ export function WeeklyHoursField({ hours }: { hours: WeeklyHours }) {
           ),
         )}
       />
-      <div className="mt-3 divide-y divide-slate-100 rounded-2xl border border-slate-200 px-4">
+      <div className="mt-3 divide-y divide-line rounded-2xl border border-line px-4">
         {WEEKDAYS.map(({ value, label }) => {
           const day = days[value];
           const closed = !day.manha.open && !day.tarde.open;
@@ -128,7 +128,7 @@ export function WeeklyHoursField({ hours }: { hours: WeeklyHours }) {
                               start: event.target.value,
                             })
                           }
-                          className="min-w-0 flex-1 rounded-xl border border-slate-300 px-2 py-2 text-base text-slate-900 sm:flex-none sm:px-3"
+                          className="field min-w-0 flex-1 sm:flex-none sm:px-3 w-auto"
                         />
                         às
                         <input
@@ -141,11 +141,11 @@ export function WeeklyHoursField({ hours }: { hours: WeeklyHours }) {
                               end: event.target.value,
                             })
                           }
-                          className="min-w-0 flex-1 rounded-xl border border-slate-300 px-2 py-2 text-base text-slate-900 sm:flex-none sm:px-3"
+                          className="field min-w-0 flex-1 sm:flex-none sm:px-3 w-auto"
                         />
                       </div>
                     ) : (
-                      <span className="text-sm text-slate-500">Fechado</span>
+                      <span className="text-sm text-slate-600">Fechado</span>
                     )}
                   </div>
                 );
@@ -157,7 +157,7 @@ export function WeeklyHoursField({ hours }: { hours: WeeklyHours }) {
       <button
         type="button"
         onClick={copyMonday}
-        className="mt-3 rounded-xl border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700"
+        className="btn btn-secondary mt-3"
       >
         Copiar segunda para terça a sexta
       </button>

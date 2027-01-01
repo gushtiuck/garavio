@@ -1,3 +1,4 @@
+import { Banner } from "@/components/ui";
 import {
   BillingSettingsForm,
   SmtpSettingsForm,
@@ -51,8 +52,8 @@ export async function IntegrationsPanel({
     : false;
 
   return (
-    <section className="rounded-3xl bg-white p-5 shadow-sm">
-      <h2 className="text-xl font-semibold">Integrações</h2>
+    <section className="card">
+      <h2 className="text-xl font-bold">Integrações</h2>
       <p className="mt-2 mb-4 text-sm text-slate-600">
         Cada interligação tem o seu formulário. Os segredos ficam no servidor e
         nunca voltam a aparecer em claro.
@@ -77,13 +78,9 @@ export async function IntegrationsPanel({
 
 function StatusLine({ ok, text }: { ok: boolean; text: string }) {
   return (
-    <p
-      className={`mb-4 rounded-2xl px-3 py-2 text-sm ${
-        ok ? "bg-emerald-50 text-emerald-800" : "bg-amber-50 text-amber-900"
-      }`}
-    >
+    <Banner tone={ok ? "success" : "warning"} className="mb-4">
       {text}
-    </p>
+    </Banner>
   );
 }
 
@@ -98,7 +95,7 @@ async function GeminiPanel({
   const keySet = isGeminiKeySet();
   return (
     <div>
-      <h3 className="mb-2 text-lg font-semibold">IA / Google Gemini</h3>
+      <h3 className="mb-2 text-lg font-bold">IA / Google Gemini</h3>
       <p className="mb-4 text-sm text-slate-600">
         Lê matrículas, VIN, DUA e folhas de obra na Captura inteligente. O
         operador confirma sempre os dados antes de gravar.
@@ -113,7 +110,7 @@ async function GeminiPanel({
               : "A chave está definida no servidor, mas a leitura está desligada nesta oficina."
         }
       />
-      <p className="mb-4 rounded-2xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-700">
+      <p className="mb-4 rounded-2xl border border-line bg-slate-50 p-4 text-sm text-slate-700">
         Com a leitura ativa, a fotografia ou o PDF, que pode ter nome, NIF e
         morada do cliente, é enviado para a Google. Use um projeto com faturação
         ativa e confirme o enquadramento no RGPD antes de ativar.
@@ -150,7 +147,7 @@ function SubtabBody({
   if (current === "email") {
     return (
       <div>
-        <h3 className="mb-2 text-lg font-semibold">Email / SMTP</h3>
+        <h3 className="mb-2 text-lg font-bold">Email / SMTP</h3>
         <p className="mb-4 text-sm text-slate-600">
           Estes dados servem o envio de comunicações por email.
         </p>
@@ -181,7 +178,7 @@ function SubtabBody({
   if (current === "webhooks") {
     return (
       <div>
-        <h3 className="mb-2 text-lg font-semibold">Webhooks</h3>
+        <h3 className="mb-2 text-lg font-bold">Webhooks</h3>
         <p className="mb-4 text-sm text-slate-600">
           O software externo pode confirmar a fatura neste endereço. O Garavio
           também pode avisar outro sistema quando a fatura fica emitida.
@@ -209,7 +206,7 @@ function SubtabBody({
   if (current === "faturacao") {
     return (
       <div>
-        <h3 className="mb-2 text-lg font-semibold">Faturação</h3>
+        <h3 className="mb-2 text-lg font-bold">Faturação</h3>
         <p className="mb-4 text-sm text-slate-600">
           O Garavio liga-se ao software externo, envia os dados da folha e
           recebe o número da fatura e o PDF. A aplicação não emite documentos
@@ -255,7 +252,7 @@ function SubtabBody({
   if (current === "whatsapp") {
     return (
       <div>
-        <h3 className="mb-2 text-lg font-semibold">WhatsApp</h3>
+        <h3 className="mb-2 text-lg font-bold">WhatsApp</h3>
         <p className="mb-4 text-sm text-slate-600">
           Só é preciso para o envio automático. Sem isto, pode abrir cada
           mensagem no WhatsApp a partir de Comunicações. Os três dados estão na{" "}
@@ -293,7 +290,7 @@ function SubtabBody({
   const channel = channels.find((item) => item.channel === current);
   return (
     <div>
-      <h3 className="mb-2 text-lg font-semibold">
+      <h3 className="mb-2 text-lg font-bold">
         {communicationChannelLabel(current)}
       </h3>
       <StatusLine

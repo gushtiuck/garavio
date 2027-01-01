@@ -53,6 +53,9 @@ import {
   type NavIconName,
   type NavItem,
 } from "@/lib/navigation";
+import { Toaster } from "@/components/toaster";
+import { UserScope } from "@/components/user-scope";
+import { clearAllDrafts } from "@/lib/form-draft";
 import { logoutAction } from "@/modules/identity/actions";
 
 const COLLAPSED_KEY = "garavio.sidebar.collapsed";
@@ -149,8 +152,8 @@ function itemClass(active: boolean, collapsed: boolean) {
       ? "h-10 w-full justify-center px-0"
       : "gap-3 px-3 py-2.5",
     active
-      ? "bg-[#CCFBF1] text-[#0D9488]"
-      : "text-[#1F2937] hover:bg-[#CCFBF1]/70",
+      ? "bg-brand-mint text-foreground"
+      : "text-foreground hover:bg-brand-mint/70",
   ].join(" ");
 }
 
@@ -159,6 +162,7 @@ export function AppFrame({
   logoUrl,
   workshopName,
   workshopId,
+  userId,
   workshops,
   children,
 }: {
@@ -166,6 +170,7 @@ export function AppFrame({
   logoUrl: string | null;
   workshopName: string;
   workshopId: string;
+  userId: string;
   workshops: { id: string; name: string }[];
   children: ReactNode;
 }) {
@@ -231,6 +236,20 @@ export function AppFrame({
     return () => window.removeEventListener("mousedown", onPointer);
   }, [flyoutGroupId]);
 
+  // Ctrl+Enter (ou Cmd+Enter) guarda em qualquer formulário, sem cada um o repetir.
+  useEffect(() => {
+    function onKey(event: globalThis.KeyboardEvent) {
+      if (event.key !== "Enter" || !(event.ctrlKey || event.metaKey) || event.repeat) return;
+      const form = (event.target as HTMLElement | null)?.closest?.("form");
+      const button = form?.querySelector<HTMLButtonElement>('button[type="submit"]:not(:disabled)');
+      if (!button) return;
+      event.preventDefault();
+      button.click();
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
   function persistCollapsed(next: boolean) {
     window.localStorage.setItem(COLLAPSED_KEY, next ? "1" : "0");
     emitSidebarChange();
@@ -261,10 +280,10 @@ export function AppFrame({
   const desktopCollapsed = collapsed;
 
   return (
-    <div className="min-h-full bg-[#F4FFFC] text-[#1F2937]">
+    <div className="min-h-full bg-background text-foreground">
       <div className="flex min-h-full w-full max-w-none">
         <aside
-          className={`sticky top-0 hidden h-screen shrink-0 border-r border-slate-200 bg-white md:flex md:flex-col ${
+          className={`sticky top-0 hidden h-screen shrink-0 border-r border-line bg-white md:flex md:flex-col ${
             desktopCollapsed ? "w-[4.75rem]" : "w-72"
           }`}
         >
@@ -287,12 +306,12 @@ export function AppFrame({
         </aside>
 
         <div className="flex min-w-0 flex-1 flex-col">
-          <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/95 backdrop-blur">
+          <header className="sticky top-0 z-20 border-b border-line bg-white/95 backdrop-blur">
             <div className="flex w-full max-w-none items-center justify-between gap-3 px-4 py-3">
               <div className="flex min-w-0 items-center gap-3">
                 <button
                   type="button"
-                  className="rounded-xl border border-slate-200 p-2 text-[#1F2937] md:hidden"
+                  className="rounded-xl border border-line p-2 text-foreground md:hidden"
                   aria-label="Abrir menu"
                   aria-expanded={mobileOpen}
                   aria-controls="garavio-mobile-drawer"
@@ -303,7 +322,7 @@ export function AppFrame({
                 <div className="md:hidden">
                   <BrandLogo place="header" logoUrl={logoUrl} />
                 </div>
-                <h1 className="truncate text-base font-semibold text-[#1F2937]">
+                <h1 className="truncate text-base font-bold text-foreground">
                   {workshopName}
                 </h1>
               </div>
@@ -312,10 +331,10 @@ export function AppFrame({
                   workshopId={workshopId}
                   workshops={workshops}
                 />
-                <form action={logoutAction}>
+                <form action={logoutAction} onSubmit={clearAllDrafts}>
                   <button
                     type="submit"
-                    className="rounded-full border border-[#0D9488]/40 px-3 py-2 text-sm font-medium text-[#1F2937] hover:bg-[#CCFBF1]"
+                    className="btn btn-secondary"
                   >
                     Sair
                   </button>
@@ -324,7 +343,11 @@ export function AppFrame({
             </div>
           </header>
 
-          <main className="w-full max-w-none flex-1 px-4 py-4">{children}</main>
+          <main className="w-full max-w-none flex-1 px-4 py-4">
+            <UserScope workshopId={workshopId} userId={userId}>
+              {children}
+            </UserScope>
+          </main>
         </div>
       </div>
 
@@ -332,18 +355,18 @@ export function AppFrame({
         <div className="fixed inset-0 z-40 md:hidden">
           <button
             type="button"
-            className="absolute inset-0 bg-[#1F2937]/40"
+            className="absolute inset-0 bg-foreground/40"
             aria-label="Fechar menu"
             onClick={() => setMobileOpen(false)}
           />
           <aside
             id="garavio-mobile-drawer"
-            className="absolute inset-y-0 left-0 flex w-[18.5rem] max-w-[86vw] flex-col border-r border-slate-200 bg-white shadow-xl"
+            className="absolute inset-y-0 left-0 flex w-[18.5rem] max-w-[86vw] flex-col border-r border-line bg-white"
           >
             <div className="flex items-center justify-end px-3 pt-3">
               <button
                 type="button"
-                className="rounded-xl border border-slate-200 p-2"
+                className="rounded-xl border border-line p-2"
                 aria-label="Fechar menu"
                 onClick={() => setMobileOpen(false)}
               >
@@ -369,6 +392,7 @@ export function AppFrame({
           </aside>
         </div>
       ) : null}
+      <Toaster />
     </div>
   );
 }
@@ -411,7 +435,7 @@ function SidebarBody({
   return (
     <>
       <div
-        className={`flex items-center justify-center border-b border-slate-200 ${
+        className={`flex items-center justify-center border-b border-line ${
           collapsed ? "h-16 px-2" : "px-3 py-4"
         }`}
       >
@@ -457,11 +481,11 @@ function SidebarBody({
       </nav>
 
       {onToggleCollapsed ? (
-        <div className="border-t border-slate-200 p-2">
+        <div className="border-t border-line p-2">
           <button
             type="button"
             onClick={onToggleCollapsed}
-            className={`flex items-center justify-center rounded-xl text-sm font-medium text-[#1F2937] hover:bg-[#CCFBF1] ${
+            className={`flex items-center justify-center rounded-xl text-sm font-medium text-foreground hover:bg-brand-mint ${
               collapsed ? "h-10 w-full" : "w-full gap-2 px-3 py-2"
             }`}
             aria-label={collapsed ? "Expandir barra lateral" : "Recolher barra lateral"}
@@ -560,7 +584,7 @@ function NavGroupSection({
   if (collapsed) {
     return (
       <div
-        className="relative mt-2 border-t border-slate-200 pt-2"
+        className="relative mt-2 border-t border-line pt-2"
         onMouseEnter={openFlyout}
         onMouseLeave={scheduleCloseFlyout}
       >
@@ -585,12 +609,12 @@ function NavGroupSection({
               <div
                 id={panelId}
                 ref={flyoutRef}
-                className="fixed z-50 w-56 rounded-2xl border border-slate-200 bg-white p-2 shadow-lg"
+                className="fixed z-50 w-56 rounded-2xl border border-line bg-white p-2 shadow-md"
                 style={{ top: flyoutPosition.top, left: flyoutPosition.left }}
                 onMouseEnter={openFlyout}
                 onMouseLeave={scheduleCloseFlyout}
               >
-                <p className="px-3 py-2 text-xs font-semibold uppercase tracking-wider text-slate-500">
+                <p className="px-3 py-2 text-xs font-semibold uppercase tracking-wider text-slate-600">
                   {group.label}
                 </p>
                 <div className="space-y-1">
@@ -613,7 +637,7 @@ function NavGroupSection({
   }
 
   return (
-    <div className="mt-2 border-t border-slate-200 pt-2">
+    <div className="mt-2 border-t border-line pt-2">
       <button
         type="button"
         className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-left"
@@ -622,11 +646,11 @@ function NavGroupSection({
         onClick={onToggle}
         onKeyDown={(event) => onGroupKey(event, group.id, false)}
       >
-        <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+        <span className="text-xs font-semibold uppercase tracking-wider text-slate-600">
           {group.label}
         </span>
         <ChevronDown
-          className={`h-4 w-4 text-slate-500 transition-transform ${expanded ? "rotate-180" : ""}`}
+          className={`h-4 w-4 text-slate-600 transition-transform ${expanded ? "rotate-180" : ""}`}
         />
       </button>
       <div id={panelId} hidden={!expanded} className="mt-1 space-y-1">
@@ -666,7 +690,7 @@ function NavLink({
       aria-current={active ? "page" : undefined}
       className={itemClass(active, collapsed)}
     >
-      <Icon className={`h-4 w-4 ${active ? "text-[#0D9488]" : "text-[#1F2937]"}`} />
+      <Icon className={`h-4 w-4 ${active ? "text-brand-teal" : "text-foreground"}`} />
       {collapsed ? null : item.label}
     </Link>
   );

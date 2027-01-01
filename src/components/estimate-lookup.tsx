@@ -1,5 +1,6 @@
 "use client";
 
+import { Banner } from "@/components/ui";
 import { useState } from "react";
 import { formatEuros } from "@/lib/money";
 
@@ -89,12 +90,12 @@ export function EstimateLookup({
 
   return (
     <div className="space-y-4">
-      <label className="block text-sm font-medium text-slate-700">
+      <label className="label">
         Serviço
         <select
           value={serviceId}
           onChange={(event) => setServiceId(event.target.value)}
-          className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5"
+          className="field mt-1"
         >
           <option value="">Escolher serviço</option>
           {services.map((service) => (
@@ -104,12 +105,12 @@ export function EstimateLookup({
           ))}
         </select>
       </label>
-      <label className="block text-sm font-medium text-slate-700">
+      <label className="label">
         Veículo
         <select
           value={vehicleId}
           onChange={(event) => setVehicleId(event.target.value)}
-          className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5"
+          className="field mt-1"
         >
           <option value="">Sem veículo específico</option>
           {vehicles.map((vehicle) => (
@@ -126,15 +127,15 @@ export function EstimateLookup({
         type="button"
         onClick={load}
         disabled={pending}
-        className="rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white"
+        className="btn btn-primary"
       >
         {pending ? "A calcular..." : "Calcular estimativa"}
       </button>
-      {error ? <p className="text-sm text-red-700">{error}</p> : null}
+      {error ? <Banner tone="error">{error}</Banner> : null}
       {suggestion ? (
         <div className="space-y-4">
-          <article className="rounded-2xl border border-slate-200 p-3">
-            <h3 className="font-semibold">Tempo</h3>
+          <article className="rounded-2xl border border-line p-3">
+            <h3 className="font-bold">Tempo</h3>
             <p className="mt-1 text-sm text-slate-600">
               Sugestão {suggestion.time.suggestedMinutes} min ·{" "}
               {suggestion.time.hierarchyLabel} · fiabilidade{" "}
@@ -154,7 +155,7 @@ export function EstimateLookup({
                 usa a mediana sem esses valores quando restam pelo menos 4 amostras.
               </p>
             ) : null}
-            <ul className="mt-2 divide-y divide-slate-100 text-sm text-slate-600">
+            <ul className="mt-2 divide-y divide-line text-sm text-slate-600">
               {suggestion.time.samples.length === 0 ? (
                 <li className="py-2">Sem execuções concluídas neste nível.</li>
               ) : (
@@ -166,8 +167,8 @@ export function EstimateLookup({
               )}
             </ul>
           </article>
-          <article className="rounded-2xl border border-slate-200 p-3">
-            <h3 className="font-semibold">Preço</h3>
+          <article className="rounded-2xl border border-line p-3">
+            <h3 className="font-bold">Preço</h3>
             <p className="mt-1 text-sm text-slate-600">
               Mão de obra {formatEuros(suggestion.price.suggestedLaborCents)} · peças{" "}
               {formatEuros(suggestion.price.suggestedPartsCents)} · total s/ IVA{" "}
@@ -179,11 +180,11 @@ export function EstimateLookup({
               de {suggestion.sampleSize}
               {suggestion.price.provisional ? " · provisória" : ""}
             </p>
-            <p className="mt-1 text-xs text-slate-500">
+            <p className="mt-1 text-xs text-slate-600">
               O catálogo não é atualizado automaticamente. O operador pode sempre ajustar
               os valores no orçamento.
             </p>
-            <ul className="mt-2 divide-y divide-slate-100 text-sm text-slate-600">
+            <ul className="mt-2 divide-y divide-line text-sm text-slate-600">
               {suggestion.price.samples.length === 0 ? (
                 <li className="py-2">Sem execuções concluídas neste nível.</li>
               ) : (

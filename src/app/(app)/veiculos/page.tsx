@@ -1,14 +1,16 @@
 import { Camera } from "lucide-react";
 import Link from "next/link";
+import { DataTable } from "@/components/data-table";
+import { ListDrawer } from "@/components/drawer";
 import { ListFilter } from "@/components/list-filter";
 import {
   ListHeader,
   NewLink,
   NoAccess,
-  RecordList,
-  RecordRow,
 } from "@/components/list-page";
 import { SmartCapture } from "@/components/smart-capture";
+import { VehicleForm } from "@/components/vehicle-form";
+import { drawerHref, drawerId } from "@/lib/drawer-link";
 import { LIST_CAP } from "@/lib/list-search";
 import {
   canCreateVehicleFromPhoto,
@@ -17,32 +19,35 @@ import {
   PERMISSIONS,
 } from "@/lib/permissions";
 import { requireSessionContext } from "@/lib/session-context";
-import { listVehicles } from "@/modules/vehicles/repo";
+import { getVehicle, listVehicles } from "@/modules/vehicles/repo";
 
 export const instant = false;
 
 export default async function VehiclesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string }>;
+  searchParams: Promise<{ q?: string; ver?: string }>;
 }) {
   const context = await requireSessionContext();
   if (!hasPermission(context.permissions, PERMISSIONS.VEHICLES_READ)) {
     return <NoAccess>Não tem permissão para consultar veículos.</NoAccess>;
   }
 
-  const { q } = await searchParams;
+  const { q, ver: requested } = await searchParams;
+  const ver = drawerId(requested);
   const vehicles = await listVehicles(context, q);
   const canWrite = hasPermission(context.permissions, PERMISSIONS.VEHICLES_WRITE);
 
+  const open = canWrite && ver ? await getVehicle(context, ver) : null;
+
   return (
-    <section className="rounded-3xl bg-white p-5 shadow-sm">
+    <section className="card">
       <ListHeader title="Veículos">
         {canUseCapture(context.permissions) ? <SmartCapture origin="veiculos" /> : null}
         {canCreateVehicleFromPhoto(context.permissions) ? (
           <Link
             href="/veiculos/fotografia"
-            className="inline-flex items-center gap-2 rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700"
+            className="btn btn-secondary"
           >
             <Camera className="size-4" aria-hidden />
             Criar por fotografia
@@ -55,28 +60,46 @@ export default async function VehiclesPage({
         value={q}
         placeholder="Filtrar por matrícula, VIN, marca, modelo, cor, ano, proprietário..."
       />
-      <RecordList
-        count={vehicles.length}
-        cap={LIST_CAP}
+      <DataTable
+        label="Veículos"
         query={q}
+        cap={LIST_CAP}
         empty="Não há veículos para mostrar."
-      >
-        {vehicles.map((vehicle) => (
-          <RecordRow
-            key={vehicle.id}
-            href={`/veiculos/${vehicle.id}`}
-            action={canWrite ? "Editar" : "Ver"}
-            title={vehicle.plate}
-            detail={[
-              [vehicle.brand, vehicle.model].filter(Boolean).join(" "),
-              vehicle.customer_name,
-              vehicle.vin,
-            ]
-              .filter(Boolean)
-              .join(" · ")}
-          />
-        ))}
-      </RecordList>
+        columns={[
+          { id: "matricula", label: "Matrícula" },
+          { id: "viatura", label: "Marca e modelo" },
+          { id: "proprietario", label: "Proprietário" },
+          { id: "km", label: "Quilómetros", end: true },
+          { id: "vin", label: "VIN", wide: true },
+        ]}
+        rows={vehicles.map((vehicle) => ({
+          id: vehicle.id,
+          href: `/veiculos/${vehicle.id}`,
+          editHref: canWrite ? drawerHref("/veiculos", vehicle.id, q) : null,
+          cells: {
+            matricula: vehicle.plate,
+            viatura: [vehicle.brand, vehicle.model].filter(Boolean).join(" "),
+            proprietario: vehicle.customer_name,
+            km: vehicle.mileage != null ? `${vehicle.mileage.toLocaleString("pt-PT")} km` : null,
+            vin: vehicle.vin,
+          },
+          sort: { km: vehicle.mileage },
+        }))}
+      />
+      {open ? (
+        <ListDrawer
+          key={open.id}
+          listPath="/veiculos"
+          title={open.plate}
+          action={
+            <Link href={`/veiculos/${open.id}`} className="btn btn-secondary">
+              Ficha completa
+            </Link>
+          }
+        >
+          <VehicleForm vehicle={open} customers={[]} />
+        </ListDrawer>
+      ) : null}
     </section>
   );
 }

@@ -76,9 +76,9 @@ export default async function DashboardPage({
 
   return (
     <div className="space-y-4">
-      <section className="rounded-3xl bg-white p-5 shadow-sm">
-        <p className="text-sm text-slate-500">Painel operacional</p>
-        <h2 className="mt-1 text-2xl font-semibold">Olá, {context.name}</h2>
+      <section className="card">
+        <p className="text-sm text-slate-600">Painel operacional</p>
+        <h2 className="mt-1 text-2xl font-bold">Olá, {context.name}</h2>
         <p className="mt-2 text-sm text-slate-600">
           {context.workshopName} · {formatIsoDatePt(range.from)}
           {range.from !== range.to ? ` a ${formatIsoDatePt(range.to)}` : ""}
@@ -89,7 +89,7 @@ export default async function DashboardPage({
             <select
               name="periodo"
               defaultValue={period}
-              className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2"
+              className="field mt-1"
             >
               {DASHBOARD_PERIODS.map((item) => (
                 <option key={item.value} value={item.value}>
@@ -104,7 +104,7 @@ export default async function DashboardPage({
               type="date"
               name="data"
               defaultValue={date}
-              className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2"
+              className="field mt-1"
             />
           </label>
           <label className="text-sm">
@@ -112,7 +112,7 @@ export default async function DashboardPage({
             <select
               name="mecanico"
               defaultValue={mechanicId ?? ""}
-              className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2"
+              className="field mt-1"
             >
               <option value="">Todos</option>
               {mechanics.map((mechanic) => (
@@ -127,7 +127,7 @@ export default async function DashboardPage({
             <select
               name="servico"
               defaultValue={serviceId ?? ""}
-              className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2"
+              className="field mt-1"
             >
               <option value="">Todos</option>
               {services.map((service) => (
@@ -139,7 +139,7 @@ export default async function DashboardPage({
           </label>
           <button
             type="submit"
-            className="rounded-xl bg-slate-900 px-4 py-2 text-sm font-semibold text-white sm:col-span-2 lg:col-span-4"
+            className="btn btn-primary sm:col-span-2 lg:col-span-4"
           >
             Filtrar
           </button>
@@ -160,15 +160,15 @@ export default async function DashboardPage({
             `${hoursFromMinutes(metrics.plannedMinutes)} h / ${hoursFromMinutes(metrics.actualMinutes)} h`,
           ],
         ].map(([label, value]) => (
-          <article key={label} className="rounded-2xl bg-white p-4 shadow-sm">
-            <p className="text-sm text-slate-500">{label}</p>
+          <article key={label} className="card p-4">
+            <p className="text-sm text-slate-600">{label}</p>
             <p className="mt-1 text-2xl font-semibold">{value}</p>
           </article>
         ))}
       </section>
 
-      <section className="rounded-3xl bg-white p-5 shadow-sm">
-        <h3 className="text-lg font-semibold">Diferença entre previsto e real</h3>
+      <section className="card">
+        <h3 className="text-lg font-bold">Diferença entre previsto e real</h3>
         <p className="mt-2 text-sm text-slate-600">
           {varianceMinutes(metrics.plannedMinutes, metrics.actualMinutes)} min
           face às horas planeadas do período.
@@ -191,8 +191,8 @@ export default async function DashboardPage({
         </div>
       </section>
 
-      <section className="rounded-3xl bg-white p-5 shadow-sm">
-        <h3 className="text-lg font-semibold">Marcações por dia</h3>
+      <section className="card">
+        <h3 className="text-lg font-bold">Marcações por dia</h3>
         <div className="mt-4">
           <SimpleBars
             items={eachIsoDate(range.from, range.to).map((day) => ({

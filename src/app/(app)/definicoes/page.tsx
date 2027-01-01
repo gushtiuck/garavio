@@ -43,7 +43,7 @@ export default async function SettingsPage({
   const context = await requireSessionContext();
   if (!hasPermission(context.permissions, PERMISSIONS.SETTINGS_READ)) {
     return (
-      <p className="rounded-2xl bg-white p-5 text-sm text-slate-600 shadow-sm">
+      <p className="card text-sm text-slate-600">
         Não tem permissão para consultar as definições.
       </p>
     );
@@ -62,7 +62,7 @@ export default async function SettingsPage({
 
   if (!workshop) {
     return (
-      <p className="rounded-2xl bg-white p-5 text-sm text-slate-600 shadow-sm">
+      <p className="card text-sm text-slate-600">
         Oficina não encontrada.
       </p>
     );
@@ -108,8 +108,8 @@ export default async function SettingsPage({
 
   return (
     <div className="space-y-4">
-      <section className="rounded-3xl bg-white p-5 shadow-sm">
-        <h2 className="text-xl font-semibold">Definições</h2>
+      <section className="card">
+        <h2 className="text-xl font-bold">Definições</h2>
         <p className="mt-1 mb-4 text-sm text-slate-600">
           Schema isolado: {workshop.schemaName}
         </p>
@@ -120,7 +120,7 @@ export default async function SettingsPage({
       </section>
 
       {currentTab === "oficina" ? (
-        <section className="rounded-3xl bg-white p-5 shadow-sm">
+        <section className="card">
           <ListHeader title="Oficina">
             {canWriteWorkshop ? (
               <NewLink href="/definicoes/oficinas/nova" label="Nova oficina" />
@@ -149,8 +149,8 @@ export default async function SettingsPage({
       ) : null}
 
       {currentTab === "capacidade" ? (
-        <section className="rounded-3xl bg-white p-5 shadow-sm">
-          <h2 className="mb-4 text-xl font-semibold">Capacidade & Horários</h2>
+        <section className="card">
+          <h2 className="mb-4 text-xl font-bold">Capacidade & Horários</h2>
           <SettingsForm
             values={{
               weeklyHours: resolveWeeklyHours(workshop.settings),
@@ -189,8 +189,8 @@ export default async function SettingsPage({
       ) : null}
 
       {currentTab === "tv" ? (
-        <section className="rounded-3xl bg-white p-5 shadow-sm">
-          <h2 className="mb-4 text-xl font-semibold">Dispositivos TV</h2>
+        <section className="card">
+          <h2 className="mb-4 text-xl font-bold">Dispositivos TV</h2>
           <p className="mb-4 text-sm text-slate-600">
             Cada televisão usa um código próprio e só vê o quadro operacional.
           </p>
@@ -206,12 +206,12 @@ export default async function SettingsPage({
 
       {currentTab === "api" ? (
         <>
-          <section className="rounded-3xl bg-white p-5 shadow-sm">
-            <h3 className="text-lg font-semibold">Chaves da API</h3>
+          <section className="card">
+            <h3 className="text-lg font-bold">Chaves da API</h3>
             <div className="mt-4">
               <CreateApiKeyForm />
             </div>
-            <ul className="mt-4 divide-y divide-slate-100">
+            <ul className="mt-4 divide-y divide-line">
               {apiKeys.length === 0 ? (
                 <li className="py-2 text-sm text-slate-600">
                   Ainda não há chaves.
@@ -238,8 +238,8 @@ export default async function SettingsPage({
               )}
             </ul>
           </section>
-          <section className="rounded-3xl bg-white p-5 shadow-sm">
-            <h3 className="text-lg font-semibold">Documentação da API</h3>
+          <section className="card">
+            <h3 className="text-lg font-bold">Documentação da API</h3>
             <ul className="mt-3 space-y-2 text-sm text-slate-600">
               {API_DOCUMENTATION.endpoints.map((endpoint) => (
                 <li key={`${endpoint.method}-${endpoint.path}`}>
@@ -253,9 +253,9 @@ export default async function SettingsPage({
 
       {currentTab === "erros" ? (
         <>
-          <section className="rounded-3xl bg-white p-5 shadow-sm">
-            <h3 className="text-lg font-semibold">Erros de integração</h3>
-            <ul className="mt-3 divide-y divide-slate-100">
+          <section className="card">
+            <h3 className="text-lg font-bold">Erros de integração</h3>
+            <ul className="mt-3 divide-y divide-line">
               {errors.length === 0 ? (
                 <li className="py-2 text-sm text-slate-600">
                   Sem erros registados.
@@ -277,9 +277,9 @@ export default async function SettingsPage({
               )}
             </ul>
           </section>
-          <section className="rounded-3xl bg-white p-5 shadow-sm">
-            <h3 className="text-lg font-semibold">Webhooks recebidos</h3>
-            <ul className="mt-3 divide-y divide-slate-100">
+          <section className="card">
+            <h3 className="text-lg font-bold">Webhooks recebidos</h3>
+            <ul className="mt-3 divide-y divide-line">
               {events.length === 0 ? (
                 <li className="py-2 text-sm text-slate-600">
                   Ainda não foram recebidos webhooks.

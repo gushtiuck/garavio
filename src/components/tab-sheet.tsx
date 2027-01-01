@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { tabClass } from "@/components/tabs";
 
 /** Separadores de uma ficha. O primeiro é o de origem e não aparece no endereço. */
 export function TabSheet<Id extends string>({
@@ -43,11 +44,7 @@ export function TabSheet<Id extends string>({
               aria-controls={`${prefix}-painel-${tab.id}`}
               aria-selected={selected}
               onClick={() => selectTab(tab.id)}
-              className={`rounded-xl border px-3 py-2 text-sm font-medium ${
-                selected
-                  ? "border-transparent bg-[#CCFBF1] text-[#0D9488]"
-                  : "border-slate-200 bg-white text-[#1F2937]"
-              }`}
+              className={tabClass(selected)}
             >
               {tab.label}
             </button>

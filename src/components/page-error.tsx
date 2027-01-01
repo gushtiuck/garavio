@@ -16,14 +16,14 @@ export function PageError({ error }: { error: Error & { digest?: string } }) {
   }, [error]);
 
   return (
-    <section role="alert" className="rounded-3xl bg-white p-6 text-slate-900 shadow-sm">
-      <h1 className="text-xl font-semibold">Não foi possível abrir esta página</h1>
+    <section role="alert" className="card p-6 text-slate-900">
+      <h1 className="text-xl font-bold">Não foi possível abrir esta página</h1>
       <p className="mt-2 text-sm text-slate-600">{clientErrorMessage(error)}</p>
       <div className="mt-4 flex flex-wrap gap-2">
         <button
           type="button"
           onClick={() => window.location.reload()}
-          className="rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white"
+          className="btn btn-primary"
         >
           Recarregar
         </button>
@@ -32,12 +32,12 @@ export function PageError({ error }: { error: Error & { digest?: string } }) {
           // Carregamento completo de propósito: depois de um erro, a navegação interna pode falhar.
           // eslint-disable-next-line @next/next/no-location-assign-relative-destination
           onClick={() => window.location.assign("/painel")}
-          className="rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold"
+          className="btn btn-secondary"
         >
           Ir para o painel
         </button>
       </div>
-      <p className="mt-4 break-words text-xs text-slate-500">
+      <p className="mt-4 break-words text-xs text-slate-600">
         Detalhe técnico: {error.digest ?? `${error.name}: ${error.message}`}
       </p>
     </section>

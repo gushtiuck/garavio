@@ -1,5 +1,6 @@
 "use client";
 
+import { Banner } from "@/components/ui";
 import { Check, CircleAlert, Plus, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -43,9 +44,9 @@ type Line = {
 };
 export type InitialLine = Omit<Line, "key">;
 
-const INPUT = "mt-1 w-full rounded-xl border px-3 py-2.5 text-base";
+const INPUT = "field mt-1";
 const SECONDARY =
-  "rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700";
+  "btn btn-secondary";
 const MATCH_LABELS: Record<string, string> = {
   nif: "mesmo NIF",
   email: "mesmo email",
@@ -344,7 +345,7 @@ export function CaptureReview({
       <p
         role="status"
         className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl p-3 text-sm ${
-          ready ? "bg-[#CCFBF1] text-[#1F2937]" : "bg-amber-50 text-amber-900"
+          ready ? "bg-brand-mint text-foreground" : "bg-amber-50 text-amber-900"
         }`}
       >
         <span>
@@ -503,7 +504,7 @@ export function CaptureReview({
           </>
         ) : null}
         {ownerConflict ? (
-          <div className="mt-4 rounded-2xl bg-amber-50 p-3 text-sm text-amber-900">
+          <div className="banner banner-warning mt-4">
             <p>
               O veículo {vehicle.values.plate} está em nome de {vehicle.ownerName}.
             </p>
@@ -541,7 +542,7 @@ export function CaptureReview({
             Abrir folha de obra
           </label>
           {withOrder && openOrders.length > 0 ? (
-            <fieldset className="mt-3 space-y-2 rounded-2xl bg-amber-50 p-3 text-sm text-amber-900">
+            <fieldset className="banner banner-warning mt-3 space-y-2">
               <legend className="sr-only">Folha a usar</legend>
               <p>Este veículo já tem folha aberta.</p>
               {openOrders.map((order) => (
@@ -568,14 +569,14 @@ export function CaptureReview({
           ) : null}
           {orderMode === "nova" ? (
             <>
-              <label className="mt-3 block text-sm font-medium text-slate-700">
+              <label className="mt-3 label">
                 Estado
                 <select
                   value={orderDraft.status}
                   onChange={(event) =>
                     setOrderDraft((draft) => ({ ...draft, status: event.target.value }))
                   }
-                  className={`${INPUT} border-slate-300`}
+                  className={`${INPUT} border-line`}
                 >
                   <option value="recebida">Recebida: o veículo já deu entrada</option>
                   <option value="aberta">Aberta: o veículo ainda não chegou</option>
@@ -621,9 +622,9 @@ export function CaptureReview({
         Mostrar campos que não foram lidos
       </label>
 
-      <div className="sticky bottom-0 -mx-5 -mb-5 space-y-2 rounded-b-3xl border-t border-slate-200 bg-white/95 p-4 backdrop-blur">
+      <div className="sticky bottom-0 -mx-5 -mb-5 space-y-2 rounded-b-2xl border-t border-line bg-white/95 p-4 backdrop-blur">
         {error ? (
-          <p role="alert" className="text-sm text-red-700">
+          <Banner tone="error">
             {error}{" "}
             {repeatedOrder ? (
               <>
@@ -640,13 +641,13 @@ export function CaptureReview({
                 </button>
               </>
             ) : null}
-          </p>
+          </Banner>
         ) : null}
         <button
           type="button"
           disabled={!ready || saving}
           onClick={() => void save()}
-          className="min-h-12 w-full rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50"
+          className="btn btn-primary min-h-12 w-full"
         >
           {saving
             ? "A gravar..."
@@ -664,8 +665,8 @@ export function CaptureReview({
 
 function Card({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <section className="rounded-2xl border border-slate-200 p-4">
-      <h3 className="mb-3 text-base font-semibold">{title}</h3>
+    <section className="rounded-2xl border border-line p-4">
+      <h3 className="mb-3 text-base font-bold">{title}</h3>
       {children}
     </section>
   );
@@ -702,7 +703,7 @@ function Chooser({
     <fieldset className="mb-3">
       <legend className="sr-only">Ficha a usar</legend>
       {conflict ? (
-        <p className="mb-2 flex items-start gap-2 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
+        <p className="banner banner-warning mb-2 flex items-start gap-2">
           <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
           {conflict} Escolha a ficha certa.
         </p>
@@ -713,8 +714,8 @@ function Chooser({
           return (
             <label
               key={item.key}
-              className={`cursor-pointer rounded-xl border px-3 py-2 text-sm focus-within:ring-2 focus-within:ring-[#0D9488] ${
-                active ? "border-[#0D9488] bg-[#CCFBF1]" : "border-slate-300"
+              className={`cursor-pointer rounded-xl border px-3 py-2 text-sm focus-within:ring-2 focus-within:ring-brand-teal ${
+                active ? "border-brand-teal bg-brand-mint" : "border-line"
               }`}
             >
               <input
@@ -793,10 +794,10 @@ function Fields<K extends VehicleFieldKey | CustomerFieldKey | OrderFieldKey>({
           onBlur: () => onBlur?.(key),
           className: `${INPUT} ${
             problem
-              ? "border-amber-500 bg-amber-50"
+              ? "field-warn"
               : proven
-                ? "border-[#0D9488]/50"
-                : "border-slate-300"
+                ? "border-brand-teal/50"
+                : "border-line"
           }`,
         };
         return (
@@ -807,7 +808,7 @@ function Fields<K extends VehicleFieldKey | CustomerFieldKey | OrderFieldKey>({
             >
               {label}
               {proven ? (
-                <Check className="size-4 text-[#0D9488]" aria-label="pré-validado" />
+                <Check className="size-4 text-brand-teal" aria-label="pré-validado" />
               ) : null}
             </label>
             {multiline.includes(key) ? (
@@ -863,7 +864,7 @@ function FillMissing<K extends string>({
   if (keys.length === 0) return null;
   const names = keys.map((key) => labels.find((item) => item.key === key)?.label ?? key);
   return (
-    <label className="mt-3 flex items-center gap-2 rounded-xl bg-[#F4FFFC] p-3 text-sm font-medium">
+    <label className="mt-3 flex items-center gap-2 rounded-xl bg-brand-page p-3 text-sm font-medium">
       <input
         type="checkbox"
         checked={checked}
@@ -884,7 +885,7 @@ function PlateSearch({ onSearch }: { onSearch: (plate: string) => void }) {
           value={plate}
           onChange={(event) => setPlate(event.target.value)}
           autoComplete="off"
-          className={`${INPUT} border-slate-300`}
+          className={`${INPUT} border-line`}
         />
       </label>
       <button
@@ -929,7 +930,7 @@ function Lines({
             <li
               key={line.key}
               className={`grid gap-2 rounded-xl border p-3 sm:grid-cols-[minmax(0,1fr)_5rem_7rem_auto] ${
-                line.unsure ? "border-amber-500 bg-amber-50" : "border-slate-200"
+                line.unsure ? "field-warn" : "border-line"
               }`}
             >
               <div className="space-y-2">
@@ -944,7 +945,7 @@ function Lines({
                         description: line.description || (chosen?.name ?? ""),
                       });
                     }}
-                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+                    className="field"
                   >
                     <option value="">Fora do catálogo</option>
                     {catalog.map((item) => (
@@ -959,7 +960,7 @@ function Lines({
                   placeholder="Descrição"
                   value={line.description}
                   onChange={(event) => update(line.key, { description: event.target.value })}
-                  className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+                  className="field"
                 />
               </div>
               <input
@@ -967,7 +968,7 @@ function Lines({
                 inputMode="decimal"
                 value={line.quantity}
                 onChange={(event) => update(line.key, { quantity: event.target.value })}
-                className="self-start rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+                className="field self-start w-auto"
               />
               <input
                 aria-label={label("Preço unitário sem IVA")}
@@ -975,14 +976,14 @@ function Lines({
                 placeholder={service?.price ?? "0,00 €"}
                 value={line.unitPrice}
                 onChange={(event) => update(line.key, { unitPrice: event.target.value })}
-                className="self-start rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+                className="field self-start w-auto"
               />
               {!catalog ? (
                 <select
                   aria-label={label("IVA")}
                   value={line.vatRate}
                   onChange={(event) => update(line.key, { vatRate: event.target.value })}
-                  className="self-start rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+                  className="field self-start w-auto"
                 >
                   <option value="">Escolha o IVA</option>
                   <option value="23">IVA 23%</option>
@@ -995,7 +996,7 @@ function Lines({
                 type="button"
                 aria-label={label("Retirar")}
                 onClick={() => onChange((current) => current.filter((item) => item.key !== line.key))}
-                className="self-start rounded-xl border border-slate-300 bg-white p-2.5 text-slate-700"
+                className="self-start rounded-xl border border-line bg-white p-2.5 text-slate-700"
               >
                 <Trash2 className="size-4" aria-hidden />
               </button>

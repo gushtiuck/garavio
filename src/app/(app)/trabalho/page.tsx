@@ -140,8 +140,8 @@ export default async function MyWorkPage({
   return (
     <div className="mx-auto max-w-3xl space-y-4">
       <RealtimeRefresh workshopId={context.workshopId} />
-      <section className="rounded-3xl bg-white p-5 shadow-sm">
-        <h2 className="text-xl font-semibold">O meu trabalho</h2>
+      <section className="card">
+        <h2 className="text-xl font-bold">O meu trabalho</h2>
         <p className="mt-1 text-sm text-slate-600">
           {mechanic.name} · {weekdayLabelPt(today)}, {formatIsoDatePt(today)}
         </p>
@@ -166,13 +166,13 @@ export default async function MyWorkPage({
           fazer: (
             <div className="space-y-4">
               {jobs.length === 0 ? (
-                <p className="rounded-3xl bg-white p-5 text-sm text-slate-700 shadow-sm">
+                <p className="card text-sm text-slate-700">
                   Não tem trabalho por fazer.
                 </p>
               ) : null}
               {groups.map((group) => (
                 <section key={group.title} className="space-y-3">
-                  <h3 className="px-1 text-base font-semibold">{group.title}</h3>
+                  <h3 className="px-1 text-base font-bold">{group.title}</h3>
                   {group.jobs.map((job) => (
                     <JobCard
                       key={job.id}
@@ -200,13 +200,13 @@ export default async function MyWorkPage({
 function WaitingList({ items }: { items: WaitingJob[] }) {
   return (
     <section className="space-y-3">
-      <h3 className="px-1 text-base font-semibold">Próximo para reparar</h3>
+      <h3 className="px-1 text-base font-bold">Próximo para reparar</h3>
       {items.length === 0 ? (
-        <p className="rounded-3xl bg-white p-5 text-sm text-slate-700 shadow-sm">
+        <p className="card text-sm text-slate-700">
           Não há viaturas na oficina à espera de mecânico.
         </p>
       ) : (
-        <ul className="divide-y divide-slate-100 rounded-3xl bg-white px-5 py-2 shadow-sm">
+        <ul className="card divide-y divide-line px-5 py-2">
           {items.map((item) => (
             <li
               key={item.id}
@@ -260,7 +260,7 @@ function HistoryList({
   const cap = filtering ? LIST_CAP : HISTORY_LIMIT;
 
   return (
-    <section className="rounded-3xl bg-white p-5 shadow-sm">
+    <section className="card">
       <ListFilter
         basePath="/trabalho"
         value={query}
@@ -274,7 +274,7 @@ function HistoryList({
             : "Ainda não tem trabalhos concluídos."}
         </p>
       ) : (
-        <ul className="mt-4 divide-y divide-slate-100">
+        <ul className="mt-4 divide-y divide-line">
           {bookings.map((job) => (
             <li key={job.id} className="py-3 text-sm first:pt-0">
               <p className="text-base font-semibold">{job.plate}</p>
@@ -339,12 +339,12 @@ function JobCard({
   const urgent = job.priority === "alta" || job.priority === "urgente";
 
   return (
-    <article className="space-y-4 rounded-3xl bg-white p-5 shadow-sm">
+    <article className="card space-y-4">
       <div>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h4 className="text-2xl font-semibold">{job.plate}</h4>
           <span
-            className={`rounded-full border border-slate-200 px-3 py-1 text-sm font-medium ${statusTone(job.status)}`}
+            className={`rounded-full border border-line px-3 py-1 text-sm font-medium ${statusTone(job.status)}`}
           >
             {fromOrder
               ? workOrderStatusLabel(job.status)
@@ -388,12 +388,12 @@ function JobCard({
       {services.length > 0 ? (
         <details
           open={fromOrder}
-          className="rounded-2xl border border-slate-200 p-3"
+          className="rounded-2xl border border-line p-3"
         >
           <summary className="cursor-pointer text-sm font-semibold">
             Contar o tempo por serviço
           </summary>
-          <ul className="mt-2 divide-y divide-slate-100">
+          <ul className="mt-2 divide-y divide-line">
             {services.map((service) => (
               <li key={service.id} className="py-3">
                 <p className="text-sm font-medium">{service.description}</p>
@@ -412,13 +412,13 @@ function JobCard({
         </details>
       ) : null}
 
-      <div className="space-y-3 border-t border-slate-100 pt-4">
+      <div className="space-y-3 border-t border-line pt-4">
         {findings.length > 0 ? (
           <ul className="space-y-2">
             {findings.map((finding) => (
               <li
                 key={finding.id}
-                className="rounded-2xl bg-amber-50 p-3 text-sm text-amber-950"
+                className="banner banner-warning"
               >
                 <p className="whitespace-pre-wrap">{finding.description}</p>
                 <p className="mt-1 text-amber-900">

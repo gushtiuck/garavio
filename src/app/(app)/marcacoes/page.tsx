@@ -36,7 +36,7 @@ export default async function AppointmentsPage({
   const context = await requireSessionContext();
   if (!hasPermission(context.permissions, PERMISSIONS.APPOINTMENTS_READ)) {
     return (
-      <p className="rounded-2xl bg-white p-5 text-sm text-slate-600 shadow-sm">
+      <p className="card text-sm text-slate-600">
         Não tem permissão para consultar marcações.
       </p>
     );
@@ -78,8 +78,8 @@ export default async function AppointmentsPage({
     <div className="space-y-4">
       <RealtimeRefresh workshopId={context.workshopId} />
       {findings.length > 0 ? (
-        <section className="rounded-3xl bg-amber-50 p-5 shadow-sm">
-          <h2 className="text-lg font-semibold">
+        <section className="banner banner-warning p-5">
+          <h2 className="text-lg font-bold">
             Notas dos mecânicos por tratar ({findings.length})
           </h2>
           <FindingList
@@ -92,8 +92,8 @@ export default async function AppointmentsPage({
         </section>
       ) : null}
       {deferred.length > 0 ? (
-        <section className="rounded-3xl bg-white p-5 shadow-sm">
-          <h2 className="text-lg font-semibold">
+        <section className="card">
+          <h2 className="text-lg font-bold">
             Para a próxima revisão ({deferred.length})
           </h2>
           <FindingList
@@ -105,11 +105,11 @@ export default async function AppointmentsPage({
           />
         </section>
       ) : null}
-      <section className="rounded-3xl bg-white p-5 shadow-sm">
+      <section className="card">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0 grow basis-80">
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-              <h2 className="text-xl font-semibold">Marcações</h2>
+              <h2 className="text-xl font-bold">Marcações</h2>
               {capacity ? (
                 <>
                   <AppointmentLegend />
@@ -124,7 +124,7 @@ export default async function AppointmentsPage({
           {canWrite ? (
             <Link
               href="/marcacoes/nova"
-              className="rounded-xl bg-slate-900 px-3 py-2 text-sm font-semibold text-white"
+              className="btn btn-primary"
             >
               Nova marcação
             </Link>
@@ -140,13 +140,13 @@ export default async function AppointmentsPage({
           <div className="mt-4 flex gap-2">
             <Link
               href={`/marcacoes?semana=${addDaysIso(startDate, -7)}`}
-              className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
+              className="btn btn-secondary"
             >
               Semana anterior
             </Link>
             <Link
               href={`/marcacoes?semana=${addDaysIso(startDate, 7)}`}
-              className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
+              className="btn btn-secondary"
             >
               Semana seguinte
             </Link>

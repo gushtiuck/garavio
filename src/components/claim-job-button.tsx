@@ -1,5 +1,7 @@
 "use client";
 
+import { notify } from "@/lib/toast";
+import { Banner } from "@/components/ui";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { runAction } from "@/components/action-runner";
@@ -20,6 +22,7 @@ export function ClaimJobButton({ id, plate }: { id: string; plate: string }) {
         setError(result.error);
         return;
       }
+      notify(`${plate} ficou consigo.`);
       router.refresh();
     });
   }
@@ -31,14 +34,12 @@ export function ClaimJobButton({ id, plate }: { id: string; plate: string }) {
         onClick={claim}
         disabled={pending}
         aria-label={`Pegar na viatura ${plate}`}
-        className="min-h-12 w-full rounded-xl bg-slate-900 px-4 py-2.5 text-base font-semibold text-white disabled:opacity-60 sm:w-auto"
+        className="btn btn-primary min-h-12 w-full text-base sm:w-auto"
       >
         {pending ? "A atribuir..." : "Pegar nesta viatura"}
       </button>
       {error ? (
-        <p role="alert" className="mt-2 text-sm text-red-700">
-          {error}
-        </p>
+        <Banner tone="error" className="mt-2">{error}</Banner>
       ) : null}
     </div>
   );

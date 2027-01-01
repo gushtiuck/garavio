@@ -7,6 +7,9 @@
   --brand-navy: #1f2937;
   --brand-mint: #ccfbf1;
   --brand-page: #f4fffc;
+  --brand-teal-strong: #0f766e;
+  --line: #cbd5e1;
+  --line-mint: #99f6e4;
 }
 
 @theme inline {
@@ -15,6 +18,16 @@
   --color-brand-teal: var(--brand-teal);
   --color-brand-navy: var(--brand-navy);
   --color-brand-mint: var(--brand-mint);
+  --color-brand-page: var(--brand-page);
+  --color-brand-teal-strong: var(--brand-teal-strong);
+  --color-line: var(--line);
+  --color-line-mint: var(--line-mint);
+  /* Monitor TV: a mesma identidade em fundo escuro. */
+  --color-tv-page: #111827;
+  --color-tv-column: #1f2937;
+  --color-tv-card: #2c3848;
+  --color-tv-track: #475569;
+  --color-plate-eu: #1d4ed8;
   --color-slate-900: #1f2937;
   --color-slate-950: #111827;
   --font-sans: var(--font-inter);
@@ -34,6 +47,97 @@ body {
   background: var(--background);
   color: var(--foreground);
   font-family: var(--font-inter), Inter, Arial, Helvetica, sans-serif;
+  /* Matrículas, NIF, horas, valores e contadores alinhados em todo o lado. */
+  font-variant-numeric: tabular-nums;
+}
+
+/*
+ * Peças visuais únicas. Os ecrãs usam estas classes em vez de repetir cores,
+ * bordas e espaçamentos; as classes do Tailwind ao lado continuam a mandar.
+ */
+@layer components {
+  .card {
+    @apply rounded-2xl border border-line bg-white p-5;
+  }
+  .card-inner {
+    @apply rounded-xl border border-line bg-white p-4;
+  }
+  .card-soft {
+    @apply rounded-xl border border-line-mint bg-brand-page p-4;
+  }
+
+  .btn {
+    @apply inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-xl border border-transparent px-4 py-2 text-center text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-60;
+  }
+  .btn-primary {
+    @apply bg-brand-teal text-white hover:bg-brand-teal-strong;
+  }
+  .btn-secondary {
+    @apply border-line bg-white text-foreground hover:bg-brand-page;
+  }
+  .btn-danger {
+    @apply border-red-300 bg-white text-red-700 hover:bg-red-50;
+  }
+  .btn-danger-solid {
+    @apply bg-red-700 text-white hover:bg-red-800;
+  }
+  .btn-sm {
+    @apply min-h-9 px-3 py-1.5;
+  }
+
+  .field {
+    @apply min-h-11 w-full rounded-xl border border-line bg-white px-3 py-2 text-base font-normal text-foreground;
+  }
+  .field:focus {
+    @apply border-brand-teal ring-2 ring-brand-teal/25 outline-none;
+  }
+  .field-warn {
+    @apply border-amber-500 bg-amber-50;
+  }
+  .label {
+    @apply block text-sm font-medium text-slate-700;
+  }
+
+  .banner {
+    @apply rounded-xl border p-3 text-sm;
+  }
+  .banner-info {
+    @apply border-line-mint bg-brand-page text-foreground;
+  }
+  .banner-success {
+    @apply border-line-mint bg-brand-mint text-foreground;
+  }
+  .banner-warning {
+    @apply border-amber-300 bg-amber-50 text-amber-900;
+  }
+  .banner-error {
+    @apply border-red-300 bg-red-50 text-red-800;
+  }
+
+  .tab {
+    @apply inline-flex min-h-10 items-center rounded-xl border px-3 py-2 text-sm font-medium;
+  }
+  .tab-on {
+    @apply border-brand-teal bg-brand-mint text-foreground;
+  }
+  .tab-off {
+    @apply border-line bg-white text-slate-700 hover:bg-brand-page;
+  }
+
+  .modal {
+    @apply m-auto rounded-2xl border border-line bg-white p-5 text-left text-foreground backdrop:bg-foreground/50;
+  }
+}
+
+@layer base {
+  input[type="checkbox"],
+  input[type="radio"] {
+    accent-color: var(--brand-teal);
+  }
+  :focus-visible {
+    outline: 2px solid var(--brand-teal);
+    outline-offset: 2px;
+  }
 }
 
 ::selection {

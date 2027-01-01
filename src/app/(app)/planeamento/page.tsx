@@ -1,3 +1,5 @@
+import { MoreFields } from "@/components/more-fields";
+import type { PlanningFinding } from "@/lib/planning-findings";
 import Link from "next/link";
 import { CapacityLegend } from "@/components/color-legend";
 import { ListFilter } from "@/components/list-filter";
@@ -59,7 +61,7 @@ export default async function PlanningPage({
   const context = await requireSessionContext();
   if (!hasPermission(context.permissions, PERMISSIONS.PLANNING_READ)) {
     return (
-      <p className="rounded-2xl bg-white p-5 text-sm text-slate-600 shadow-sm">
+      <p className="card text-sm text-slate-600">
         Não tem permissão para consultar o planeamento.
       </p>
     );
@@ -109,10 +111,14 @@ export default async function PlanningPage({
     ),
   };
 
+  const findingCard = (finding: PlanningFinding) => (
+    <PlanningFindingCard key={finding.fingerprint} finding={finding} access={findingAccess} />
+  );
+
   return (
     <div className="space-y-4">
       <RealtimeRefresh workshopId={context.workshopId} />
-      <section className="rounded-3xl bg-white p-5 shadow-sm">
+      <section className="card">
         <ListHeader
           title="Planeamento"
           description="Organização interna dos trabalhos. Mover um trabalho não altera a marcação do cliente."
@@ -153,13 +159,13 @@ export default async function PlanningPage({
           <div className="mt-4 flex gap-2">
             <Link
               href={`/planeamento?semana=${addDaysIso(startDate, -7)}`}
-              className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
+              className="btn btn-secondary"
             >
               Semana anterior
             </Link>
             <Link
               href={`/planeamento?semana=${addDaysIso(startDate, 7)}`}
-              className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
+              className="btn btn-secondary"
             >
               Semana seguinte
             </Link>
@@ -168,8 +174,8 @@ export default async function PlanningPage({
       </section>
       {board ? (
         <>
-          <section className="rounded-3xl bg-white p-5 shadow-sm">
-            <h3 className="text-lg font-semibold">Planeamento inteligente</h3>
+          <section className="card">
+            <h3 className="text-lg font-bold">Planeamento inteligente</h3>
             <p className="mt-1 text-sm text-slate-600">
               As sugestões não alteram marcações de clientes. Só o operador pode
               aprovar uma mudança no planeamento interno.
@@ -180,13 +186,14 @@ export default async function PlanningPage({
                   Sem sobrecarga, atrasos ou conflitos nesta semana.
                 </p>
               ) : (
-                board.analysis.findings.map((finding) => (
-                  <PlanningFindingCard
-                    key={finding.fingerprint}
-                    finding={finding}
-                    access={findingAccess}
-                  />
-                ))
+                <>
+                  {board.analysis.findings.slice(0, 2).map(findingCard)}
+                  {board.analysis.findings.length > 2 ? (
+                    <MoreFields label={`Mais avisos (${board.analysis.findings.length - 2})`}>
+                      {board.analysis.findings.slice(2).map(findingCard)}
+                    </MoreFields>
+                  ) : null}
+                </>
               )}
             </div>
             <div className="mt-4 space-y-3">
@@ -198,7 +205,7 @@ export default async function PlanningPage({
                 board.analysis.suggestions.map((suggestion) => (
                   <article
                     key={suggestion.id}
-                    className="rounded-2xl border border-slate-200 p-3"
+                    className="rounded-2xl border border-line p-3"
                   >
                     <p className="font-medium">{suggestion.title}</p>
                     <p className="mt-1 text-sm text-slate-600">

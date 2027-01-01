@@ -2,7 +2,8 @@ import { BackToList } from "@/components/back-to-list";
 import Link from "next/link";
 import { CaptureDraftNote } from "@/components/capture-draft-note";
 import { VehicleForm } from "@/components/vehicle-form";
-import { hasPermission, PERMISSIONS } from "@/lib/permissions";
+import { SmartCapture } from "@/components/smart-capture";
+import { canUseCapture, hasPermission, PERMISSIONS } from "@/lib/permissions";
 import { requireSessionContext } from "@/lib/session-context";
 import { captureFormDraft } from "@/modules/capture/service";
 import { listCustomerOptions } from "@/modules/customers/repo";
@@ -17,7 +18,7 @@ export default async function NewVehiclePage({
   const context = await requireSessionContext();
   if (!hasPermission(context.permissions, PERMISSIONS.VEHICLES_WRITE)) {
     return (
-      <p className="rounded-2xl bg-white p-5 text-sm text-slate-600 shadow-sm">
+      <p className="card text-sm text-slate-600">
         Não tem permissão para criar veículos.
       </p>
     );
@@ -28,11 +29,14 @@ export default async function NewVehiclePage({
     captureFormDraft(context, (await searchParams).captura, "vehicle_id"),
   ]);
   return (
-    <section className="rounded-3xl bg-white p-5 shadow-sm">
-      <div className="mb-4 flex items-start justify-between gap-3">
-          <h2 className="text-xl font-semibold">Novo veículo</h2>
+    <section className="card">
+      <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+        <h2 className="text-xl font-bold">Novo veículo</h2>
+        <div className="flex flex-wrap gap-2">
+          {canUseCapture(context.permissions) ? <SmartCapture origin="veiculos" /> : null}
           <BackToList href="/veiculos" />
         </div>
+      </div>
       <p className="mb-4 text-sm text-slate-600">
         Preencha a ficha ou{" "}
         <Link href="/veiculos/fotografia" className="font-medium underline">

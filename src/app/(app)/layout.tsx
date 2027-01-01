@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { io } from "next/cache";
 import { redirect } from "next/navigation";
 import { AppShell } from "@/components/app-shell";
+import { PageSkeleton } from "@/components/ui";
 import { getSessionContext } from "@/lib/session-context";
 
 export const instant = false;
@@ -28,8 +29,8 @@ export default function AuthenticatedLayout({
   return (
     <Suspense
       fallback={
-        <div className="flex min-h-full items-center justify-center text-sm text-slate-600">
-          A carregar...
+        <div className="p-4">
+          <PageSkeleton />
         </div>
       }
     >

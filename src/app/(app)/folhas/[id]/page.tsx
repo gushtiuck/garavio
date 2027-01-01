@@ -1,3 +1,4 @@
+import { TabSheet } from "@/components/tab-sheet";
 import { ActionForm, Field, TextArea } from "@/components/action-form";
 import { RequestBillingForm, ValidateBillingForm } from "@/components/billing-actions";
 import { BackToList } from "@/components/back-to-list";
@@ -43,6 +44,8 @@ import { getBillingProvider } from "@/modules/billing/providers";
 
 export const instant = false;
 
+type WorkOrderTab = "servicos" | "pecas" | "anexos" | "faturacao" | "historico";
+
 function formatStamp(value: Date | string | null) {
   if (!value) return "—";
   const date = value instanceof Date ? value : new Date(value);
@@ -54,13 +57,15 @@ function formatStamp(value: Date | string | null) {
 
 export default async function WorkOrderDetailPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ tab?: string }>;
 }) {
   const context = await requireSessionContext();
   if (!hasPermission(context.permissions, PERMISSIONS.WORK_ORDERS_READ)) {
     return (
-      <p className="rounded-2xl bg-white p-5 text-sm text-slate-600 shadow-sm">
+      <p className="card text-sm text-slate-600">
         Não tem permissão para consultar folhas de obra.
       </p>
     );
@@ -70,7 +75,7 @@ export default async function WorkOrderDetailPage({
   const workOrder = await getWorkOrder(context, id);
   if (!workOrder) {
     return (
-      <p className="rounded-2xl bg-white p-5 text-sm text-slate-600 shadow-sm">
+      <p className="card text-sm text-slate-600">
         Folha de obra não encontrada.
       </p>
     );
@@ -120,15 +125,28 @@ export default async function WorkOrderDetailPage({
     .filter((item) => item.active)
     .map((item) => ({ id: item.id, name: item.name }));
 
+  const billing = canReadBilling && workOrder.status === "concluida";
+  const { tab } = await searchParams;
+  const tabs: { id: WorkOrderTab; label: string }[] = [
+    { id: "servicos", label: "Serviços" },
+    { id: "pecas", label: parts.length > 0 ? `Peças (${parts.length})` : "Peças" },
+    {
+      id: "anexos",
+      label: photos.length > 0 ? `Fotografias e danos (${photos.length})` : "Fotografias e danos",
+    },
+    ...(billing ? [{ id: "faturacao" as const, label: "Faturação" }] : []),
+    { id: "historico", label: "Histórico" },
+  ];
+
   return (
     <div className="space-y-4">
-      <section className="rounded-3xl bg-white p-5 shadow-sm">
+      <section className="card">
         <div className="flex flex-wrap items-start justify-between gap-3">
-          <h2 className="text-xl font-semibold">{workOrder.number}</h2>
+          <h2 className="text-xl font-bold">{workOrder.number}</h2>
           <div className="flex flex-wrap gap-2">
             <a
               href={`/api/folhas/${workOrder.id}/pdf`}
-              className="rounded-xl border border-slate-300 px-3 py-2 text-sm font-medium"
+              className="btn btn-secondary"
             >
               Descarregar PDF
             </a>
@@ -159,15 +177,24 @@ export default async function WorkOrderDetailPage({
         ) : null}
         {canWrite && open ? (
           <div className="mt-4">
-            <ActionForm action={completeWorkOrderAction} submitLabel="Concluir folha de obra">
+            <ActionForm
+              action={completeWorkOrderAction}
+              submitLabel="Concluir folha de obra"
+              confirm={{
+                title: `Concluir ${workOrder.number}?`,
+                question: "A folha fecha, e o cliente pode receber já o aviso de veículo pronto.",
+                confirmLabel: "Concluir",
+              }}
+              doneMessage="Folha de obra concluída."
+            >
               <input type="hidden" name="id" value={workOrder.id} />
             </ActionForm>
           </div>
         ) : null}
       </section>
 
-      <section className="rounded-3xl bg-white p-5 shadow-sm">
-        <h3 className="text-lg font-semibold">Tempos</h3>
+      <section className="card">
+        <h3 className="text-lg font-bold">Tempos</h3>
         <ul className="mt-3 grid gap-2 text-sm text-slate-700 sm:grid-cols-2">
           <li>Permanência: {formatDuration(staySeconds)}</li>
           <li>Execução: {formatDuration(executionSeconds)}</li>
@@ -176,206 +203,221 @@ export default async function WorkOrderDetailPage({
         </ul>
       </section>
 
-      <section className="rounded-3xl bg-white p-5 shadow-sm">
-        <h3 className="text-lg font-semibold">Serviços</h3>
-        <div className="mt-3 space-y-4">
-          {services.map((service) => (
-            <article key={service.id} className="rounded-2xl border border-slate-200 p-3">
-              <p className="font-medium">{service.description}</p>
-              <p className="text-sm text-slate-600">
-                {workOrderServiceStatusLabel(service.status)} · estimado{" "}
-                {service.estimated_minutes} min · aprovado {service.approved_minutes} min ·
-                real{" "}
-                {formatDuration(
-                  sessions
-                    .filter((session) => session.work_order_service_id === service.id)
-                    .reduce(
-                      (sum, session) =>
-                        sum +
-                        (session.duration_seconds ??
-                          sessionDurationSeconds(session.started_at, session.ended_at)),
-                      0,
-                    ),
-                )}{" "}
-                · previsto {formatEuros(service.labor_cents)} · final{" "}
-                {formatEuros(service.final_labor_cents ?? service.labor_cents)}
-              </p>
-              {workOrder.status === "concluida" && canWrite ? (
-                <div className="mt-3">
-                  <ActionForm
-                    action={excludeEstimateSampleAction}
-                    submitLabel={
-                      service.estimate_excluded
-                        ? "Voltar a incluir nas estimativas"
-                        : "Sinalizar como excepcional"
-                    }
-                  >
-                    <input type="hidden" name="serviceId" value={service.id} />
-                    <input
-                      type="hidden"
-                      name="excluded"
-                      value={service.estimate_excluded ? "false" : "true"}
-                    />
+      <section className="card">
+        <TabSheet
+          label="Folha de obra"
+          prefix="folha"
+          tabs={tabs}
+          initialTab={tabs.find((item) => item.id === tab)?.id ?? "servicos"}
+          panels={{
+            servicos: (
+              <div>
+              <h3 className="text-lg font-bold">Serviços</h3>
+              <div className="mt-3 space-y-4">
+                {services.map((service) => (
+                  <article key={service.id} className="rounded-2xl border border-line p-3">
+                    <p className="font-medium">{service.description}</p>
                     <p className="text-sm text-slate-600">
-                      {service.estimate_excluded
-                        ? "Este serviço está sinalizado e não entra nas estatísticas."
-                        : "O histórico mantém-se. A sinalização só retira esta execução das médias seguintes."}
+                      {workOrderServiceStatusLabel(service.status)} · estimado{" "}
+                      {service.estimated_minutes} min · aprovado {service.approved_minutes} min ·
+                      real{" "}
+                      {formatDuration(
+                        sessions
+                          .filter((session) => session.work_order_service_id === service.id)
+                          .reduce(
+                            (sum, session) =>
+                              sum +
+                              (session.duration_seconds ??
+                                sessionDurationSeconds(session.started_at, session.ended_at)),
+                            0,
+                          ),
+                      )}{" "}
+                      · previsto {formatEuros(service.labor_cents)} · final{" "}
+                      {formatEuros(service.final_labor_cents ?? service.labor_cents)}
                     </p>
+                    {workOrder.status === "concluida" && canWrite ? (
+                      <div className="mt-3">
+                        <ActionForm
+                          action={excludeEstimateSampleAction}
+                          submitLabel={
+                            service.estimate_excluded
+                              ? "Voltar a incluir nas estimativas"
+                              : "Sinalizar como excecional"
+                          }
+                        >
+                          <input type="hidden" name="serviceId" value={service.id} />
+                          <input
+                            type="hidden"
+                            name="excluded"
+                            value={service.estimate_excluded ? "false" : "true"}
+                          />
+                          <p className="text-sm text-slate-600">
+                            {service.estimate_excluded
+                              ? "Este serviço está sinalizado e não entra nas estatísticas."
+                              : "O histórico mantém-se. A sinalização só retira esta execução das médias seguintes."}
+                          </p>
+                        </ActionForm>
+                      </div>
+                    ) : null}
+                    {service.estimate_excluded ? (
+                      <p className="mt-2 text-sm text-amber-700">
+                        Execução excecional, excluída das estimativas.
+                      </p>
+                    ) : null}
+                    {canExecute && open ? (
+                      <WorkSessionActions
+                        serviceId={service.id}
+                        status={service.status}
+                        mechanics={mechanicOptions}
+                        defaultMechanicId={service.mechanic_id ?? workOrder.mechanic_id}
+                      />
+                    ) : null}
+                  </article>
+                ))}
+              </div>
+              </div>
+            ),
+            pecas: (
+              <div>
+              <h3 className="text-lg font-bold">Peças</h3>
+              <ul className="mt-3 divide-y divide-line">
+                {parts.length === 0 ? (
+                  <li className="py-2 text-sm text-slate-600">Ainda não há peças extra.</li>
+                ) : (
+                  parts.map((part) => (
+                    <li key={part.id} className="py-2 text-sm">
+                      {part.description} · {Number(part.quantity)} · {formatEuros(part.total_cents)}
+                    </li>
+                  ))
+                )}
+              </ul>
+              {canWrite && open ? (
+                <div className="mt-4">
+                  <ActionForm action={addWorkOrderPartAction} submitLabel="Adicionar peça" doneMessage="Peça adicionada.">
+                    <input type="hidden" name="workOrderId" value={workOrder.id} />
+                    <Field label="Descrição" name="description" required />
+                    <div className="grid gap-3 sm:grid-cols-3">
+                      <Field label="Quantidade" name="quantity" defaultValue="1" />
+                      <Field label="Preço unitário (€)" name="unitPrice" required />
+                      <Field label="IVA (%)" name="vatRate" defaultValue="23" />
+                    </div>
                   </ActionForm>
                 </div>
               ) : null}
-              {service.estimate_excluded ? (
-                <p className="mt-2 text-sm text-amber-700">
-                  Execução excepcional, excluída das estimativas.
-                </p>
-              ) : null}
-              {canExecute && open ? (
-                <WorkSessionActions
-                  serviceId={service.id}
-                  status={service.status}
-                  mechanics={mechanicOptions}
-                  defaultMechanicId={service.mechanic_id ?? workOrder.mechanic_id}
-                />
-              ) : null}
-            </article>
-          ))}
-        </div>
-      </section>
-
-      <section className="rounded-3xl bg-white p-5 shadow-sm">
-        <h3 className="text-lg font-semibold">Peças</h3>
-        <ul className="mt-3 divide-y divide-slate-100">
-          {parts.length === 0 ? (
-            <li className="py-2 text-sm text-slate-600">Ainda não há peças extra.</li>
-          ) : (
-            parts.map((part) => (
-              <li key={part.id} className="py-2 text-sm">
-                {part.description} · {Number(part.quantity)} · {formatEuros(part.total_cents)}
-              </li>
-            ))
-          )}
-        </ul>
-        {canWrite && open ? (
-          <div className="mt-4">
-            <ActionForm action={addWorkOrderPartAction} submitLabel="Adicionar peça">
-              <input type="hidden" name="workOrderId" value={workOrder.id} />
-              <Field label="Descrição" name="description" required />
-              <div className="grid gap-3 sm:grid-cols-3">
-                <Field label="Quantidade" name="quantity" defaultValue="1" />
-                <Field label="Preço unitário (€)" name="unitPrice" required />
-                <Field label="IVA (%)" name="vatRate" defaultValue="23" />
               </div>
-            </ActionForm>
-          </div>
-        ) : null}
-      </section>
-
-      <section className="rounded-3xl bg-white p-5 shadow-sm">
-        <h3 className="text-lg font-semibold">Fotografias e documentos</h3>
-        <div className="mt-3 grid gap-3 sm:grid-cols-2">
-          {photos.map((photo) => (
-            <figure key={photo.id} className="overflow-hidden rounded-2xl border border-slate-200">
-              <AttachmentPreview
-                url={`/api/folhas/${workOrder.id}/fotos/${photo.id}`}
-                mimeType={photo.mime_type}
-                label={photoKindLabel(photo.kind)}
-                className="h-40 w-full object-cover"
-              />
-              <figcaption className="px-3 py-2 text-sm text-slate-600">
-                {photoKindLabel(photo.kind)}
-              </figcaption>
-            </figure>
-          ))}
-        </div>
-        {canWrite && open ? (
-          <div className="mt-4">
-            <WorkOrderPhotoForm workOrderId={workOrder.id} />
-          </div>
-        ) : null}
-      </section>
-
-      <section className="rounded-3xl bg-white p-5 shadow-sm">
-        <h3 className="text-lg font-semibold">Danos</h3>
-        <ul className="mt-3 divide-y divide-slate-100">
-          {damages.length === 0 ? (
-            <li className="py-2 text-sm text-slate-600">Sem danos registados.</li>
-          ) : (
-            damages.map((damage) => (
-              <li key={damage.id} className="py-2 text-sm">
-                {damage.description}
-              </li>
-            ))
-          )}
-        </ul>
-        {canWrite && open ? (
-          <div className="mt-4">
-            <ActionForm action={addWorkOrderDamageAction} submitLabel="Registar dano">
-              <input type="hidden" name="workOrderId" value={workOrder.id} />
-              <TextArea label="Descrição" name="description" />
-            </ActionForm>
-          </div>
-        ) : null}
-      </section>
-
-      {canReadBilling && workOrder.status === "concluida" ? (
-        <section className="rounded-3xl bg-white p-5 shadow-sm">
-          <h3 className="text-lg font-semibold">Faturação</h3>
-          <p className="mt-2 text-sm text-slate-600">
-            {billingProvider.isAvailable()
-              ? "O pedido será enviado ao software externo de faturação."
-              : billingProvider.unavailableMessage()}
-          </p>
-          <p className="mt-2 text-sm text-slate-600">
-            Validação:{" "}
-            {workOrder.billing_validated_at
-              ? formatStamp(workOrder.billing_validated_at)
-              : "ainda não validada"}
-          </p>
-          {billingDocument ? (
-            <p className="mt-2 text-sm text-slate-600">
-              Pedido: {billingStatusLabel(billingDocument.status)}
-              {billingDocument.external_id
-                ? ` · ${billingDocument.external_id}`
-                : " · sem confirmação externa"}
-              {billingDocument.invoice_number
-                ? ` · Fatura ${billingDocument.invoice_number}`
-                : ""}
-            </p>
-          ) : null}
-          {billingDocument?.pdf_storage_key ? (
-            <p className="mt-2 text-sm">
-              <a
-                href={`/api/faturacao/${billingDocument.id}/pdf`}
-                className="font-medium underline"
-              >
-                Descarregar PDF da fatura
-              </a>
-            </p>
-          ) : null}
-          {canBill && !workOrder.billing_validated_at ? (
-            <div className="mt-4">
-              <ValidateBillingForm workOrderId={workOrder.id} />
-            </div>
-          ) : null}
-          {canBill && workOrder.billing_validated_at && !billingDocument ? (
-            <div className="mt-4">
-              <RequestBillingForm workOrderId={workOrder.id} />
-            </div>
-          ) : null}
-        </section>
-      ) : null}
-
-      <section className="rounded-3xl bg-white p-5 shadow-sm">
-        <h3 className="text-lg font-semibold">Histórico</h3>
-        <ul className="mt-3 divide-y divide-slate-100">
-          {events.map((event) => (
-            <li key={event.id} className="py-2 text-sm text-slate-600">
-              {formatStamp(event.created_at)} ·{" "}
-              {event.action === NOTE_ACTION ? "Nota" : event.action}
-              {event.details ? ` · ${event.details}` : ""}
-            </li>
-          ))}
-        </ul>
+            ),
+            anexos: (
+              <div className="space-y-6">
+                <div>
+              <h3 className="text-lg font-bold">Fotografias e documentos</h3>
+              <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                {photos.map((photo) => (
+                  <figure key={photo.id} className="overflow-hidden rounded-2xl border border-line">
+                    <AttachmentPreview
+                      url={`/api/folhas/${workOrder.id}/fotos/${photo.id}`}
+                      mimeType={photo.mime_type}
+                      label={photoKindLabel(photo.kind)}
+                      className="h-40 w-full object-cover"
+                    />
+                    <figcaption className="px-3 py-2 text-sm text-slate-600">
+                      {photoKindLabel(photo.kind)}
+                    </figcaption>
+                  </figure>
+                ))}
+              </div>
+              {canWrite && open ? (
+                <div className="mt-4">
+                  <WorkOrderPhotoForm workOrderId={workOrder.id} />
+                </div>
+              ) : null}
+                </div>
+                <div>
+              <h3 className="text-lg font-bold">Danos</h3>
+              <ul className="mt-3 divide-y divide-line">
+                {damages.length === 0 ? (
+                  <li className="py-2 text-sm text-slate-600">Sem danos registados.</li>
+                ) : (
+                  damages.map((damage) => (
+                    <li key={damage.id} className="py-2 text-sm">
+                      {damage.description}
+                    </li>
+                  ))
+                )}
+              </ul>
+              {canWrite && open ? (
+                <div className="mt-4">
+                  <ActionForm action={addWorkOrderDamageAction} submitLabel="Registar dano" doneMessage="Dano registado.">
+                    <input type="hidden" name="workOrderId" value={workOrder.id} />
+                    <TextArea label="Descrição" name="description" />
+                  </ActionForm>
+                </div>
+              ) : null}
+                </div>
+              </div>
+            ),
+            faturacao: billing ? (
+              <div>
+                <h3 className="text-lg font-bold">Faturação</h3>
+                <p className="mt-2 text-sm text-slate-600">
+                  {billingProvider.isAvailable()
+                    ? "O pedido será enviado ao software externo de faturação."
+                    : billingProvider.unavailableMessage()}
+                </p>
+                <p className="mt-2 text-sm text-slate-600">
+                  Validação:{" "}
+                  {workOrder.billing_validated_at
+                    ? formatStamp(workOrder.billing_validated_at)
+                    : "ainda não validada"}
+                </p>
+                {billingDocument ? (
+                  <p className="mt-2 text-sm text-slate-600">
+                    Pedido: {billingStatusLabel(billingDocument.status)}
+                    {billingDocument.external_id
+                      ? ` · ${billingDocument.external_id}`
+                      : " · sem confirmação externa"}
+                    {billingDocument.invoice_number
+                      ? ` · Fatura ${billingDocument.invoice_number}`
+                      : ""}
+                  </p>
+                ) : null}
+                {billingDocument?.pdf_storage_key ? (
+                  <p className="mt-2 text-sm">
+                    <a
+                      href={`/api/faturacao/${billingDocument.id}/pdf`}
+                      className="font-medium underline"
+                    >
+                      Descarregar PDF da fatura
+                    </a>
+                  </p>
+                ) : null}
+                {canBill && !workOrder.billing_validated_at ? (
+                  <div className="mt-4">
+                    <ValidateBillingForm workOrderId={workOrder.id} />
+                  </div>
+                ) : null}
+                {canBill && workOrder.billing_validated_at && !billingDocument ? (
+                  <div className="mt-4">
+                    <RequestBillingForm workOrderId={workOrder.id} />
+                  </div>
+                ) : null}
+              </div>
+            ) : null,
+            historico: (
+              <div>
+              <h3 className="text-lg font-bold">Histórico</h3>
+              <ul className="mt-3 divide-y divide-line">
+                {events.map((event) => (
+                  <li key={event.id} className="py-2 text-sm text-slate-600">
+                    {formatStamp(event.created_at)} ·{" "}
+                    {event.action === NOTE_ACTION ? "Nota" : event.action}
+                    {event.details ? ` · ${event.details}` : ""}
+                  </li>
+                ))}
+              </ul>
+              </div>
+            ),
+          }}
+        />
       </section>
     </div>
   );

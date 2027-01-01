@@ -1,5 +1,6 @@
 "use client";
 
+import { Banner } from "@/components/ui";
 import { useEffect, useRef, useState } from "react";
 import { PERIODS, type Period } from "@/lib/workshop-time";
 
@@ -42,7 +43,7 @@ export function MoveAppointmentDialog({
         event.preventDefault();
         if (!pending) onClose();
       }}
-      className="m-auto w-[min(24rem,calc(100vw-2rem))] rounded-3xl bg-white p-5 shadow-xl backdrop:bg-slate-900/50"
+      className="modal w-[min(24rem,calc(100vw-2rem))]"
     >
       <form
         onSubmit={async (event) => {
@@ -56,18 +57,18 @@ export function MoveAppointmentDialog({
       >
         <h2
           id="mudar-marcacao"
-          className="text-lg font-semibold text-slate-900"
+          className="text-lg font-bold text-slate-900"
         >
           Mudar {target.plate} para outro dia
         </h2>
-        <label className="mt-4 block text-sm font-medium text-slate-700">
+        <label className="label mt-4">
           Data
           <input
             type="date"
             required
             value={date}
             onChange={(event) => setDate(event.target.value)}
-            className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-base"
+            className="field mt-1"
           />
         </label>
         <fieldset className="mt-4">
@@ -78,7 +79,7 @@ export function MoveAppointmentDialog({
             {PERIODS.map((item) => (
               <label
                 key={item.value}
-                className="flex min-h-11 cursor-pointer items-center justify-center rounded-xl border border-slate-300 text-sm font-semibold text-slate-700 has-checked:border-slate-900 has-checked:bg-slate-900 has-checked:text-white has-focus-visible:outline-2 has-focus-visible:outline-offset-2"
+                className="flex min-h-11 cursor-pointer items-center justify-center rounded-xl border border-line text-sm font-semibold text-slate-700 has-checked:border-brand-teal has-checked:bg-brand-teal has-checked:text-white has-focus-visible:outline-2 has-focus-visible:outline-offset-2"
               >
                 <input
                   type="radio"
@@ -94,23 +95,21 @@ export function MoveAppointmentDialog({
           </div>
         </fieldset>
         {error ? (
-          <p role="alert" className="mt-3 text-sm text-red-700">
-            {error}
-          </p>
+          <Banner tone="error" className="mt-3">{error}</Banner>
         ) : null}
         <div className="mt-5 flex flex-wrap justify-end gap-2">
           <button
             type="button"
             disabled={pending}
             onClick={onClose}
-            className="rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 disabled:opacity-60"
+            className="btn btn-secondary"
           >
             Cancelar
           </button>
           <button
             type="submit"
             disabled={pending || unchanged}
-            className="rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-60"
+            className="btn btn-primary"
           >
             {pending ? "A mudar..." : "Mudar marcação"}
           </button>

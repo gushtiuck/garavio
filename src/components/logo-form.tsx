@@ -3,10 +3,13 @@
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { BrandLogo } from "@/components/brand-logo";
+import { useConfirm } from "@/components/confirm-dialog";
+import { Banner } from "@/components/ui";
 import { clientErrorMessage } from "@/lib/client-errors";
 import { PHOTO_ACCEPT } from "@/lib/photo-upload";
+import { notify } from "@/lib/toast";
 
-/** Carrega, troca ou retira o logotipo da empresa. Fica guardado logo. */
+/** Carrega, troca ou retira o logótipo da empresa. Fica guardado logo. */
 export function LogoForm({
   logoUrl,
   canWrite,
@@ -17,31 +20,26 @@ export function LogoForm({
   const router = useRouter();
   const inputRef = useRef<HTMLInputElement>(null);
   const [pending, setPending] = useState(false);
-  const [message, setMessage] = useState<{
-    text: string;
-    error: boolean;
-  } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const { confirm, dialog } = useConfirm();
 
   async function send(init: RequestInit, success: string) {
     setPending(true);
-    setMessage(null);
+    setError(null);
     try {
       const response = await fetch("/api/logotipo", init);
       const payload = (await response.json().catch(() => ({}))) as {
         error?: string;
       };
       if (response.ok) {
-        setMessage({ text: success, error: false });
+        notify(success);
         router.refresh();
       } else {
-        setMessage({
-          text: payload.error ?? "Não foi possível guardar o logotipo.",
-          error: true,
-        });
+        setError(payload.error ?? "Não foi possível guardar o logótipo.");
       }
-    } catch (error) {
-      console.error(error);
-      setMessage({ text: clientErrorMessage(error), error: true });
+    } catch (failure) {
+      console.error(failure);
+      setError(clientErrorMessage(failure));
     } finally {
       setPending(false);
     }
@@ -49,16 +47,16 @@ export function LogoForm({
 
   return (
     <div>
-      <h3 className="text-sm font-medium text-slate-700">Logotipo</h3>
+      <h3 className="text-sm font-medium text-slate-700">Logótipo</h3>
       <div className="mt-1 flex flex-wrap items-center gap-4">
-        <div className="flex h-28 w-52 items-center justify-center rounded-2xl border border-slate-200 bg-white p-2">
+        <div className="flex h-28 w-52 items-center justify-center rounded-2xl border border-line bg-white p-2">
           <BrandLogo place="sidebar" logoUrl={logoUrl} />
         </div>
         <div className="min-w-0 flex-1 basis-60 space-y-2">
           <p className="text-sm text-slate-600">
             {logoUrl
               ? "Usado no menu, na entrada e na TV, em todas as oficinas."
-              : "Ainda não carregou um logotipo: aparece o da Garavio. O seu será usado no menu, na entrada e na TV, em todas as oficinas."}
+              : "Ainda não carregou um logótipo: aparece o da Garavio. O seu será usado no menu, na entrada e na TV, em todas as oficinas."}
           </p>
           {canWrite ? (
             <>
@@ -66,7 +64,7 @@ export function LogoForm({
                 ref={inputRef}
                 type="file"
                 accept={PHOTO_ACCEPT}
-                aria-label="Imagem do logotipo"
+                aria-label="Imagem do logótipo"
                 tabIndex={-1}
                 className="sr-only"
                 onChange={(event) => {
@@ -76,7 +74,7 @@ export function LogoForm({
                   if (!file) return;
                   const body = new FormData();
                   body.set("logo", file);
-                  void send({ method: "POST", body }, "Logotipo guardado.");
+                  void send({ method: "POST", body }, "Logótipo guardado.");
                 }}
               />
               <div className="flex flex-wrap gap-2">
@@ -84,44 +82,42 @@ export function LogoForm({
                   type="button"
                   disabled={pending}
                   onClick={() => inputRef.current?.click()}
-                  className="rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-60"
+                  className="btn btn-primary"
                 >
                   {pending
                     ? "A guardar..."
                     : logoUrl
-                      ? "Trocar logotipo"
-                      : "Carregar logotipo"}
+                      ? "Trocar logótipo"
+                      : "Carregar logótipo"}
                 </button>
                 {logoUrl ? (
                   <button
                     type="button"
                     disabled={pending}
-                    onClick={() =>
-                      void send(
-                        { method: "DELETE" },
-                        "Voltou a usar o logotipo da Garavio.",
-                      )
-                    }
-                    className="rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 disabled:opacity-60"
+                    onClick={async () => {
+                      const accepted = await confirm({
+                        title: "Retirar o logótipo?",
+                        question: "Todas as oficinas voltam a mostrar o da Garavio.",
+                        confirmLabel: "Retirar",
+                        danger: true,
+                      });
+                      if (!accepted) return;
+                      await send({ method: "DELETE" }, "Voltou a usar o logótipo da Garavio.");
+                    }}
+                    className="btn btn-secondary"
                   >
                     Retirar
                   </button>
                 ) : null}
               </div>
-              <p className="text-sm text-slate-500">
+              <p className="text-sm text-slate-600">
                 PNG, JPEG ou WebP, até 8 MB. O ideal é um PNG com fundo
                 transparente.
               </p>
             </>
           ) : null}
-          {message ? (
-            <p
-              role={message.error ? "alert" : "status"}
-              className={`text-sm ${message.error ? "text-red-700" : "text-emerald-800"}`}
-            >
-              {message.text}
-            </p>
-          ) : null}
+          {error ? <Banner tone="error">{error}</Banner> : null}
+          {dialog}
         </div>
       </div>
     </div>

@@ -1,4 +1,5 @@
 import { ActionForm, Field, TextArea } from "@/components/action-form";
+import { ComboSelect } from "@/components/combo-field";
 import { PLANNING_STATUSES } from "@/lib/appointments";
 import { PERIODS } from "@/lib/workshop-time";
 import {
@@ -7,7 +8,7 @@ import {
 } from "@/modules/planning/actions";
 
 const SELECT_CLASS =
-  "mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5";
+  "field mt-1";
 
 export function WorkScheduleForm({
   schedule,
@@ -37,21 +38,19 @@ export function WorkScheduleForm({
       submitLabel={schedule ? "Guardar trabalho" : "Planear trabalho"}
       returnTo="/planeamento"
       record={schedule}
+      draft={`trabalho:${schedule?.id ?? "novo"}`}
+      doneMessage={schedule ? "Trabalho guardado." : "Trabalho planeado."}
     >
       {schedule ? (
         <input type="hidden" name="id" value={schedule.id} />
       ) : (
-        <label className="block text-sm font-medium text-slate-700">
-          Veículo
-          <select name="vehicleId" required className={SELECT_CLASS}>
-            <option value="">Escolher veículo</option>
-            {vehicles.map((vehicle) => (
-              <option key={vehicle.id} value={vehicle.id}>
-                {vehicle.plate}
-              </option>
-            ))}
-          </select>
-        </label>
+        <ComboSelect
+          label="Veículo"
+          name="vehicleId"
+          required
+          placeholder="Matrícula"
+          options={vehicles.map((vehicle) => ({ id: vehicle.id, title: vehicle.plate }))}
+        />
       )}
       <Field
         label="Trabalho"
@@ -67,7 +66,7 @@ export function WorkScheduleForm({
           defaultValue={schedule?.work_date ?? defaultDate}
           required
         />
-        <label className="block text-sm font-medium text-slate-700">
+        <label className="label">
           Período
           <select
             name="period"
@@ -82,7 +81,7 @@ export function WorkScheduleForm({
           </select>
         </label>
       </div>
-      <label className="block text-sm font-medium text-slate-700">
+      <label className="label">
         Mecânico
         <select
           name="mechanicId"
@@ -105,7 +104,7 @@ export function WorkScheduleForm({
         required
       />
       {schedule ? (
-        <label className="block text-sm font-medium text-slate-700">
+        <label className="label">
           Estado
           <select
             name="status"

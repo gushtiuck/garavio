@@ -1,5 +1,6 @@
 "use client";
 
+import { Banner } from "@/components/ui";
 import { useState, useTransition } from "react";
 import { ActionForm, Check, Field } from "@/components/action-form";
 import { clientErrorMessage } from "@/lib/client-errors";
@@ -38,7 +39,7 @@ export function WhatsappConnectionForm({
           required
         />
       </div>
-      <label className="block text-sm font-medium text-slate-700">
+      <label className="label">
         Token de acesso
         <input
           name="accessToken"
@@ -48,7 +49,7 @@ export function WhatsappConnectionForm({
           placeholder={
             values.hasToken ? "Guardado. Preencha só para o substituir." : ""
           }
-          className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-base"
+          className="field mt-1"
         />
       </label>
       <Check
@@ -97,23 +98,21 @@ export function WhatsappTemplatesForm() {
             }
           })
         }
-        className="rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-60"
+        className="btn btn-primary"
       >
         {pending ? "A contactar a Meta..." : "Pedir aprovação e ver estado"}
       </button>
       {result.error ? (
-        <p role="alert" className="text-sm text-red-700">
-          {result.error}
-        </p>
+        <Banner tone="error">{result.error}</Banner>
       ) : null}
       {result.templates ? (
-        <ul className="divide-y divide-slate-100 text-sm">
+        <ul className="divide-y divide-line text-sm">
           {result.templates.map((item) => (
             <li key={item.label} className="flex justify-between gap-3 py-2">
               <span>{item.label}</span>
               <span
                 className={
-                  item.approved ? "text-emerald-700" : "text-slate-600"
+                  item.approved ? "text-brand-teal-strong" : "text-slate-600"
                 }
               >
                 {item.status}

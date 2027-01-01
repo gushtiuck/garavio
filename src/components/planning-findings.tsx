@@ -8,7 +8,7 @@ import {
 import { dismissPlanningFindingAction } from "@/modules/planning/finding-actions";
 
 const LINK_CLASS =
-  "rounded-xl border border-slate-300 px-3 py-2 text-sm font-medium";
+  "btn btn-secondary";
 
 export function PlanningFindingCard({
   finding,
@@ -20,7 +20,7 @@ export function PlanningFindingCard({
   const actions = planningFindingActions(finding, access);
 
   return (
-    <article className="rounded-2xl border border-slate-200 p-3">
+    <article className="rounded-2xl border border-line p-3">
       <p className="font-medium">{finding.title}</p>
       <p className="mt-1 text-sm text-slate-600">{finding.details}</p>
       {actions.length > 0 ? (
@@ -31,6 +31,7 @@ export function PlanningFindingCard({
                 key={action.key}
                 action={dismissPlanningFindingAction}
                 submitLabel={action.label}
+                look="secondary"
               >
                 <input type="hidden" name="kind" value={finding.kind} />
                 <input

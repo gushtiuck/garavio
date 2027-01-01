@@ -22,7 +22,7 @@ export default async function EditTemplatePage({
   ) {
     return (
       <NoAccess>
-        Não tem permissão para gerir os templates de comunicação.
+        Não tem permissão para gerir os modelos de mensagem.
       </NoAccess>
     );
   }
@@ -30,7 +30,7 @@ export default async function EditTemplatePage({
   const { id } = await params;
   const template = await getTemplateById(context, id);
   if (!template) {
-    return <NoAccess>Template não encontrado.</NoAccess>;
+    return <NoAccess>Modelo não encontrado.</NoAccess>;
   }
 
   return (
@@ -49,7 +49,8 @@ export default async function EditTemplatePage({
     >
       <ActionForm
         action={updateTemplateAction}
-        submitLabel="Guardar template"
+        submitLabel="Guardar modelo"
+        doneMessage="Modelo guardado."
         returnTo="/comunicacoes/templates"
         record={template}
       >
@@ -64,7 +65,7 @@ export default async function EditTemplatePage({
         ) : null}
         <TextArea label="Texto" name="body" defaultValue={template.body} />
         <Check
-          label="Template ativo"
+          label="Modelo ativo"
           name="active"
           defaultChecked={template.active}
         />

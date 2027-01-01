@@ -1,5 +1,6 @@
 "use client";
 
+import { Banner } from "@/components/ui";
 import { Camera, FileUp, ScanLine, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -8,7 +9,7 @@ import { clientErrorMessage } from "@/lib/client-errors";
 import { shrinkPhoto } from "@/lib/photo-upload";
 
 const SECONDARY =
-  "inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 disabled:opacity-60";
+  "btn btn-secondary min-h-12";
 
 /** crypto.randomUUID não existe no browser quando a página abre por IP sem HTTPS. */
 function newSendKey() {
@@ -156,9 +157,9 @@ export function SmartCapture({ origin }: { origin: CaptureOrigin }) {
           setOpen(true);
           dialogRef.current?.showModal();
         }}
-        className="inline-flex items-center gap-2 rounded-xl border border-[#0D9488]/40 bg-[#CCFBF1] px-3 py-2 text-sm font-semibold text-[#1F2937]"
+        className="btn border-brand-teal/40 bg-brand-mint"
       >
-        <ScanLine className="size-4 text-[#0D9488]" aria-hidden />
+        <ScanLine className="size-4 text-brand-teal" aria-hidden />
         Captura inteligente
       </button>
       <dialog
@@ -169,11 +170,11 @@ export function SmartCapture({ origin }: { origin: CaptureOrigin }) {
           setStream(null);
           setDragging(false);
         }}
-        className="m-auto w-[min(34rem,calc(100vw-2rem))] rounded-3xl bg-white p-5 text-left text-[#1F2937] shadow-xl backdrop:bg-slate-900/50"
+        className="modal w-[min(34rem,calc(100vw-2rem))]"
       >
         <div className="flex items-start justify-between gap-3">
           <div>
-            <h2 className="text-lg font-semibold">Captura inteligente</h2>
+            <h2 className="text-lg font-bold">Captura inteligente</h2>
             <p className="mt-1 text-sm text-slate-600">
               Matrícula, VIN, DUA ou folha de obra. O tipo é reconhecido sozinho.
             </p>
@@ -182,7 +183,7 @@ export function SmartCapture({ origin }: { origin: CaptureOrigin }) {
             type="button"
             aria-label="Fechar"
             onClick={() => dialogRef.current?.close()}
-            className="rounded-xl border border-slate-200 p-2"
+            className="rounded-xl border border-line p-2"
           >
             <X className="size-4" aria-hidden />
           </button>
@@ -205,9 +206,9 @@ export function SmartCapture({ origin }: { origin: CaptureOrigin }) {
         {pending ? (
           <div
             role="status"
-            className="mt-4 rounded-2xl bg-[#CCFBF1] px-4 py-10 text-center text-sm font-medium"
+            className="mt-4 rounded-2xl bg-brand-mint px-4 py-10 text-center text-sm font-medium"
           >
-            <ScanLine className="mx-auto mb-3 size-8 animate-pulse text-[#0D9488]" aria-hidden />
+            <ScanLine className="mx-auto mb-3 size-8 animate-pulse text-brand-teal" aria-hidden />
             A ler o documento. Pode demorar até um minuto...
           </div>
         ) : stream ? (
@@ -217,13 +218,13 @@ export function SmartCapture({ origin }: { origin: CaptureOrigin }) {
               autoPlay
               playsInline
               muted
-              className="max-h-[60vh] w-full rounded-2xl bg-slate-900 object-contain"
+              className="max-h-[60vh] w-full rounded-2xl bg-brand-teal object-contain"
             />
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"
                 onClick={shoot}
-                className="min-h-12 flex-1 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white"
+                className="btn btn-primary min-h-12 flex-1"
               >
                 Fotografar
               </button>
@@ -246,14 +247,14 @@ export function SmartCapture({ origin }: { origin: CaptureOrigin }) {
               if (file) void send(file);
             }}
             className={`mt-4 rounded-2xl border-2 border-dashed p-5 ${
-              dragging ? "border-[#0D9488] bg-[#CCFBF1]" : "border-slate-300 bg-[#F4FFFC]"
+              dragging ? "border-brand-teal bg-brand-mint" : "border-line bg-brand-page"
             }`}
           >
             <div className="grid gap-2 sm:grid-cols-2">
               <button
                 type="button"
                 onClick={() => void takePhoto()}
-                className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white"
+                className="btn btn-primary min-h-12"
               >
                 <Camera className="size-4" aria-hidden />
                 Tirar fotografia
@@ -272,9 +273,7 @@ export function SmartCapture({ origin }: { origin: CaptureOrigin }) {
           </div>
         )}
         {error ? (
-          <p role="alert" className="mt-3 text-sm text-red-700">
-            {error}
-          </p>
+          <Banner tone="error" className="mt-3">{error}</Banner>
         ) : null}
       </dialog>
     </>

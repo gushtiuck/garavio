@@ -19,7 +19,7 @@ export default async function NewAppointmentPage({
   const context = await requireSessionContext();
   if (!hasPermission(context.permissions, PERMISSIONS.APPOINTMENTS_WRITE)) {
     return (
-      <p className="rounded-2xl bg-white p-5 text-sm text-slate-600 shadow-sm">
+      <p className="card text-sm text-slate-600">
         Não tem permissão para criar marcações.
       </p>
     );
@@ -48,9 +48,9 @@ export default async function NewAppointmentPage({
   const initialPeriod = periodo && isPeriod(periodo) ? periodo : undefined;
 
   return (
-    <section className="rounded-3xl bg-white p-5 shadow-sm">
+    <section className="card">
       <div className="mb-4 flex items-start justify-between gap-3">
-          <h2 className="text-xl font-semibold">Nova marcação</h2>
+          <h2 className="text-xl font-bold">Nova marcação</h2>
           <BackToList href="/marcacoes" />
         </div>
       <AppointmentForm

@@ -1,30 +1,33 @@
+import { DataTable } from "@/components/data-table";
+import { ListDrawer } from "@/components/drawer";
 import { ListFilter } from "@/components/list-filter";
 import {
   ListHeader,
   NewLink,
   NoAccess,
-  RecordList,
-  RecordRow,
 } from "@/components/list-page";
 import { matchesSearch } from "@/lib/list-search";
 import { formatEuros } from "@/lib/money";
+import { ServiceForm } from "@/components/service-form";
+import { drawerHref, drawerId } from "@/lib/drawer-link";
 import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 import { requireSessionContext } from "@/lib/session-context";
-import { listServices } from "@/modules/catalog/repo";
+import { getService, listServices } from "@/modules/catalog/repo";
 
 export const instant = false;
 
 export default async function ServicesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string }>;
+  searchParams: Promise<{ q?: string; ver?: string }>;
 }) {
   const context = await requireSessionContext();
   if (!hasPermission(context.permissions, PERMISSIONS.CATALOG_READ)) {
     return <NoAccess>Não tem permissão para consultar o catálogo.</NoAccess>;
   }
 
-  const { q } = await searchParams;
+  const { q, ver: requested } = await searchParams;
+  const ver = drawerId(requested);
   const services = (await listServices(context)).filter((service) => {
     const price = (service.default_price_cents / 100).toFixed(2);
     return matchesSearch(q, {
@@ -42,8 +45,10 @@ export default async function ServicesPage({
   });
   const canWrite = hasPermission(context.permissions, PERMISSIONS.CATALOG_WRITE);
 
+  const open = canWrite && ver ? await getService(context, ver) : null;
+
   return (
-    <section className="rounded-3xl bg-white p-5 shadow-sm">
+    <section className="card">
       <ListHeader title="Catálogo de serviços">
         {canWrite ? <NewLink href="/servicos/novo" label="Novo serviço" /> : null}
       </ListHeader>
@@ -52,22 +57,41 @@ export default async function ServicesPage({
         value={q}
         placeholder="Filtrar por código, nome, descrição, duração, preço ou estado"
       />
-      <RecordList count={services.length} query={q} empty="Ainda não há serviços.">
-        {services.map((service) => (
-          <RecordRow
-            key={service.id}
-            href={canWrite ? `/servicos/${service.id}` : null}
-            title={`${service.code} · ${service.name}`}
-            detail={
-              <>
-                {service.default_duration_minutes} min ·{" "}
-                {formatEuros(service.default_price_cents)} · IVA {Number(service.vat_rate)}%
-                {service.active ? "" : " · inativo"}
-              </>
-            }
-          />
-        ))}
-      </RecordList>
+      <DataTable
+        label="Catálogo de serviços"
+        query={q}
+        empty="Ainda não há serviços."
+        columns={[
+          { id: "nome", label: "Serviço" },
+          { id: "codigo", label: "Código" },
+          { id: "duracao", label: "Duração", end: true },
+          { id: "preco", label: "Preço", end: true },
+          { id: "iva", label: "IVA", end: true },
+          { id: "estado", label: "Estado" },
+        ]}
+        rows={services.map((service) => ({
+          id: service.id,
+          href: canWrite ? drawerHref("/servicos", service.id, q) : null,
+          cells: {
+            nome: service.name,
+            codigo: service.code,
+            duracao: `${service.default_duration_minutes} min`,
+            preco: formatEuros(service.default_price_cents),
+            iva: `${Number(service.vat_rate)}%`,
+            estado: service.active ? "Ativo" : "Inativo",
+          },
+          sort: {
+            duracao: service.default_duration_minutes,
+            preco: service.default_price_cents,
+            iva: Number(service.vat_rate),
+          },
+        }))}
+      />
+      {open ? (
+        <ListDrawer key={open.id} listPath="/servicos" title={open.name}>
+          <ServiceForm service={open} />
+        </ListDrawer>
+      ) : null}
     </section>
   );
 }

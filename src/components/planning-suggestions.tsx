@@ -21,17 +21,17 @@ export function PlanningSuggestionActions({
       {scheduleId && canWrite ? (
         <Link
           href={`/planeamento/${scheduleId}`}
-          className="rounded-xl border border-slate-300 px-3 py-2 text-sm font-medium"
+          className="btn btn-secondary"
         >
           Abrir o trabalho
         </Link>
       ) : null}
       {canWrite ? (
         <>
-          <ActionForm action={approvePlanningSuggestionAction} submitLabel="Aprovar">
+          <ActionForm action={approvePlanningSuggestionAction} submitLabel="Aprovar" doneMessage="Sugestão aprovada.">
             <input type="hidden" name="id" value={suggestionId} />
           </ActionForm>
-          <ActionForm action={rejectPlanningSuggestionAction} submitLabel="Rejeitar">
+          <ActionForm action={rejectPlanningSuggestionAction} submitLabel="Rejeitar" look="secondary" doneMessage="Sugestão rejeitada.">
             <input type="hidden" name="id" value={suggestionId} />
           </ActionForm>
         </>

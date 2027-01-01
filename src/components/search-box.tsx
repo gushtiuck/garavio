@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 export type SearchOption = {
   key: string;
@@ -19,6 +19,8 @@ export function SearchBox({
   onValue,
   onSelect,
   onEnter,
+  required,
+  invalidText = "",
 }: {
   label: string;
   hideLabel?: boolean;
@@ -30,12 +32,20 @@ export function SearchBox({
   onSelect: (key: string) => void;
   /** Enter sem sugestão escolhida; devolve true se tratou do texto. */
   onEnter?: () => boolean;
+  required?: boolean;
+  /** Motivo por que o formulário ainda não pode seguir; vazio se está bem. */
+  invalidText?: string;
 }) {
   const id = useId();
+  const inputRef = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
   const shown = open && options.length > 0;
   const current = Math.min(active, options.length - 1);
+
+  useEffect(() => {
+    inputRef.current?.setCustomValidity(invalidText);
+  }, [invalidText]);
 
   function choose(key: string) {
     setOpen(false);
@@ -47,12 +57,14 @@ export function SearchBox({
     <div className="relative">
       <label
         htmlFor={id}
-        className={hideLabel ? "sr-only" : "block text-sm font-medium text-slate-700"}
+        className={hideLabel ? "sr-only" : "label"}
       >
         {label}
       </label>
       <input
+        ref={inputRef}
         id={id}
+        required={required}
         role="combobox"
         aria-expanded={shown}
         aria-controls={`${id}-lista`}
@@ -71,6 +83,8 @@ export function SearchBox({
           setActive(0);
         }}
         onKeyDown={(event) => {
+          // Ctrl+Enter envia o formulário; não escolhe uma sugestão.
+          if (event.ctrlKey || event.metaKey) return;
           if (event.key === "ArrowDown" || event.key === "ArrowUp") {
             if (options.length === 0) return;
             event.preventDefault();
@@ -85,18 +99,20 @@ export function SearchBox({
               return;
             }
             if (shown) choose(options[current].key);
-          } else if (event.key === "Escape") {
+          } else if (event.key === "Escape" && shown) {
+            // Fecha só a lista, não a gaveta onde ela está.
+            event.preventDefault();
             setOpen(false);
           }
         }}
-        className="mt-1 min-h-12 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-base"
+        className="field mt-1 min-h-12"
       />
       {shown ? (
         <ul
           id={`${id}-lista`}
           role="listbox"
           aria-label={label}
-          className="absolute inset-x-0 top-full z-20 mt-1 max-h-80 overflow-y-auto rounded-2xl border border-slate-200 bg-white p-1 shadow-lg"
+          className="absolute inset-x-0 top-full z-20 mt-1 max-h-80 overflow-y-auto rounded-xl border border-line bg-white p-1 shadow-md"
         >
           {options.map((option, index) => (
             <li
@@ -111,7 +127,7 @@ export function SearchBox({
               }}
               onMouseEnter={() => setActive(index)}
               className={`cursor-pointer rounded-xl px-3 py-2.5 text-sm ${
-                index === current ? "bg-[#CCFBF1]" : ""
+                index === current ? "bg-brand-mint" : ""
               }`}
             >
               <span className="font-semibold">{option.title}</span>

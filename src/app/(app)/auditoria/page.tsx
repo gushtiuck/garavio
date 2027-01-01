@@ -1,5 +1,5 @@
+import { DataTable } from "@/components/data-table";
 import { ListFilter } from "@/components/list-filter";
-import { RecordList } from "@/components/list-page";
 import { prisma } from "@/lib/db";
 import { dateSql, LIST_CAP, searchCondition } from "@/lib/list-search";
 import { hasPermission, PERMISSIONS } from "@/lib/permissions";
@@ -24,7 +24,7 @@ export default async function AuditPage({
   const context = await requireSessionContext();
   if (!hasPermission(context.permissions, PERMISSIONS.AUDIT_READ)) {
     return (
-      <p className="rounded-2xl bg-white p-5 text-sm text-slate-600 shadow-sm">
+      <p className="card text-sm text-slate-600">
         Não tem permissão para consultar a auditoria.
       </p>
     );
@@ -61,33 +61,44 @@ export default async function AuditPage({
     ...search.values,
   );
 
+  const format = new Intl.DateTimeFormat("pt-PT", {
+    dateStyle: "short",
+    timeStyle: "medium",
+    timeZone: context.timezone,
+  });
+
   return (
-    <section className="rounded-3xl bg-white p-5 shadow-sm">
-      <h2 className="text-xl font-semibold">Auditoria</h2>
+    <section className="card">
+      <h2 className="text-xl font-bold">Auditoria</h2>
       <ListFilter
         basePath="/auditoria"
         value={q}
         placeholder="Filtrar por ação, utilizador, entidade, identificador ou data"
       />
-      <RecordList
-        count={logs.length}
-        cap={LIST_CAP}
+      <DataTable
+        label="Auditoria"
         query={q}
+        cap={LIST_CAP}
         empty="Ainda não há registos."
-      >
-        {logs.map((log) => (
-          <li key={log.id} className="py-3">
-            <p className="font-medium">{log.action}</p>
-            <p className="text-sm text-slate-600">
-              {log.user_name ?? "Sistema"} · {log.entity}
-              {log.entity_id ? ` · ${log.entity_id}` : ""}
-            </p>
-            <p className="text-xs text-slate-500">
-              {log.created_at.toLocaleString("pt-PT")}
-            </p>
-          </li>
-        ))}
-      </RecordList>
+        columns={[
+          { id: "acao", label: "Ação" },
+          { id: "data", label: "Data" },
+          { id: "utilizador", label: "Utilizador" },
+          { id: "entidade", label: "Entidade" },
+          { id: "identificador", label: "Identificador", wide: true },
+        ]}
+        rows={logs.map((log) => ({
+          id: log.id,
+          cells: {
+            acao: log.action,
+            data: format.format(log.created_at),
+            utilizador: log.user_name ?? "Sistema",
+            entidade: log.entity,
+            identificador: log.entity_id,
+          },
+          sort: { data: log.created_at.getTime() },
+        }))}
+      />
     </section>
   );
 }

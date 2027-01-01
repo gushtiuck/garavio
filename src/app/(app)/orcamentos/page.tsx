@@ -1,16 +1,14 @@
+import { DataTable } from "@/components/data-table";
 import { ListFilter } from "@/components/list-filter";
 import {
   ListHeader,
   NewLink,
-  RecordList,
-  RecordRow,
 } from "@/components/list-page";
 import { LIST_CAP } from "@/lib/list-search";
 import { formatEuros } from "@/lib/money";
 import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 import {
   effectiveQuoteStatus,
-  isQuoteEditable,
   quoteStatusLabel,
 } from "@/lib/quotes";
 import { requireSessionContext } from "@/lib/session-context";
@@ -27,7 +25,7 @@ export default async function QuotesPage({
   const context = await requireSessionContext();
   if (!hasPermission(context.permissions, PERMISSIONS.QUOTES_READ)) {
     return (
-      <p className="rounded-2xl bg-white p-5 text-sm text-slate-600 shadow-sm">
+      <p className="card text-sm text-slate-600">
         Não tem permissão para consultar orçamentos.
       </p>
     );
@@ -39,7 +37,7 @@ export default async function QuotesPage({
   const canWrite = hasPermission(context.permissions, PERMISSIONS.QUOTES_WRITE);
 
   return (
-    <section className="rounded-3xl bg-white p-5 shadow-sm">
+    <section className="card">
       <ListHeader
         title="Orçamentos"
         description="Valores e IVA ficam gravados no momento da criação."
@@ -51,34 +49,35 @@ export default async function QuotesPage({
         value={q}
         placeholder="Filtrar por número, cliente, matrícula, linha, data, valor ou estado"
       />
-      <RecordList
-        count={quotes.length}
-        cap={LIST_CAP}
+      <DataTable
+        label="Orçamentos"
         query={q}
+        cap={LIST_CAP}
         empty="Ainda não há orçamentos."
-      >
-        {quotes.map((quote) => {
-          const status = effectiveQuoteStatus(
-            quote.status,
-            String(quote.valid_until),
-            today,
-          );
-          return (
-            <RecordRow
-              key={quote.id}
-              href={`/orcamentos/${quote.id}`}
-              action={canWrite && isQuoteEditable(status) ? "Editar" : "Ver"}
-              title={`${quote.number} · ${quote.customer_name}`}
-              detail={
-                <>
-                  {quote.plate} · {formatIsoDatePt(String(quote.quote_date))} ·{" "}
-                  {quoteStatusLabel(status)} · {formatEuros(quote.total_cents)}
-                </>
-              }
-            />
-          );
-        })}
-      </RecordList>
+        columns={[
+          { id: "numero", label: "Número" },
+          { id: "cliente", label: "Cliente" },
+          { id: "matricula", label: "Matrícula" },
+          { id: "data", label: "Data" },
+          { id: "estado", label: "Estado" },
+          { id: "total", label: "Total", end: true },
+        ]}
+        rows={quotes.map((quote) => ({
+          id: quote.id,
+          href: `/orcamentos/${quote.id}`,
+          cells: {
+            numero: quote.number,
+            cliente: quote.customer_name,
+            matricula: quote.plate,
+            data: formatIsoDatePt(String(quote.quote_date)),
+            estado: quoteStatusLabel(
+              effectiveQuoteStatus(quote.status, String(quote.valid_until), today),
+            ),
+            total: formatEuros(quote.total_cents),
+          },
+          sort: { data: String(quote.quote_date), total: quote.total_cents },
+        }))}
+      />
     </section>
   );
 }

@@ -49,7 +49,7 @@ export function PhotoInput({
 
   return (
     <div className="relative space-y-2">
-      <label htmlFor={id} className="block text-sm font-medium text-slate-700">
+      <label htmlFor={id} className="label">
         {label}
       </label>
       <input
@@ -73,14 +73,14 @@ export function PhotoInput({
         <button
           type="button"
           onClick={() => open(true)}
-          className="hidden min-h-12 flex-1 rounded-xl bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white pointer-coarse:block"
+          className="btn btn-primary hidden min-h-12 flex-1 pointer-coarse:block"
         >
           Tirar foto agora
         </button>
         <button
           type="button"
           onClick={() => open(false)}
-          className="rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 pointer-coarse:min-h-12 pointer-coarse:flex-1"
+          className="btn btn-secondary pointer-coarse:min-h-12 pointer-coarse:flex-1"
         >
           <span className="pointer-coarse:hidden">Escolher fotografia</span>
           <span className="hidden pointer-coarse:inline">Abrir galeria</span>

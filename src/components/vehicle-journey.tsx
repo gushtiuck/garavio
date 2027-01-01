@@ -38,9 +38,9 @@ import { completeWorkOrderAction, deliverVehicleAction } from "@/modules/work-or
 import { listWorkOrderParts } from "@/modules/work-orders/repo";
 
 const LINK =
-  "inline-flex min-h-11 items-center rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700";
+  "btn btn-secondary min-h-11";
 const PRIMARY_LINK =
-  "inline-flex min-h-11 items-center rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white";
+  "btn btn-primary min-h-11";
 
 /** Em que ponto está a viatura, da marcação à entrega, e o que se pode fazer agora. */
 export async function VehicleJourney({
@@ -69,7 +69,7 @@ export async function VehicleJourney({
     return (
       <section
         aria-label="Acompanhamento da viatura"
-        className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[#F4FFFC] p-4"
+        className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-brand-page p-4"
       >
         <p className="text-sm text-slate-700">A viatura não está na oficina nem tem marcação.</p>
         <div className="flex flex-wrap items-start gap-2">
@@ -186,7 +186,7 @@ export async function VisitPanel({
   return (
     <section
       aria-label={`Acompanhamento de ${vehicle.plate}`}
-      className="space-y-4 rounded-2xl bg-[#F4FFFC] p-4"
+      className="space-y-4 rounded-2xl bg-brand-page p-4"
     >
       <Steps current={step} details={details} />
 
@@ -225,7 +225,7 @@ export async function VisitPanel({
       {arriving ? (
         <details
           open={!early}
-          className="rounded-2xl border border-slate-200 bg-white p-4"
+          className="rounded-2xl border border-line bg-white p-4"
         >
           <summary className="cursor-pointer text-base font-semibold">
             {early
@@ -301,7 +301,7 @@ export async function VisitPanel({
       ) : null}
 
       {order && repairing ? (
-        <div className="space-y-4 rounded-2xl border border-slate-200 bg-white p-4">
+        <div className="space-y-4 rounded-2xl border border-line bg-white p-4">
           <div>
             <div className="flex flex-wrap justify-between gap-2 text-sm">
               <span className="font-semibold">
@@ -322,7 +322,7 @@ export async function VisitPanel({
               aria-valuenow={progress.percent}
               className="mt-2 h-2 overflow-hidden rounded-full bg-slate-200"
             >
-              <div className="h-full bg-[#0D9488]" style={{ width: `${progress.percent}%` }} />
+              <div className="h-full bg-brand-teal" style={{ width: `${progress.percent}%` }} />
             </div>
           </div>
           <RepairServices
@@ -357,12 +357,12 @@ export async function VisitPanel({
             </Link>
           </div>
           {canOrders ? (
-            <details className="border-t border-slate-100 pt-3">
+            <details className="border-t border-line pt-3">
               <summary className="cursor-pointer text-sm font-semibold">
                 Peças extra{parts.length > 0 ? ` (${parts.length})` : ""}
               </summary>
               {parts.length > 0 ? (
-                <ul className="mt-2 divide-y divide-slate-100">
+                <ul className="mt-2 divide-y divide-line">
                   {parts.map((part) => (
                     <li key={part.id} className="flex justify-between gap-3 py-2 text-sm">
                       <span className="min-w-0 break-words">
@@ -397,7 +397,7 @@ export async function VisitPanel({
       ) : null}
 
       {mechanic && appointment && canAppointments && step !== "marcada" ? (
-        <details className="rounded-2xl border border-slate-200 bg-white p-4">
+        <details className="rounded-2xl border border-line bg-white p-4">
           <summary className="cursor-pointer text-base font-semibold">
             {mechanic.name} detetou mais alguma coisa?
           </summary>
@@ -413,8 +413,8 @@ export async function VisitPanel({
       ) : null}
 
       {deferred.length > 0 ? (
-        <div className="rounded-2xl border border-slate-200 bg-white p-4">
-          <h3 className="text-base font-semibold">Notas para a próxima revisão</h3>
+        <div className="rounded-2xl border border-line bg-white p-4">
+          <h3 className="text-base font-bold">Notas para a próxima revisão</h3>
           <FindingList
             findings={deferred}
             canWrite={canAppointments}
@@ -425,8 +425,8 @@ export async function VisitPanel({
       ) : null}
 
       {order || findings.length > 0 ? (
-        <div className="rounded-2xl border border-slate-200 bg-white p-4">
-          <h3 className="text-base font-semibold">Notas da reparação</h3>
+        <div className="rounded-2xl border border-line bg-white p-4">
+          <h3 className="text-base font-bold">Notas da reparação</h3>
           {findings.length > 0 ? (
             <FindingList
               findings={findings}
@@ -437,7 +437,7 @@ export async function VisitPanel({
           ) : null}
           {order && canOrders ? <NoteForm key={order.id} workOrderId={order.id} /> : null}
           {notes.length > 0 ? (
-            <ul className="mt-3 divide-y divide-slate-100">
+            <ul className="mt-3 divide-y divide-line">
               {notes.map((note) => (
                 <li key={note.id} className="py-2 text-sm">
                   <p className="whitespace-pre-line break-words">{note.text}</p>
@@ -478,21 +478,21 @@ function Steps({
           <li key={item.id} aria-current={now ? "step" : undefined} className="min-w-0 text-center">
             <div className="flex items-center">
               <span
-                className={`h-0.5 flex-1 ${index === 0 ? "bg-transparent" : index <= position ? "bg-[#0D9488]" : "bg-slate-300"}`}
+                className={`h-0.5 flex-1 ${index === 0 ? "bg-transparent" : index <= position ? "bg-brand-teal" : "bg-slate-300"}`}
               />
               <span
                 className={`flex size-8 shrink-0 items-center justify-center rounded-full border-2 text-sm font-semibold ${
                   done
-                    ? "border-[#0D9488] bg-[#0D9488] text-white"
+                    ? "border-brand-teal bg-brand-teal text-white"
                     : now
-                      ? "border-[#0D9488] bg-[#CCFBF1] text-[#1F2937]"
-                      : "border-slate-300 bg-white text-slate-600"
+                      ? "border-brand-teal bg-brand-mint text-foreground"
+                      : "border-line bg-white text-slate-600"
                 }`}
               >
                 {done ? <Check className="size-4" aria-label="feito" /> : index + 1}
               </span>
               <span
-                className={`h-0.5 flex-1 ${index === JOURNEY_STEPS.length - 1 ? "bg-transparent" : done ? "bg-[#0D9488]" : "bg-slate-300"}`}
+                className={`h-0.5 flex-1 ${index === JOURNEY_STEPS.length - 1 ? "bg-transparent" : done ? "bg-brand-teal" : "bg-slate-300"}`}
               />
             </div>
             {/* No telemóvel os cinco nomes não cabem: só se vê o do passo atual. */}

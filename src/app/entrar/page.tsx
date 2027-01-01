@@ -17,9 +17,9 @@ async function LoginContent() {
 
   return (
     <div className="flex min-h-full items-center justify-center px-4 py-10">
-      <div className="w-full max-w-md rounded-3xl border border-brand-mint bg-white p-6 shadow-sm">
+      <div className="card w-full max-w-md p-6">
         <BrandLogo place="page" logoUrl={await installationLogoUrl()} />
-        <h1 className="mt-4 text-2xl font-semibold text-brand-navy">Entrar na oficina</h1>
+        <h1 className="mt-4 text-2xl font-bold text-brand-navy">Entrar na oficina</h1>
         <p className="mt-2 mb-6 text-sm text-slate-600">
           Utilize o email e a palavra-passe da sua conta.
         </p>

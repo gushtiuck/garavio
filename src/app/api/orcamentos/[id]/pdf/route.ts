@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { documentLogo } from "@/lib/branding";
 import { prisma } from "@/lib/db";
 import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 import { effectiveQuoteStatus } from "@/lib/quotes";
@@ -34,7 +35,7 @@ export async function GET(
   );
   quote.status = status;
 
-  const [customer, vehicle, lines, workshop] = await Promise.all([
+  const [customer, vehicle, lines, workshop, logo] = await Promise.all([
     getCustomer(context, quote.customer_id),
     getVehicle(context, quote.vehicle_id),
     listQuoteLines(context, quote.id),
@@ -50,10 +51,12 @@ export async function GET(
         email: true,
       },
     }),
+    documentLogo(context.tenantId),
   ]);
 
   const pdf = await buildQuotePdf({
     workshop,
+    logo,
     quote,
     customerName: customer?.name ?? "Cliente",
     customerNif: customer?.nif ?? null,

@@ -1,8 +1,14 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { ActionForm, TextArea } from "@/components/action-form";
+import { ComboField } from "@/components/combo-field";
+import { DraftNote } from "@/components/draft-note";
 import { FreshForm } from "@/components/fresh-form";
+import { MoreFields } from "@/components/more-fields";
+import { Banner } from "@/components/ui";
+import { useStateDraft } from "@/components/use-draft";
+import { draftVersion } from "@/lib/form-draft";
 import { ServicePicker } from "@/components/service-picker";
 import {
   APPOINTMENT_STATUSES,
@@ -17,6 +23,13 @@ import {
   updateAppointmentAction,
 } from "@/modules/appointments/actions";
 
+type AppointmentDraft = {
+  customerId: string;
+  vehicleId: string;
+  serviceIds: string[];
+  estimatedMinutes: string;
+  date: string;
+};
 type Option = { id: string; name: string };
 type VehicleOption = {
   id: string;
@@ -99,6 +112,24 @@ function AppointmentFormFields({
   const [date, setDate] = useState(
     appointment?.appointment_date ?? initialDate ?? "",
   );
+  const original = useRef({ customerId, vehicleId, serviceIds, estimatedMinutes, date });
+  const restoreFields = (saved: AppointmentDraft) => {
+    setCustomerId(saved.customerId);
+    setVehicleId(saved.vehicleId);
+    setServiceIds(saved.serviceIds);
+    setEstimatedMinutes(saved.estimatedMinutes);
+    setDate(saved.date);
+  };
+  const draft = useStateDraft<AppointmentDraft>(
+    `marcacao:${appointment?.id ?? "nova"}`,
+    draftVersion([appointment, initialCustomerId, initialVehicleId, initialDate]),
+    { customerId, vehicleId, serviceIds, estimatedMinutes, date },
+    restoreFields,
+  );
+  function discard() {
+    draft.forget();
+    restoreFields(original.current);
+  }
   const closure = closures.find((item) => item.date === date);
   const visibleVehicles = useMemo(
     () =>
@@ -144,56 +175,45 @@ function AppointmentFormFields({
       action={appointment ? updateAppointmentAction : createAppointmentAction}
       submitLabel={appointment ? "Guardar marcação" : "Criar marcação"}
       returnTo="/marcacoes"
+      doneMessage={appointment ? "Marcação guardada." : "Marcação criada."}
+      onSaved={draft.forget}
+      onCancel={draft.forget}
     >
+      {draft.restored ? <DraftNote onDiscard={discard} /> : null}
       {appointment ? <input type="hidden" name="id" value={appointment.id} /> : null}
-      <label className="block text-sm font-medium text-slate-700">
-        Cliente
-        <select
-          name="customerId"
-          required
-          value={customerId}
-          onChange={(event) => {
-            setCustomerId(event.target.value);
-            setVehicleId("");
-          }}
-          className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5"
-        >
-          <option value="">Escolher cliente</option>
-          {customers.map((customer) => (
-            <option key={customer.id} value={customer.id}>
-              {customer.name}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label className="block text-sm font-medium text-slate-700">
-        Veículo
-        <select
-          name="vehicleId"
-          required
-          value={vehicleId}
-          onChange={(event) => {
-            const nextVehicleId = event.target.value;
-            setVehicleId(nextVehicleId);
-            const owner = vehicles.find((item) => item.id === nextVehicleId)?.customer_id;
-            if (owner) setCustomerId(owner);
-            void refreshSuggestion(nextVehicleId, serviceIds);
-          }}
-          className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5"
-        >
-          <option value="">Escolher veículo</option>
-          {visibleVehicles.map((vehicle) => (
-            <option key={vehicle.id} value={vehicle.id}>
-              {vehicle.plate}
-              {vehicle.brand || vehicle.model
-                ? ` · ${[vehicle.brand, vehicle.model].filter(Boolean).join(" ")}`
-                : ""}
-            </option>
-          ))}
-        </select>
-      </label>
+      <ComboField
+        label="Cliente"
+        name="customerId"
+        required
+        placeholder="Nome do cliente"
+        options={customers.map((customer) => ({ id: customer.id, title: customer.name }))}
+        value={customerId}
+        onChange={(id) => {
+          setCustomerId(id);
+          setVehicleId("");
+        }}
+      />
+      <ComboField
+        label="Veículo"
+        name="vehicleId"
+        required
+        placeholder="Matrícula, marca ou modelo"
+        options={visibleVehicles.map((vehicle) => ({
+          id: vehicle.id,
+          title: vehicle.plate,
+          detail: [vehicle.brand, vehicle.model].filter(Boolean).join(" "),
+        }))}
+        value={vehicleId}
+        onChange={(id) => {
+          setVehicleId(id);
+          if (!id) return;
+          const owner = vehicles.find((item) => item.id === id)?.customer_id;
+          if (owner) setCustomerId(owner);
+          void refreshSuggestion(id, serviceIds);
+        }}
+      />
       <div className="grid gap-3 sm:grid-cols-2">
-        <label className="block text-sm font-medium text-slate-700">
+        <label className="label">
           Data
           <input
             name="appointmentDate"
@@ -201,15 +221,15 @@ function AppointmentFormFields({
             required
             value={date}
             onChange={(event) => setDate(event.target.value)}
-            className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-base"
+            className="field mt-1"
           />
         </label>
-        <label className="block text-sm font-medium text-slate-700">
+        <label className="label">
           Período
           <select
             name="period"
             defaultValue={appointment?.period ?? initialPeriod ?? "manha"}
-            className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5"
+            className="field mt-1"
           >
             {PERIODS.map((period) => (
               <option key={period.value} value={period.value}>
@@ -220,67 +240,8 @@ function AppointmentFormFields({
         </label>
       </div>
       {closure ? (
-        <p
-          role="status"
-          className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900"
-        >
-          Atenção: nesse dia a oficina está encerrada ({closure.name}).
-        </p>
+        <Banner tone="warning">Nesse dia a oficina está encerrada ({closure.name}).</Banner>
       ) : null}
-      <label className="block text-sm font-medium text-slate-700">
-        Mecânico preferencial
-        <select
-          name="preferredMechanicId"
-          defaultValue={appointment?.preferred_mechanic_id ?? ""}
-          className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5"
-        >
-          <option value="">Sem preferência</option>
-          {mechanics.map((mechanic) => (
-            <option key={mechanic.id} value={mechanic.id}>
-              {mechanic.name}
-            </option>
-          ))}
-        </select>
-      </label>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <label className="block text-sm font-medium text-slate-700">
-          Prioridade
-          <select
-            name="priority"
-            defaultValue={appointment?.priority ?? "normal"}
-            className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5"
-          >
-            {PRIORITIES.map((priority) => (
-              <option key={priority.value} value={priority.value}>
-                {priority.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="block text-sm font-medium text-slate-700">
-          Estado
-          <select
-            name="status"
-            defaultValue={appointment?.status ?? "pendente"}
-            className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5"
-          >
-            {APPOINTMENT_STATUSES.filter((status) => {
-              const current = appointment?.status;
-              if (!current || !isAppointmentStatus(current)) {
-                return CREATE_APPOINTMENT_STATUSES.includes(status.value);
-              }
-              return (
-                status.value === current ||
-                appointmentManualNext(current).includes(status.value)
-              );
-            }).map((status) => (
-              <option key={status.value} value={status.value}>
-                {status.label}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
       {serviceIds.map((id) => (
         <input key={id} type="hidden" name="serviceIds" value={id} />
       ))}
@@ -302,18 +263,77 @@ function AppointmentFormFields({
           void refreshSuggestion(vehicleId, ids);
         }}
       />
-      <label className="block text-sm font-medium text-slate-700">
+      <label className="label">
         Tempo estimado (minutos)
         <input
           name="estimatedMinutes"
           type="number"
           value={estimatedMinutes}
           onChange={(event) => setEstimatedMinutes(event.target.value)}
-          className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5"
+          className="field mt-1"
         />
       </label>
-      {suggestion ? <p className="text-xs text-slate-500">{suggestion}</p> : null}
+      {suggestion ? <p className="text-xs text-slate-600">{suggestion}</p> : null}
       <TextArea label="Observações" name="notes" defaultValue={appointment?.notes} />
+      <MoreFields
+        label="Mecânico, prioridade e estado"
+        open={Boolean(appointment)}
+      >
+      <label className="label">
+        Mecânico preferencial
+        <select
+          name="preferredMechanicId"
+          defaultValue={appointment?.preferred_mechanic_id ?? ""}
+          className="field mt-1"
+        >
+          <option value="">Sem preferência</option>
+          {mechanics.map((mechanic) => (
+            <option key={mechanic.id} value={mechanic.id}>
+              {mechanic.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className="label">
+          Prioridade
+          <select
+            name="priority"
+            defaultValue={appointment?.priority ?? "normal"}
+            className="field mt-1"
+          >
+            {PRIORITIES.map((priority) => (
+              <option key={priority.value} value={priority.value}>
+                {priority.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="label">
+          Estado
+          <select
+            name="status"
+            defaultValue={appointment?.status ?? "pendente"}
+            className="field mt-1"
+          >
+            {APPOINTMENT_STATUSES.filter((status) => {
+              const current = appointment?.status;
+              if (!current || !isAppointmentStatus(current)) {
+                return CREATE_APPOINTMENT_STATUSES.includes(status.value);
+              }
+              return (
+                status.value === current ||
+                appointmentManualNext(current).includes(status.value)
+              );
+            }).map((status) => (
+              <option key={status.value} value={status.value}>
+                {status.label}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      </MoreFields>
     </ActionForm>
   );
 }

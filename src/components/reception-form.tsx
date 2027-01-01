@@ -1,5 +1,11 @@
 "use client";
 
+import { notify } from "@/lib/toast";
+import { applyMask, maskedCaret, type MaskKind } from "@/lib/masks";
+import { useStateDraft } from "@/components/use-draft";
+import { MoreFields } from "@/components/more-fields";
+import { DraftNote } from "@/components/draft-note";
+import { Banner } from "@/components/ui";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
@@ -64,9 +70,16 @@ type Props = {
   timeZone?: string;
 };
 
-const INPUT = "mt-1 min-h-12 w-full rounded-xl border px-3 py-2.5 text-base";
+const INPUT = "field mt-1 min-h-12";
+/** Campos que se formatam enquanto se escreve. */
+const MASKED: Record<string, MaskKind | undefined> = {
+  plate: "plate",
+  nif: "nif",
+  phone: "phone",
+  postalCode: "postalCode",
+};
 const SMALL_BUTTON =
-  "rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700";
+  "btn btn-secondary";
 
 export function ReceptionForm(props: Props) {
   return (
@@ -160,6 +173,26 @@ function ReceptionFields(props: Props) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const set = (change: Partial<State>) => setState((current) => ({ ...current, ...change }));
+
+  const draft = useStateDraft<State>(
+    `rececao:${fromCapture?.captureId ?? props.initialVehicleId ?? "nova"}`,
+    "1",
+    state,
+    (saved) => {
+      const exists = (id: string | null, list: readonly { id: string }[]) =>
+        id === null || id === "nova" || list.some((item) => item.id === id);
+      // Uma ficha que entretanto desapareceu já não se pode usar.
+      if (!exists(saved.vehicle, data.vehicles) || !exists(saved.customer, data.customers)) return;
+      setState({
+        ...saved,
+        orderId: exists(saved.orderId, data.orders) ? saved.orderId : null,
+        appointmentId: exists(saved.appointmentId, data.appointments) ? saved.appointmentId : null,
+        mechanicId: exists(saved.mechanicId, mechanics) ? saved.mechanicId : null,
+        // A hora de chegada é a de agora, não a de quando se começou a escrever.
+        receivedAt: props.defaultReceivedAt,
+      });
+    },
+  );
 
   const vehicle = data.vehicles.find((item) => item.id === state.vehicle);
   const deferred = (props.deferredFindings ?? []).filter(
@@ -319,6 +352,8 @@ function ReceptionFields(props: Props) {
         seen: [...similar, ...orders].map((item) => item.id),
       });
       if ("url" in result) {
+        draft.forget();
+        notify(`Entrada registada${plate ? `: ${plate}` : ""}.`);
         router.push(result.url);
         return;
       }
@@ -356,7 +391,18 @@ function ReceptionFields(props: Props) {
           autoComplete="off"
           aria-describedby={warn ? `${id}-aviso` : undefined}
           onChange={(event) => {
-            const change = { ...draft, [key]: event.target.value };
+            const input = event.currentTarget;
+            const mask = MASKED[key];
+            const value = mask ? applyMask(mask, input.value) : input.value;
+            if (mask && value !== input.value) {
+              const caret = maskedCaret(
+                input.value.slice(0, input.selectionStart ?? undefined),
+                value,
+              );
+              // Depois de o React escrever o valor, o cursor volta ao sítio.
+              requestAnimationFrame(() => input.setSelectionRange(caret, caret));
+            }
+            const change = { ...draft, [key]: value };
             set(
               group === "vehicle"
                 ? { vehicleDraft: change as VehicleDraft }
@@ -364,7 +410,7 @@ function ReceptionFields(props: Props) {
             );
             setUnsure((current) => new Set([...current].filter((item) => item !== id)));
           }}
-          className={`${INPUT} ${warn ? "border-amber-500 bg-amber-50" : "border-slate-300"}`}
+          className={`${INPUT} ${warn ? "field-warn" : ""}`}
         />
         {warn ? (
           <p id={`${id}-aviso`} className="mt-1 text-sm text-amber-900">
@@ -387,8 +433,16 @@ function ReceptionFields(props: Props) {
         void save();
       }}
     >
+      {draft.restored ? (
+        <DraftNote
+          onDiscard={() => {
+            draft.forget();
+            setState(firstState(props));
+          }}
+        />
+      ) : null}
       {!state.vehicle ? (
-        <div className="rounded-2xl bg-[#F4FFFC] p-4">
+        <div className="rounded-2xl bg-brand-page p-4">
           <SearchBox
             label={customer || state.customer === "nova" ? "Matrícula da viatura" : "Quem chegou?"}
             placeholder="Matrícula, cliente, telefone ou n.º da folha"
@@ -427,8 +481,8 @@ function ReceptionFields(props: Props) {
       ) : null}
 
       {deferred.length > 0 ? (
-        <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4">
-          <h3 className="text-base font-semibold">Notas para esta visita</h3>
+        <div className="banner banner-warning p-4">
+          <h3 className="text-base font-bold">Notas para esta visita</h3>
           <FindingList
             findings={deferred}
             canWrite
@@ -487,11 +541,11 @@ function ReceptionFields(props: Props) {
                       </button>
                     </Notice>
                   ) : null}
-                  <More open={["vin", "year", "fuel"].some((key) => unsure.has(`vehicle.${key}`))}>
+                  <MoreFields className="mt-3" open={["vin", "year", "fuel"].some((key) => unsure.has(`vehicle.${key}`))}>
                     {field("vehicle", "vin", "VIN")}
                     {field("vehicle", "year", "Ano", { inputMode: "numeric" })}
                     {field("vehicle", "fuel", "Combustível")}
-                  </More>
+                  </MoreFields>
                 </>
               )}
             </Card>
@@ -531,7 +585,7 @@ function ReceptionFields(props: Props) {
                     </button>
                   </Notice>
                 ))}
-                <More
+                <MoreFields className="mt-3"
                   open={["email", "address", "postalCode", "city"].some((key) =>
                     unsure.has(`customer.${key}`),
                   )}
@@ -540,7 +594,7 @@ function ReceptionFields(props: Props) {
                   {field("customer", "address", "Morada")}
                   {field("customer", "postalCode", "Código postal")}
                   {field("customer", "city", "Localidade")}
-                </More>
+                </MoreFields>
               </>
             ) : (
               <SearchBox
@@ -617,8 +671,8 @@ function ReceptionFields(props: Props) {
                 ].map((item) => (
                   <label
                     key={item.id}
-                    className={`cursor-pointer rounded-xl border px-3 py-2.5 text-sm font-semibold focus-within:ring-2 focus-within:ring-[#0D9488] ${
-                      state.orderId === item.id ? "border-[#0D9488] bg-[#CCFBF1]" : "border-slate-300"
+                    className={`cursor-pointer rounded-xl border px-3 py-2.5 text-sm font-semibold focus-within:ring-2 focus-within:ring-brand-teal ${
+                      state.orderId === item.id ? "border-brand-teal bg-brand-mint" : ""
                     }`}
                   >
                     <input
@@ -640,7 +694,7 @@ function ReceptionFields(props: Props) {
           ) : null}
 
           <div className="grid gap-4 sm:grid-cols-2">
-            <label className="block text-sm font-medium text-slate-700">
+            <label className="label">
               Quilómetros *
               <input
                 value={state.mileage}
@@ -652,7 +706,7 @@ function ReceptionFields(props: Props) {
                   setUnsure((current) => new Set([...current].filter((item) => item !== "vehicle.mileage")));
                 }}
                 className={`${INPUT} ${
-                  unsure.has("vehicle.mileage") ? "border-amber-500 bg-amber-50" : "border-slate-300"
+                  unsure.has("vehicle.mileage") ? "field-warn" : ""
                 }`}
               />
               {unsure.has("vehicle.mileage") ? (
@@ -664,12 +718,12 @@ function ReceptionFields(props: Props) {
                 </span>
               ) : null}
             </label>
-            <label className="block text-sm font-medium text-slate-700">
+            <label className="label">
               Mecânico
               <select
                 value={state.mechanicId ?? ""}
                 onChange={(event) => set({ mechanicId: event.target.value || null })}
-                className={`${INPUT} border-slate-300`}
+                className={INPUT}
               >
                 {ranked.map((item) => (
                   <option key={item.id} value={item.id}>
@@ -703,51 +757,51 @@ function ReceptionFields(props: Props) {
             )}
           </div>
 
-          <label className="mt-4 block text-sm font-medium text-slate-700">
+          <label className="label mt-4">
             Queixas e observações
             <textarea
               value={state.notes}
               rows={2}
               onChange={(event) => set({ notes: event.target.value })}
-              className={`${INPUT} border-slate-300`}
+              className={INPUT}
             />
           </label>
 
-          <More label="Hora de entrada, prazo, danos e marcação" open={state.damageNotes !== ""}>
-            <label className="block text-sm font-medium text-slate-700">
+          <MoreFields className="mt-3" label="Hora de entrada, prazo, danos e marcação" open={state.damageNotes !== ""}>
+            <label className="label">
               Entrada
               <input
                 type="datetime-local"
                 required
                 value={state.receivedAt}
                 onChange={(event) => set({ receivedAt: event.target.value })}
-                className={`${INPUT} border-slate-300`}
+                className={INPUT}
               />
             </label>
-            <label className="block text-sm font-medium text-slate-700">
+            <label className="label">
               Conclusão prevista
               <input
                 type="datetime-local"
                 value={state.promisedAt}
                 onChange={(event) => set({ promisedAt: event.target.value })}
-                className={`${INPUT} border-slate-300`}
+                className={INPUT}
               />
             </label>
-            <label className="block text-sm font-medium text-slate-700">
+            <label className="label">
               Danos existentes
               <input
                 value={state.damageNotes}
                 onChange={(event) => set({ damageNotes: event.target.value })}
-                className={`${INPUT} border-slate-300`}
+                className={INPUT}
               />
             </label>
             {appointments.length > 0 ? (
-              <label className="block text-sm font-medium text-slate-700">
+              <label className="label">
                 Marcação
                 <select
                   value={state.appointmentId ?? ""}
                   onChange={(event) => set({ appointmentId: event.target.value || null })}
-                  className={`${INPUT} border-slate-300`}
+                  className={INPUT}
                 >
                   <option value="">Sem marcação</option>
                   {appointments.map((item) => (
@@ -758,7 +812,7 @@ function ReceptionFields(props: Props) {
                 </select>
               </label>
             ) : null}
-          </More>
+          </MoreFields>
         </Card>
       ) : null}
 
@@ -771,16 +825,14 @@ function ReceptionFields(props: Props) {
         </Notice>
       ) : null}
       {error ? (
-        <p role="alert" className="text-sm text-red-700">
-          {error}
-        </p>
+        <Banner tone="error">{error}</Banner>
       ) : null}
       {started ? (
         <div>
           <button
             type="submit"
             disabled={saving || problem !== null}
-            className="min-h-12 w-full rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50"
+            className="btn btn-primary min-h-12 w-full"
           >
             {saving ? "A gravar..." : `Dar entrada${plate ? ` a ${plate}` : ""}`}
           </button>
@@ -805,9 +857,9 @@ function Card({
   children: React.ReactNode;
 }) {
   return (
-    <section className="rounded-2xl border border-slate-200 p-4">
+    <section className="card-inner">
       <div className="mb-2 flex items-center justify-between gap-3">
-        <h3 className="text-base font-semibold">{title}</h3>
+        <h3 className="text-base font-bold">{title}</h3>
         {onChange ? (
           <button
             type="button"
@@ -826,23 +878,8 @@ function Card({
 
 function Notice({ children }: { children: React.ReactNode }) {
   return (
-    <div className="mt-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">{children}</div>
-  );
-}
-
-function More({
-  label = "Mais dados",
-  open = false,
-  children,
-}: {
-  label?: string;
-  open?: boolean;
-  children: React.ReactNode;
-}) {
-  return (
-    <details open={open || undefined} className="mt-3">
-      <summary className="cursor-pointer text-sm font-semibold text-slate-700">{label}</summary>
-      <div className="mt-3 grid gap-3 sm:grid-cols-2">{children}</div>
-    </details>
+    <Banner tone="warning" className="mt-3">
+      {children}
+    </Banner>
   );
 }

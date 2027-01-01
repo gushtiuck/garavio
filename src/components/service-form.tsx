@@ -1,4 +1,5 @@
 import { ActionForm, Check, Field, TextArea } from "@/components/action-form";
+import { MoreFields } from "@/components/more-fields";
 import {
   createServiceAction,
   updateServiceAction,
@@ -12,15 +13,13 @@ export function ServiceForm({ service }: { service?: ServiceRecord }) {
       submitLabel={service ? "Guardar serviço" : "Criar serviço"}
       returnTo="/servicos"
       record={service}
+      draft={`servico:${service?.id ?? "novo"}`}
+      doneMessage={service ? "Serviço guardado." : "Serviço criado."}
     >
       {service ? <input type="hidden" name="id" value={service.id} /> : null}
       <Field label="Código" name="code" defaultValue={service?.code} required />
       <Field label="Nome" name="name" defaultValue={service?.name} required />
-      <TextArea
-        label="Descrição"
-        name="description"
-        defaultValue={service?.description}
-      />
+      <div className="grid gap-3 sm:grid-cols-3">
       <Field
         label="Duração (minutos)"
         name="duration"
@@ -42,6 +41,10 @@ export function ServiceForm({ service }: { service?: ServiceRecord }) {
         type="number"
         defaultValue={service ? Number(service.vat_rate) : 23}
       />
+      </div>
+      <MoreFields label="Descrição" open={Boolean(service?.description)}>
+        <TextArea label="Descrição" name="description" defaultValue={service?.description} />
+      </MoreFields>
       {service ? (
         <Check label="Ativo" name="active" defaultChecked={service.active} />
       ) : null}

@@ -1,9 +1,10 @@
+import { EmptyState } from "@/components/ui";
 import Link from "next/link";
 import { BackToList } from "@/components/back-to-list";
 
 export function NoAccess({ children }: { children: React.ReactNode }) {
   return (
-    <p className="rounded-2xl bg-white p-5 text-sm text-slate-600 shadow-sm">
+    <p className="card text-sm text-slate-600">
       {children}
     </p>
   );
@@ -13,7 +14,7 @@ export function NewLink({ href, label }: { href: string; label: string }) {
   return (
     <Link
       href={href}
-      className="rounded-xl bg-slate-900 px-3 py-2 text-sm font-semibold text-white"
+      className="btn btn-primary"
     >
       {label}
     </Link>
@@ -36,7 +37,7 @@ export function ListHeader({
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div className={legend ? "min-w-0 grow basis-80" : undefined}>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          <h2 className="text-xl font-semibold">{title}</h2>
+          <h2 className="text-xl font-bold">{title}</h2>
           {legend}
         </div>
         {description ? (
@@ -64,17 +65,19 @@ export function RecordList({
 }) {
   return (
     <>
-      <ul className="mt-4 divide-y divide-slate-100">
+      <ul className="mt-4 divide-y divide-line">
         {count === 0 ? (
-          <li className="py-3 text-sm text-slate-600">
-            {query?.trim() ? `Nada encontrado para "${query.trim()}".` : empty}
+          <li>
+            <EmptyState>
+              {query?.trim() ? `Nada encontrado para "${query.trim()}".` : empty}
+            </EmptyState>
           </li>
         ) : (
           children
         )}
       </ul>
       {cap && count >= cap ? (
-        <p className="mt-3 text-sm text-slate-500">
+        <p className="mt-3 text-sm text-slate-600">
           A mostrar {cap} registos. Use o filtro para encontrar os restantes.
         </p>
       ) : null}
@@ -110,7 +113,7 @@ export function RecordRow({
           className="-mx-2 flex items-center justify-between gap-3 rounded-xl px-2 py-3 hover:bg-slate-50"
         >
           {content}
-          <span className="shrink-0 rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700">
+          <span className="btn btn-secondary btn-sm shrink-0">
             {action}
           </span>
         </Link>
@@ -136,10 +139,10 @@ export function FormSection({
   children: React.ReactNode;
 }) {
   return (
-    <section className="rounded-3xl bg-white p-5 shadow-sm">
+    <section className="card">
       <div className="mb-4 flex items-start justify-between gap-3">
         <div>
-          <h2 className="text-xl font-semibold">{title}</h2>
+          <h2 className="text-xl font-bold">{title}</h2>
           {description ? (
             <div className="mt-1 text-sm text-slate-600">{description}</div>
           ) : null}

@@ -43,13 +43,15 @@ export function OpenWhatsappActions({
         href={link}
         target="_blank"
         rel="noopener noreferrer"
-        className="rounded-xl bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white"
+        className="btn btn-primary"
       >
         Abrir no WhatsApp
       </a>
       <ActionForm
         action={markCommunicationSentAction}
         submitLabel="Marcar como enviada"
+        look="secondary"
+        doneMessage="Mensagem marcada como enviada."
       >
         <input type="hidden" name="id" value={messageId} />
       </ActionForm>
@@ -65,7 +67,12 @@ export function RetryCommunicationForm({
   label?: string;
 }) {
   return (
-    <ActionForm action={retryCommunicationAction} submitLabel={label}>
+    <ActionForm
+      action={retryCommunicationAction}
+      submitLabel={label}
+      look="secondary"
+      doneMessage="Pedido de envio feito."
+    >
       <input type="hidden" name="id" value={messageId} />
     </ActionForm>
   );

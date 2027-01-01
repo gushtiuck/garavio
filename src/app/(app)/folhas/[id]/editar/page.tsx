@@ -60,12 +60,12 @@ export default async function EditWorkOrderPage({
         record={workOrder}
       >
         <input type="hidden" name="id" value={workOrder.id} />
-        <label className="block text-sm font-medium text-slate-700">
+        <label className="label">
           Mecânico responsável
           <select
             name="mechanicId"
             defaultValue={workOrder.mechanic_id ?? ""}
-            className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5"
+            className="field mt-1"
           >
             <option value="">Sem responsável definido</option>
             {mechanics

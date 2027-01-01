@@ -18,8 +18,8 @@ export function ClosureSettings({
   canWrite: boolean;
 }) {
   return (
-    <section className="rounded-3xl bg-white p-5 shadow-sm">
-      <h2 className="text-xl font-semibold">Feriados & Encerramentos</h2>
+    <section className="card">
+      <h2 className="text-xl font-bold">Feriados & Encerramentos</h2>
       <p className="mt-1 text-sm text-slate-600">
         Dias em que a oficina está fechada. Ao marcar para um destes dias
         aparece um aviso, mas pode marcar na mesma.
@@ -45,7 +45,7 @@ export function ClosureSettings({
         </div>
       ) : null}
 
-      <ul className="mt-5 divide-y divide-slate-100">
+      <ul className="mt-5 divide-y divide-line">
         {closures.length === 0 ? (
           <li className="py-3 text-sm text-slate-600">
             Ainda não há dias de encerramento.
@@ -79,6 +79,14 @@ export function ClosureSettings({
                   <ActionForm
                     action={removeClosureAction}
                     submitLabel="Remover"
+                    look="danger"
+                    confirm={{
+                      title: `Remover ${closure.name}?`,
+                      question: "As marcações deste dia deixam de mostrar o aviso de oficina fechada.",
+                      confirmLabel: "Remover",
+                      danger: true,
+                    }}
+                    doneMessage="Dia removido."
                   >
                     <input type="hidden" name="id" value={closure.id} />
                   </ActionForm>

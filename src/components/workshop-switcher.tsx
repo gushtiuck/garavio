@@ -19,7 +19,7 @@ export function WorkshopSwitcher({
         name="workshopId"
         defaultValue={workshopId}
         onChange={(event) => event.currentTarget.form?.requestSubmit()}
-        className="rounded-full border border-slate-300 px-3 py-2 text-sm"
+        className="rounded-full border border-line px-3 py-2 text-sm"
       >
         {workshops.map((workshop) => (
           <option key={workshop.id} value={workshop.id}>

@@ -1,5 +1,6 @@
 "use client";
 
+import { Banner } from "@/components/ui";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { PhotoInput } from "@/components/photo-input";
@@ -50,18 +51,16 @@ export function VehiclePhotoForm({
         <PhotoInput label={label} required submitOnPick />
       </fieldset>
       {pending ? (
-        <p role="status" className="text-sm font-medium text-emerald-800">
+        <p role="status" className="text-sm font-medium text-brand-teal-strong">
           A ler a fotografia...
         </p>
       ) : null}
       {error ? (
         <>
-          <p role="alert" className="text-sm text-red-700">
-            {error}
-          </p>
+          <Banner tone="error">{error}</Banner>
           <button
             type="submit"
-            className="rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700"
+            className="btn btn-secondary"
           >
             Tentar de novo
           </button>
