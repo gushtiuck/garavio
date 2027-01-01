@@ -1,4 +1,4 @@
-export const WORKSHOP_SCHEMA_VERSION = "18";
+export const WORKSHOP_SCHEMA_VERSION = "19";
 
 export const WORKSHOP_TABLES = [
   "customers",
@@ -289,6 +289,19 @@ export function workshopOperationalStatements(schemaName: string) {
     `ALTER TABLE ${s}.work_orders ADD COLUMN IF NOT EXISTS completed_at timestamptz`,
     `ALTER TABLE ${s}.work_orders ADD COLUMN IF NOT EXISTS billing_validated_at timestamptz`,
     `ALTER TABLE ${s}.work_orders ADD COLUMN IF NOT EXISTS billing_validated_by uuid`,
+    // As folhas já concluídas antes de existir a entrega, e sem marcação que a diga,
+    // contam como entregues. Só na criação da coluna: depois, quem entrega é a oficina.
+    `DO $$ BEGIN
+      IF NOT EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_schema = '${schemaName}' AND table_name = 'work_orders'
+          AND column_name = 'delivered_at'
+      ) THEN
+        ALTER TABLE ${s}.work_orders ADD COLUMN delivered_at timestamptz;
+        UPDATE ${s}.work_orders SET delivered_at = completed_at
+        WHERE status = 'concluida' AND appointment_id IS NULL;
+      END IF;
+    END $$`,
     `CREATE TABLE IF NOT EXISTS ${s}.work_order_services (
       id uuid PRIMARY KEY,
       work_order_id uuid NOT NULL REFERENCES ${s}.work_orders(id) ON DELETE CASCADE,

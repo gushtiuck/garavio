@@ -1,0 +1,381 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useRef, useState, useTransition } from "react";
+import { runAction, type FormAction } from "@/components/action-runner";
+import { ServicePicker, type PickerService } from "@/components/service-picker";
+import { clientErrorMessage } from "@/lib/client-errors";
+import type { ReceptionService } from "@/lib/reception";
+import type { JourneyService } from "@/lib/vehicle-journey";
+import { workOrderServiceStatusLabel } from "@/lib/work-orders";
+import { receiveVehicleAction } from "@/modules/reception/actions";
+import {
+  addWorkOrderNoteAction,
+  completeWorkServiceAction,
+  pauseWorkSessionAction,
+  startWorkSessionAction,
+} from "@/modules/work-orders/actions";
+
+const PRIMARY =
+  "min-h-11 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50";
+const SECONDARY =
+  "min-h-11 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 disabled:opacity-50";
+const INPUT =
+  "mt-1 min-h-12 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-base font-normal";
+
+type MechanicOption = { id: string; name: string; label: string };
+
+/** Corre uma ação e atualiza a página; um erro fica à vista. */
+function useJourneyAction() {
+  const router = useRouter();
+  const [pending, startTransition] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+
+  function run(action: FormAction, fields: Record<string, string>, done?: () => void) {
+    setError(null);
+    startTransition(async () => {
+      const formData = new FormData();
+      for (const [name, value] of Object.entries(fields)) formData.set(name, value);
+      const result = await runAction(action, formData);
+      if (result?.error) setError(result.error);
+      else done?.();
+      router.refresh();
+    });
+  }
+  return { run, pending, error };
+}
+
+function ErrorText({ children }: { children: string | null }) {
+  return children ? (
+    <p role="alert" className="mt-2 text-sm text-red-700">
+      {children}
+    </p>
+  ) : null;
+}
+
+/** Um botão, uma ação. Com `question`, pergunta antes: um aviso ao cliente não se desfaz. */
+export function JourneyButton({
+  action,
+  fields,
+  label,
+  question,
+  primary = false,
+}: {
+  action: FormAction;
+  fields: Record<string, string>;
+  label: string;
+  question?: string;
+  primary?: boolean;
+}) {
+  const { run, pending, error } = useJourneyAction();
+  const [asking, setAsking] = useState(false);
+  const go = () => {
+    setAsking(false);
+    run(action, fields);
+  };
+
+  return (
+    <div>
+      {asking ? (
+        <div role="group" aria-label={label} className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
+          <p>{question}</p>
+          <div className="mt-2 flex gap-2">
+            <button type="button" onClick={go} className={PRIMARY}>
+              Sim
+            </button>
+            <button type="button" onClick={() => setAsking(false)} className={SECONDARY}>
+              Não
+            </button>
+          </div>
+        </div>
+      ) : (
+        <button
+          type="button"
+          disabled={pending}
+          onClick={() => (question ? setAsking(true) : go())}
+          className={primary ? PRIMARY : SECONDARY}
+        >
+          {pending ? "A guardar..." : label}
+        </button>
+      )}
+      <ErrorText>{error}</ErrorText>
+    </div>
+  );
+}
+
+/** Dar entrada sem sair da ficha: só os quilómetros são precisos, o resto vem da marcação. */
+export function ArrivalForm({
+  vehicle,
+  visit,
+  initialServices,
+  catalog,
+  mechanics,
+  initialMechanicId,
+}: {
+  vehicle: { id: string; plate: string; mileage: number | null };
+  visit: {
+    orderId: string | null;
+    appointmentId: string | null;
+    customerId: string;
+    notes: string;
+    damageNotes: string;
+    promisedAt: string;
+    services: string[];
+  };
+  initialServices: ReceptionService[];
+  catalog: PickerService[];
+  mechanics: MechanicOption[];
+  initialMechanicId: string | null;
+}) {
+  const router = useRouter();
+  const sending = useRef(false);
+  const [mileage, setMileage] = useState("");
+  const [mechanicId, setMechanicId] = useState(initialMechanicId ?? "");
+  const [services, setServices] = useState(initialServices);
+  const [notes, setNotes] = useState(visit.notes);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function save() {
+    if (sending.current) return;
+    sending.current = true;
+    setSaving(true);
+    setError(null);
+    try {
+      const result = await receiveVehicleAction({
+        workOrderId: visit.orderId,
+        appointmentId: visit.appointmentId,
+        vehicle: { id: vehicle.id, plate: "", vin: "", brand: "", model: "", year: "", fuel: "" },
+        customer: {
+          id: visit.customerId,
+          name: "", nif: "", phone: "", email: "", address: "", postalCode: "", city: "",
+        },
+        changeOwner: false,
+        mechanicId: mechanicId || null,
+        mileageIn: mileage,
+        receivedAt: new Date().toISOString(),
+        promisedAt: visit.promisedAt,
+        services: visit.orderId ? [] : services,
+        damageNotes: visit.damageNotes,
+        notes,
+        captureId: null,
+        seen: [],
+      });
+      if ("error" in result) setError(result.error);
+      router.refresh();
+    } catch (failure) {
+      console.error(failure);
+      setError(clientErrorMessage(failure));
+    } finally {
+      sending.current = false;
+      setSaving(false);
+    }
+  }
+
+  const ready = mileage.trim() !== "" && (visit.orderId !== null || services.length > 0);
+  return (
+    <form
+      className="mt-3 space-y-3"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void save();
+      }}
+    >
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className="block text-sm font-medium text-slate-700">
+          Quilómetros *
+          <input
+            value={mileage}
+            onChange={(event) => setMileage(event.target.value)}
+            inputMode="numeric"
+            autoComplete="off"
+            placeholder={vehicle.mileage ? `Última: ${vehicle.mileage.toLocaleString("pt-PT")}` : ""}
+            className={INPUT}
+          />
+        </label>
+        <label className="block text-sm font-medium text-slate-700">
+          Mecânico
+          <select
+            value={mechanicId}
+            onChange={(event) => setMechanicId(event.target.value)}
+            className={INPUT}
+          >
+            {mechanics.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.label}
+              </option>
+            ))}
+            <option value="">Decidir depois</option>
+          </select>
+        </label>
+      </div>
+      {visit.orderId ? (
+        <p className="text-sm">
+          <span className="font-medium text-slate-700">Serviços da folha: </span>
+          {visit.services.join(", ") || "sem serviços"}
+        </p>
+      ) : (
+        <ServicePicker
+          label="Serviços *"
+          catalog={catalog}
+          value={services}
+          allowFree
+          onChange={setServices}
+        />
+      )}
+      <label className="block text-sm font-medium text-slate-700">
+        Queixas e observações
+        <textarea
+          value={notes}
+          rows={2}
+          maxLength={2000}
+          onChange={(event) => setNotes(event.target.value)}
+          className={INPUT}
+        />
+      </label>
+      <ErrorText>{error}</ErrorText>
+      <div className="flex flex-wrap items-center gap-3">
+        <button type="submit" disabled={saving || !ready} className={PRIMARY}>
+          {saving ? "A gravar..." : `Chegou: dar entrada a ${vehicle.plate}`}
+        </button>
+        <Link
+          href={`/rececao?viatura=${vehicle.id}`}
+          className="text-sm font-semibold text-slate-700 underline"
+        >
+          Receção completa
+        </Link>
+      </div>
+    </form>
+  );
+}
+
+const SERVICE_TONES: Record<string, string> = {
+  em_execucao: "bg-sky-100 text-sky-900",
+  pausado: "bg-amber-100 text-amber-900",
+  concluido: "bg-emerald-100 text-emerald-900",
+};
+
+/** Os serviços da folha, com começar, pausar e concluir. */
+export function RepairServices({
+  services,
+  mechanics,
+  initialMechanicId,
+  canExecute,
+}: {
+  services: JourneyService[];
+  mechanics: MechanicOption[];
+  initialMechanicId: string | null;
+  canExecute: boolean;
+}) {
+  const { run, pending, error } = useJourneyAction();
+  const [mechanicId, setMechanicId] = useState(initialMechanicId ?? "");
+  const toStart = services.some((item) => ["pendente", "pausado"].includes(item.status));
+
+  return (
+    <div>
+      {canExecute && toStart ? (
+        <label className="mb-3 block text-sm font-medium text-slate-700 sm:max-w-sm">
+          Quem faz o trabalho
+          <select
+            value={mechanicId}
+            onChange={(event) => setMechanicId(event.target.value)}
+            className={INPUT}
+          >
+            <option value="">Escolher mecânico</option>
+            {mechanics.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : null}
+      <ul className="divide-y divide-slate-100">
+        {services.map((item) => (
+          <li key={item.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+            <div className="min-w-0">
+              <p className="break-words text-sm font-medium">{item.description}</p>
+              <p className="mt-1 text-sm text-slate-600">
+                <span
+                  className={`rounded-lg px-2 py-0.5 font-medium ${SERVICE_TONES[item.status] ?? "bg-slate-100 text-slate-700"}`}
+                >
+                  {workOrderServiceStatusLabel(item.status)}
+                </span>
+                {item.runningBy ? ` ${item.runningBy}` : ""}
+              </p>
+            </div>
+            {canExecute && item.status !== "concluido" ? (
+              <div className="flex gap-2">
+                {item.status === "em_execucao" ? (
+                  <button
+                    type="button"
+                    disabled={pending}
+                    aria-label={`Pausar ${item.description}`}
+                    onClick={() => run(pauseWorkSessionAction, { serviceId: item.id })}
+                    className={SECONDARY}
+                  >
+                    Pausar
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={pending || !mechanicId}
+                    aria-label={`${item.status === "pausado" ? "Retomar" : "Começar"} ${item.description}`}
+                    onClick={() => run(startWorkSessionAction, { serviceId: item.id, mechanicId })}
+                    className={SECONDARY}
+                  >
+                    {item.status === "pausado" ? "Retomar" : "Começar"}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  disabled={pending}
+                  aria-label={`Concluir ${item.description}`}
+                  onClick={() => run(completeWorkServiceAction, { serviceId: item.id })}
+                  className={SECONDARY}
+                >
+                  Concluir
+                </button>
+              </div>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+      <ErrorText>{error}</ErrorText>
+    </div>
+  );
+}
+
+export function NoteForm({ workOrderId }: { workOrderId: string }) {
+  const { run, pending, error } = useJourneyAction();
+  const [note, setNote] = useState("");
+
+  return (
+    <form
+      className="mt-3"
+      onSubmit={(event) => {
+        event.preventDefault();
+        run(addWorkOrderNoteAction, { workOrderId, note }, () => setNote(""));
+      }}
+    >
+      <div className="flex flex-wrap items-end gap-2">
+        <label className="min-w-0 flex-1 basis-64 text-sm font-medium text-slate-700">
+          Nova nota
+          <textarea
+            value={note}
+            rows={1}
+            maxLength={1000}
+            placeholder="Por exemplo: cliente autorizou a troca das pastilhas"
+            onChange={(event) => setNote(event.target.value)}
+            className={INPUT}
+          />
+        </label>
+        <button type="submit" disabled={pending || !note.trim()} className={PRIMARY}>
+          {pending ? "A guardar..." : "Acrescentar"}
+        </button>
+      </div>
+      <ErrorText>{error}</ErrorText>
+    </form>
+  );
+}

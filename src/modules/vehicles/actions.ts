@@ -9,6 +9,10 @@ import {
   normalizePlate,
   normalizeVin,
 } from "@/lib/plate";
+import {
+  deleteWorkshopPhoto,
+  isOwnedVehicleFile,
+} from "@/lib/file-storage";
 import { PERMISSIONS } from "@/lib/permissions";
 import { requirePermission } from "@/lib/session-context";
 import { isVehicleImage } from "@/lib/vehicle-photos";
@@ -17,6 +21,7 @@ import { linkCaptureFromForm } from "@/modules/capture/service";
 import { getCustomer } from "@/modules/customers/repo";
 import {
   getVehiclePhoto,
+  purgeVehiclePhoto,
   setVehiclePrimaryPhoto,
 } from "@/modules/recognition/repo";
 import {
@@ -226,4 +231,33 @@ export async function setVehiclePrimaryPhotoAction(formData: FormData) {
   });
   revalidatePath(`/veiculos/${vehicle.id}`);
   return { ok: true, message: "Foto principal atualizada." };
+}
+
+export async function removeVehiclePhotoAction(formData: FormData) {
+  const context = await requirePermission(PERMISSIONS.VEHICLES_WRITE);
+  const vehicleId = String(formData.get("vehicleId") ?? "");
+  const photoId = String(formData.get("photoId") ?? "");
+  const [vehicle, photo] = await Promise.all([
+    getVehicle(context, vehicleId),
+    getVehiclePhoto(context, photoId),
+  ]);
+  if (!vehicle || !photo || photo.vehicle_id !== vehicle.id) {
+    return { error: "Ficheiro não encontrado." };
+  }
+
+  await purgeVehiclePhoto(context, vehicle.id, photo.id);
+  if (isOwnedVehicleFile(photo.storage_key, context.schemaName, vehicle.id)) {
+    await deleteWorkshopPhoto(photo.storage_key);
+  }
+  await writeAuditLog({
+    tenantId: context.tenantId,
+    workshopId: context.workshopId,
+    userId: context.userId,
+    action: "vehicle.photo_remove",
+    entity: "vehicle",
+    entityId: vehicle.id,
+    metadata: { photoId: photo.id },
+  });
+  revalidatePath(`/veiculos/${vehicle.id}`);
+  return { ok: true, message: "Ficheiro removido." };
 }

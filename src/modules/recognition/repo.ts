@@ -206,6 +206,46 @@ export async function listVehiclePhotos(
   );
 }
 
+export async function insertVehicleFilePhoto(
+  context: SessionContext,
+  input: {
+    id: string;
+    vehicleId: string;
+    storageKey: string;
+    mimeType: string;
+    kind: string;
+  },
+) {
+  const db = await withWorkshopSchema(context);
+  await db.execute(
+    `INSERT INTO ${db.table("vehicle_photos")}
+      (id, vehicle_id, storage_key, mime_type, kind, created_at)
+     VALUES ($1,$2,$3,$4,$5, now())`,
+    input.id,
+    input.vehicleId,
+    input.storageKey,
+    input.mimeType,
+    input.kind,
+  );
+}
+
+export async function purgeVehiclePhoto(
+  context: SessionContext,
+  vehicleId: string,
+  photoId: string,
+) {
+  const db = await withWorkshopSchema(context);
+  await db.execute(
+    `UPDATE ${db.table("vehicle_photos")}
+     SET purged_at = now()
+     WHERE id = $1
+       AND vehicle_id = $2
+       AND purged_at IS NULL`,
+    photoId,
+    vehicleId,
+  );
+}
+
 export async function setVehiclePrimaryPhoto(
   context: SessionContext,
   vehicleId: string,

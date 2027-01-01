@@ -1,9 +1,10 @@
 import { revalidatePath } from "next/cache";
-import type { AppointmentStatus } from "@/lib/appointments";
+import { canFollowOrder, type AppointmentStatus } from "@/lib/appointments";
 import { writeAuditLog } from "@/lib/audit";
 import { publishWorkshopChange } from "@/lib/realtime";
 import type { SessionContext } from "@/lib/session-context";
 import {
+  getAppointment,
   updateAppointmentStatus,
   type AppointmentRecord,
 } from "@/modules/appointments/repo";
@@ -30,6 +31,8 @@ export async function applyAppointmentStatus(
   context: SessionContext,
   appointment: AppointmentRecord,
   status: AppointmentStatus,
+  /** false quando o mesmo aviso já saiu pela folha de obra. */
+  { notify = true }: { notify?: boolean } = {},
 ) {
   const { id } = appointment;
   await updateAppointmentStatus(context, id, status);
@@ -40,7 +43,7 @@ export async function applyAppointmentStatus(
     status in STATUS_EVENTS
       ? STATUS_EVENTS[status as keyof typeof STATUS_EVENTS]
       : null;
-  if (eventKey && appointment.status !== status) {
+  if (notify && eventKey && appointment.status !== status) {
     await notifyOperationalEvent(context, {
       eventKey,
       customerId: appointment.customer_id,
@@ -63,4 +66,19 @@ export async function applyAppointmentStatus(
   publishWorkshopChange(context.workshopId);
   refreshBoards();
   revalidatePath(`/marcacoes/${id}`);
+}
+
+/** A marcação acompanha a folha de obra, sempre para a frente. Devolve o estado que tinha. */
+export async function followWorkOrder(
+  context: SessionContext,
+  appointmentId: string | null,
+  status: AppointmentStatus,
+  options?: { notify?: boolean },
+) {
+  const appointment = appointmentId ? await getAppointment(context, appointmentId) : null;
+  if (!appointment) return null;
+  if (canFollowOrder(appointment.status, status)) {
+    await applyAppointmentStatus(context, appointment, status, options);
+  }
+  return appointment.status;
 }

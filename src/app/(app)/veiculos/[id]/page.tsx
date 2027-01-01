@@ -3,6 +3,12 @@ import { ActionForm } from "@/components/action-form";
 import { AttachmentPreview } from "@/components/attachment-preview";
 import { BackToList } from "@/components/back-to-list";
 import { VehicleForm } from "@/components/vehicle-form";
+import { VehicleJourney } from "@/components/vehicle-journey";
+import {
+  VehicleAttachmentForm,
+  VehicleAttachmentRemove,
+  VehiclePrimaryPhotoForm,
+} from "@/components/vehicle-photo-forms";
 import { VehicleSheet } from "@/components/vehicle-sheet";
 import { formatEuros } from "@/lib/money";
 import { hasPermission, PERMISSIONS } from "@/lib/permissions";
@@ -72,7 +78,7 @@ export default async function VehicleDetailPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ tab?: string }>;
+  searchParams: Promise<{ tab?: string; visita?: string }>;
 }) {
   const context = await requireSessionContext();
   if (!hasPermission(context.permissions, PERMISSIONS.VEHICLES_READ)) {
@@ -98,14 +104,6 @@ export default async function VehicleDetailPage({
     context.permissions,
     PERMISSIONS.WORK_ORDERS_READ,
   );
-  const canCreateOrder = hasPermission(
-    context.permissions,
-    PERMISSIONS.WORK_ORDERS_WRITE,
-  );
-  const canCreateAppointment = hasPermission(
-    context.permissions,
-    PERMISSIONS.APPOINTMENTS_WRITE,
-  );
 
   const [history, customers, photos, owner, repairs] = await Promise.all([
     getVehicleHistory(context, vehicle.id),
@@ -117,9 +115,10 @@ export default async function VehicleDetailPage({
       : Promise.resolve([]),
   ]);
 
+  const { tab, visita } = await searchParams;
   const tabs = visibleVehicleTabs(context.permissions);
   const initialTab = resolveVehicleTab(
-    (await searchParams).tab,
+    tab,
     context.permissions,
   );
   const timeline = unifyVehicleHistory(history);
@@ -143,6 +142,7 @@ export default async function VehicleDetailPage({
         <BackToList href="/veiculos" />
       </div>
 
+      <VehicleJourney context={context} vehicle={vehicle} selectedId={visita} />
       <VehicleSheet
         tabs={tabs.map((tab) => ({ id: tab.id, label: tab.label }))}
         initialTab={initialTab}
@@ -168,6 +168,12 @@ export default async function VehicleDetailPage({
                     Ainda não há fotografia principal deste veículo.
                   </p>
                 )}
+                {canWrite ? (
+                  <VehiclePrimaryPhotoForm
+                    vehicleId={vehicle.id}
+                    photoId={primary?.id}
+                  />
+                ) : null}
               </div>
               {canWrite ? (
                 <VehicleForm
@@ -248,6 +254,7 @@ export default async function VehicleDetailPage({
                   documentos e as outras imagens.
                 </p>
               ) : null}
+              {canWrite ? <VehicleAttachmentForm vehicleId={vehicle.id} /> : null}
               {attachments.length === 0 ? (
                 <p className="mt-3 text-sm text-slate-600">
                   Ainda não há anexos associados a este veículo.
@@ -278,45 +285,16 @@ export default async function VehicleDetailPage({
                           <input type="hidden" name="photoId" value={photo.id} />
                         </ActionForm>
                       ) : null}
+                      {canWrite ? (
+                        <VehicleAttachmentRemove
+                          vehicleId={vehicle.id}
+                          photoId={photo.id}
+                        />
+                      ) : null}
                     </li>
                   ))}
                 </ul>
               )}
-            </div>
-          ),
-          funcoes: (
-            <div className="space-y-4">
-              <p className="text-sm text-slate-600">
-                A viatura {vehicle.plate}
-                {owner ? ` e o proprietário ${owner.customer_name}` : ""} ficam
-                preenchidos no passo seguinte.
-              </p>
-              <div className="grid gap-3 sm:grid-cols-2">
-                {canCreateOrder ? (
-                  <Link
-                    href={`/rececao?viatura=${vehicle.id}`}
-                    className="rounded-2xl border border-slate-200 p-4 hover:border-slate-300"
-                  >
-                    <p className="font-semibold">Criar folha de obra</p>
-                    <p className="mt-1 text-sm text-slate-600">
-                      Abre a receção com esta viatura
-                      {owner ? " e o proprietário atual" : ""}.
-                    </p>
-                  </Link>
-                ) : null}
-                {canCreateAppointment ? (
-                  <Link
-                    href={`/marcacoes/nova?veiculo=${vehicle.id}`}
-                    className="rounded-2xl border border-slate-200 p-4 hover:border-slate-300"
-                  >
-                    <p className="font-semibold">Criar marcação</p>
-                    <p className="mt-1 text-sm text-slate-600">
-                      Abre a nova marcação com esta viatura
-                      {owner ? " e o proprietário atual" : ""}.
-                    </p>
-                  </Link>
-                ) : null}
-              </div>
             </div>
           ),
           reparacoes: (

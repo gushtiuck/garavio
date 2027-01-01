@@ -28,6 +28,8 @@ export type WorkOrderRecord = {
   received_at: Date | string | null;
   promised_at: Date | string | null;
   completed_at: Date | string | null;
+  /** Quando o cliente levou a viatura. */
+  delivered_at: Date | string | null;
   billing_validated_at: Date | string | null;
   billing_validated_by: string | null;
   labor_cents: number;
@@ -551,6 +553,19 @@ export async function updateWorkOrderStatus(
     status,
     completedAt,
   );
+}
+
+/** Só a primeira entrega conta; devolve false se já estava entregue. */
+export async function markWorkOrderDelivered(context: SessionContext, id: string) {
+  const db = await withWorkshopSchema(context);
+  const rows = await db.query<{ id: string }>(
+    `UPDATE ${db.table("work_orders")}
+     SET delivered_at = now(), updated_at = now()
+     WHERE id = $1 AND status = 'concluida' AND delivered_at IS NULL
+     RETURNING id`,
+    id,
+  );
+  return rows.length > 0;
 }
 
 export async function updateWorkOrderServiceStatus(

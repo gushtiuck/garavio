@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { writeAuditLog } from "@/lib/audit";
 import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 import { requirePermission } from "@/lib/session-context";
+import { followWorkOrder } from "@/modules/appointments/status";
 import { linkCaptureFromForm } from "@/modules/capture/service";
 import { ReceptionError, receiveVehicle, receptionSchema } from "@/modules/reception/service";
 
@@ -53,6 +54,7 @@ export async function receiveVehicleAction(
       entityId,
     });
   }
+  await followWorkOrder(context, input.appointmentId, "veiculo_recebido");
   if (input.captureId) {
     const formData = new FormData();
     formData.set("captureId", input.captureId);

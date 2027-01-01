@@ -61,6 +61,46 @@ export async function saveWorkshopPhoto(input: {
   return { photoId, storageKey };
 }
 
+const VEHICLE_FILE_MIME = new Set([
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "application/pdf",
+]);
+
+/** Fotografia ou documento da ficha da viatura. O conteúdo já foi validado. */
+export async function saveVehicleFile(input: {
+  schemaName: string;
+  vehicleId: string;
+  mimeType: string;
+  bytes: Buffer;
+}) {
+  if (!VEHICLE_FILE_MIME.has(input.mimeType)) {
+    throw new Error("Use uma fotografia JPEG, PNG ou WebP, ou um PDF.");
+  }
+  if (input.bytes.length === 0 || input.bytes.length > MAX_BYTES) {
+    throw new Error("O ficheiro deve ter entre 1 byte e 8 MB.");
+  }
+
+  const photoId = randomUUID();
+  const storageKey = [
+    input.schemaName,
+    "vehicles",
+    input.vehicleId,
+    `${photoId}.${extensionForMime(input.mimeType)}`,
+  ].join("/");
+  await writeStorageFile(storageKey, input.bytes);
+  return { photoId, storageKey };
+}
+
+export function isOwnedVehicleFile(
+  storageKey: string,
+  schemaName: string,
+  vehicleId: string,
+) {
+  return storageKey.startsWith(`${schemaName}/vehicles/${vehicleId}/`);
+}
+
 export async function saveIdentificationPhoto(input: {
   schemaName: string;
   identificationId: string;

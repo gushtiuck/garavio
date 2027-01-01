@@ -16,12 +16,11 @@ describe("separadores da ficha do veículo", () => {
       "proprietario",
       "historico",
       "anexos",
-      "funcoes",
       "reparacoes",
     ]);
   });
 
-  it("esconde proprietário, funções e reparações sem permissão", () => {
+  it("esconde proprietário e reparações sem permissão", () => {
     const readOnly = [PERMISSIONS.VEHICLES_READ];
     expect(visibleVehicleTabs(readOnly).map((tab) => tab.id)).toEqual([
       "dados",
@@ -29,22 +28,11 @@ describe("separadores da ficha do veículo", () => {
       "anexos",
     ]);
     expect(resolveVehicleTab("fotografias", readOnly)).toBe("anexos");
-    expect(resolveVehicleTab("proprietario", readOnly)).toBe("dados");
     expect(resolveVehicleTab("funcoes", readOnly)).toBe("dados");
+    expect(resolveVehicleTab("proprietario", readOnly)).toBe("dados");
     expect(resolveVehicleTab("reparacoes", readOnly)).toBe("dados");
     expect(resolveVehicleTab("xpto", readOnly)).toBe("dados");
     expect(resolveVehicleTab(undefined, readOnly)).toBe("dados");
-  });
-
-  it("abre funções a quem pode criar marcações mesmo sem receção", () => {
-    const appointments = [
-      PERMISSIONS.VEHICLES_READ,
-      PERMISSIONS.APPOINTMENTS_WRITE,
-    ];
-    expect(visibleVehicleTabs(appointments).map((tab) => tab.id)).toContain(
-      "funcoes",
-    );
-    expect(resolveVehicleTab("funcoes", appointments)).toBe("funcoes");
   });
 });
 
@@ -112,5 +100,11 @@ describe("fotografias do veículo", () => {
     expect(split.primary?.id).toBe("peugeot");
     expect(split.attachments).toEqual([]);
     expect(vehiclePhotoToPromote(photos)?.id).toBe("peugeot");
+  });
+
+  it("não promove um anexo carregado à mão quando falta a foto principal", () => {
+    const photos = [{ id: "extra", mime_type: "image/jpeg", kind: "anexo" }];
+    expect(splitVehiclePhotos(photos).primary).toBeNull();
+    expect(vehiclePhotoToPromote(photos)).toBeNull();
   });
 });

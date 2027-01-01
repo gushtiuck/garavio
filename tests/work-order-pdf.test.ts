@@ -83,6 +83,7 @@ function sample(count: number, filled: boolean, extras = filled) {
     received_at: filled ? "2026-12-31T09:00:00.000Z" : null,
     promised_at: filled ? "2027-01-02T17:00:00.000Z" : null,
     completed_at: filled ? "2026-12-31T18:00:00.000Z" : null,
+    delivered_at: null,
     billing_validated_at: null,
     billing_validated_by: null,
     labor_cents: sum.laborCents,

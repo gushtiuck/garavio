@@ -21,6 +21,7 @@ import {
 } from "@/lib/work-orders";
 import { getCustomer } from "@/modules/customers/repo";
 import { listMechanics } from "@/modules/mechanics/repo";
+import { NOTE_ACTION } from "@/modules/vehicles/journey";
 import { getVehicle } from "@/modules/vehicles/repo";
 import {
   addWorkOrderDamageAction,
@@ -369,7 +370,8 @@ export default async function WorkOrderDetailPage({
         <ul className="mt-3 divide-y divide-slate-100">
           {events.map((event) => (
             <li key={event.id} className="py-2 text-sm text-slate-600">
-              {formatStamp(event.created_at)} · {event.action}
+              {formatStamp(event.created_at)} ·{" "}
+              {event.action === NOTE_ACTION ? "Nota" : event.action}
               {event.details ? ` · ${event.details}` : ""}
             </li>
           ))}

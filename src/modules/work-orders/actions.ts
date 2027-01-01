@@ -9,8 +9,10 @@ import { calculateQuoteLine } from "@/lib/quotes";
 import { isWorkOrderOpen, sessionDurationSeconds } from "@/lib/work-orders";
 import { requirePermission } from "@/lib/session-context";
 import { emptyToNull } from "@/lib/workshop-db";
+import { followWorkOrder } from "@/modules/appointments/status";
 import { findMechanicByUserId, getMechanic } from "@/modules/mechanics/repo";
 import { requireOwnJob } from "@/modules/my-work/access";
+import { NOTE_ACTION } from "@/modules/vehicles/journey";
 import { recordVehicleMileage } from "@/modules/vehicles/repo";
 import { minutesFromSeconds } from "@/lib/estimates";
 import { recordWorkOrderActuals } from "@/modules/estimates/engine";
@@ -26,6 +28,7 @@ import {
   insertWorkSession,
   listWorkOrderServices,
   listWorkSessions,
+  markWorkOrderDelivered,
   recalculateWorkOrderTotals,
   updateWorkOrderDetails,
   updateWorkOrderServiceStatus,
@@ -189,6 +192,7 @@ export async function startWorkSessionAction(formData: FormData) {
   });
   const startedNow = workOrder.status !== "em_execucao";
   await updateWorkOrderStatus(context, workOrder.id, "em_execucao");
+  await followWorkOrder(context, workOrder.appointment_id, "em_execucao");
   if (startedNow) {
     await notifyOperationalEvent(context, {
       eventKey: "reparacao_iniciada",
@@ -309,14 +313,20 @@ export async function completeWorkOrderAction(formData: FormData) {
     entityId: id,
     workOrderNumber: workOrder.number,
   });
-  await notifyOperationalEvent(context, {
-    eventKey: "veiculo_pronto",
-    customerId: workOrder.customer_id,
-    vehicleId: workOrder.vehicle_id,
-    entityType: "work_order",
-    entityId: id,
-    workOrderNumber: workOrder.number,
+  // O aviso de pronto sai uma vez: pela folha, ou antes disso pela marcação.
+  const before = await followWorkOrder(context, workOrder.appointment_id, "concluida", {
+    notify: false,
   });
+  if (before !== "concluida" && before !== "entregue") {
+    await notifyOperationalEvent(context, {
+      eventKey: "veiculo_pronto",
+      customerId: workOrder.customer_id,
+      vehicleId: workOrder.vehicle_id,
+      entityType: "work_order",
+      entityId: id,
+      workOrderNumber: workOrder.number,
+    });
+  }
   await audit(context, "work_order.complete", id);
   refreshWorkOrders(id);
   revalidatePath("/comunicacoes");
@@ -388,5 +398,52 @@ export async function addWorkOrderDamageAction(formData: FormData) {
   await insertWorkOrderEvent(context, workOrderId, "folha.dano", description);
   await audit(context, "work_order.damage.add", workOrderId);
   refreshWorkOrders(workOrderId);
+  return { ok: true };
+}
+
+const MAX_NOTE = 1000;
+
+export async function addWorkOrderNoteAction(formData: FormData) {
+  const context = await requirePermission(PERMISSIONS.WORK_ORDERS_WRITE);
+  const id = String(formData.get("workOrderId") ?? "");
+  const workOrder = await getWorkOrder(context, id);
+  if (!workOrder) return { error: "Folha de obra não encontrada." };
+  const note = String(formData.get("note") ?? "").trim();
+  if (!note) return { error: "Escreva a nota." };
+  if (note.length > MAX_NOTE) return { error: `A nota só pode ter ${MAX_NOTE} caracteres.` };
+  await insertWorkOrderEvent(context, id, NOTE_ACTION, note);
+  await audit(context, "work_order.note.add", id);
+  refreshWorkOrders(id);
+  revalidatePath(`/veiculos/${workOrder.vehicle_id}`);
+  return { ok: true };
+}
+
+/** O cliente levou a viatura: fecha a visita na folha e na marcação. */
+export async function deliverVehicleAction(formData: FormData) {
+  const context = await requirePermission(PERMISSIONS.WORK_ORDERS_WRITE);
+  const id = String(formData.get("workOrderId") ?? "");
+  const workOrder = await getWorkOrder(context, id);
+  if (!workOrder) return { error: "Folha de obra não encontrada." };
+  if (isWorkOrderOpen(workOrder.status)) {
+    return { error: "Conclua a folha de obra antes de entregar a viatura." };
+  }
+  if (!(await markWorkOrderDelivered(context, id))) {
+    return { error: "Esta viatura já foi entregue." };
+  }
+  const before = await followWorkOrder(context, workOrder.appointment_id, "entregue");
+  if (before === null) {
+    await notifyOperationalEvent(context, {
+      eventKey: "veiculo_entregue",
+      customerId: workOrder.customer_id,
+      vehicleId: workOrder.vehicle_id,
+      entityType: "work_order",
+      entityId: id,
+      workOrderNumber: workOrder.number,
+    });
+  }
+  await insertWorkOrderEvent(context, id, "folha.entregar", null);
+  await audit(context, "work_order.deliver", id);
+  refreshWorkOrders(id);
+  revalidatePath(`/veiculos/${workOrder.vehicle_id}`);
   return { ok: true };
 }

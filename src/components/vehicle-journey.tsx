@@ -1,0 +1,410 @@
+import Link from "next/link";
+import { Check } from "lucide-react";
+import { FindingList } from "@/components/finding-list";
+import { RealtimeRefresh } from "@/components/realtime-refresh";
+import {
+  ArrivalForm,
+  JourneyButton,
+  NoteForm,
+  RepairServices,
+} from "@/components/vehicle-journey-actions";
+import { appointmentStatusLabel } from "@/lib/appointments";
+import { formatEuros } from "@/lib/money";
+import { hasPermission, PERMISSIONS } from "@/lib/permissions";
+import { mechanicStatus, rankMechanics, suggestedMechanic } from "@/lib/reception";
+import type { SessionContext } from "@/lib/session-context";
+import {
+  JOURNEY_STEPS,
+  repairProgress,
+  type JourneyStep,
+  type Visit,
+} from "@/lib/vehicle-journey";
+import { formatDuration, workOrderStatusLabel } from "@/lib/work-orders";
+import { formatIsoDatePt, periodLabel, zonedDateTimeParts } from "@/lib/workshop-time";
+import { changeAppointmentStatusAction } from "@/modules/appointments/actions";
+import { listServices } from "@/modules/catalog/repo";
+import { loadReceptionMechanics } from "@/modules/reception/repo";
+import { loadVehicleVisits, loadVisitNotes } from "@/modules/vehicles/journey";
+import { completeWorkOrderAction, deliverVehicleAction } from "@/modules/work-orders/actions";
+
+const LINK =
+  "inline-flex min-h-11 items-center rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700";
+const PRIMARY_LINK =
+  "inline-flex min-h-11 items-center rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white";
+
+/** Em que ponto está a viatura, da marcação à entrega, e o que se pode fazer agora. */
+export async function VehicleJourney({
+  context,
+  vehicle,
+  selectedId,
+}: {
+  context: SessionContext;
+  vehicle: { id: string; plate: string; mileage: number | null };
+  selectedId?: string;
+}) {
+  const can = (permission: (typeof PERMISSIONS)[keyof typeof PERMISSIONS]) =>
+    hasPermission(context.permissions, permission);
+  const canOrders = can(PERMISSIONS.WORK_ORDERS_WRITE);
+  const canAppointments = can(PERMISSIONS.APPOINTMENTS_WRITE);
+  if (!can(PERMISSIONS.WORK_ORDERS_READ) && !can(PERMISSIONS.APPOINTMENTS_READ)) return null;
+
+  const now = new Date();
+  const clock = zonedDateTimeParts(now, context.timezone);
+  const visits = await loadVehicleVisits(context, vehicle.id, clock.date);
+  const visit = visits.find((item) => item.id === selectedId) ?? visits[0];
+
+  if (!visit) {
+    return (
+      <section
+        aria-label="Acompanhamento da viatura"
+        className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[#F4FFFC] p-4"
+      >
+        <p className="text-sm text-slate-700">A viatura não está na oficina nem tem marcação.</p>
+        <div className="flex flex-wrap items-start gap-2">
+          {canOrders ? (
+            <Link href={`/rececao?viatura=${vehicle.id}`} className={PRIMARY_LINK}>
+              Dar entrada
+            </Link>
+          ) : null}
+          {canAppointments ? (
+            <Link href={`/marcacoes/nova?veiculo=${vehicle.id}`} className={LINK}>
+              Marcar
+            </Link>
+          ) : null}
+        </div>
+      </section>
+    );
+  }
+
+  const { appointment, order, step } = visit;
+  const arriving = visit.needsReception && canOrders && step !== "pronta";
+  const repairing = Boolean(order) && (step === "recebida" || step === "reparacao");
+  const [{ notes, findings }, mechanics, catalog] = await Promise.all([
+    loadVisitNotes(context, visit),
+    arriving || repairing ? loadReceptionMechanics(context, clock.date, clock.minutes) : [],
+    arriving && !order ? listServices(context) : [],
+  ]);
+  const progress = repairProgress(order?.services ?? [], now);
+  const stamp = (value: string | null) =>
+    value
+      ? new Intl.DateTimeFormat("pt-PT", {
+          day: "2-digit",
+          month: "2-digit",
+          hour: "2-digit",
+          minute: "2-digit",
+          timeZone: context.timezone,
+        }).format(new Date(value))
+      : null;
+  const booked = appointment
+    ? `${formatIsoDatePt(appointment.date)}, ${periodLabel(appointment.period).toLowerCase()}`
+    : null;
+  const details: Record<JourneyStep, string | null> = {
+    marcada: booked ?? "Sem marcação",
+    recebida: stamp(order?.receivedAt ?? null),
+    reparacao: progress.total && repairing ? `${progress.done} de ${progress.total} serviços` : null,
+    pronta: stamp(order?.completedAt ?? null),
+    entregue: null,
+  };
+  const late =
+    Boolean(order?.promisedAt) && step !== "pronta" && Date.parse(order!.promisedAt!) < now.getTime();
+  const early = step === "marcada" && Boolean(appointment) && appointment!.date > clock.date;
+  const waitingParts = appointment?.status === "aguarda_pecas" && !progress.allDone;
+  const rankedMechanics = rankMechanics(mechanics).map((item) => ({
+    id: item.id,
+    name: item.name,
+    label: `${item.name} · ${mechanicStatus(item, clock.date)}`,
+  }));
+  const active = (id: string | null | undefined) =>
+    rankedMechanics.some((item) => item.id === id) ? id! : null;
+
+  return (
+    <section
+      aria-label="Acompanhamento da viatura"
+      className="mb-5 space-y-4 rounded-2xl bg-[#F4FFFC] p-4"
+    >
+      <RealtimeRefresh workshopId={context.workshopId} />
+      <Steps current={step} details={details} />
+
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-700">
+        {order ? (
+          <Link href={`/folhas/${order.id}`} className="font-semibold underline">
+            {order.number}
+          </Link>
+        ) : null}
+        {order ? <span>{workOrderStatusLabel(order.status)}</span> : null}
+        {appointment ? (
+          <Link href={`/marcacoes/${appointment.id}`} className="font-semibold underline">
+            Marcação de {booked}
+          </Link>
+        ) : null}
+        {appointment && !order ? <span>{appointmentStatusLabel(appointment.status)}</span> : null}
+        {order?.mechanicName ? <span>Mecânico: {order.mechanicName}</span> : null}
+        {order?.promisedAt && step !== "pronta" ? (
+          <span className={late ? "font-semibold text-amber-900" : ""}>
+            Prevista para {stamp(order.promisedAt)}
+            {late ? " (atrasada)" : ""}
+          </span>
+        ) : null}
+        {waitingParts ? (
+          <span className="rounded-lg bg-amber-100 px-2 py-0.5 font-semibold text-amber-900">
+            À espera de peças
+          </span>
+        ) : null}
+      </div>
+
+      {arriving ? (
+        <details
+          open={!early}
+          className="rounded-2xl border border-slate-200 bg-white p-4"
+        >
+          <summary className="cursor-pointer text-base font-semibold">
+            {early
+              ? "Chegou antes do dia marcado?"
+              : step === "marcada"
+                ? "A viatura chegou?"
+                : "Falta dar entrada na folha de obra"}
+          </summary>
+          <ArrivalForm
+            key={`${visit.id}-${step}`}
+            vehicle={vehicle}
+            visit={{
+              orderId: order?.id ?? null,
+              appointmentId: appointment?.id ?? null,
+              customerId: (order ?? appointment)!.customerId,
+              notes: order?.notes ?? appointment?.notes ?? "",
+              damageNotes: order?.damageNotes ?? "",
+              promisedAt: order?.promisedAt ?? "",
+              services: order
+                ? order.services.map((item) => item.description)
+                : (appointment?.services ?? []).map((item) => item.name),
+            }}
+            initialServices={(order ? [] : (appointment?.services ?? [])).map((item) => ({
+              serviceId: item.serviceId,
+              description: item.name,
+              quantity: 1,
+              unitPrice: null,
+            }))}
+            catalog={catalog
+              .filter((item) => item.active)
+              .map((item) => ({
+                id: item.id,
+                code: item.code,
+                name: item.name,
+                detail: `${item.default_duration_minutes} min · ${formatEuros(item.default_price_cents)}`,
+              }))}
+            mechanics={rankedMechanics}
+            initialMechanicId={
+              active(order?.mechanicId) ??
+              active(appointment?.mechanicId) ??
+              suggestedMechanic(mechanics)?.id ??
+              null
+            }
+          />
+        </details>
+      ) : null}
+      {visit.needsReception && canAppointments && appointment ? (
+        <div className="flex flex-wrap items-start gap-2">
+          {appointment.status === "pendente" ? (
+            <JourneyButton
+              action={changeAppointmentStatusAction}
+              fields={{ id: appointment.id, status: "confirmada" }}
+              label="Confirmar marcação"
+              question="O cliente pode receber já o aviso de marcação confirmada. Confirmar?"
+            />
+          ) : null}
+          {step === "marcada" ? (
+            <Link href={`/marcacoes/${appointment.id}`} className={LINK}>
+              Alterar marcação
+            </Link>
+          ) : null}
+          {step === "pronta" ? (
+            <JourneyButton
+              primary
+              action={changeAppointmentStatusAction}
+              fields={{ id: appointment.id, status: "entregue" }}
+              label="Entregue ao cliente"
+              question="O cliente pode receber já o aviso de entrega. A viatura foi entregue?"
+            />
+          ) : null}
+        </div>
+      ) : null}
+
+      {order && repairing ? (
+        <div className="space-y-4 rounded-2xl border border-slate-200 bg-white p-4">
+          <div>
+            <div className="flex flex-wrap justify-between gap-2 text-sm">
+              <span className="font-semibold">
+                {progress.done} de {progress.total} serviços feitos
+              </span>
+              <span className="text-slate-600">
+                {formatDuration(progress.seconds)} de trabalho
+                {progress.estimatedMinutes
+                  ? `, ${formatDuration(progress.estimatedMinutes * 60)} estimadas`
+                  : ""}
+              </span>
+            </div>
+            <div
+              role="progressbar"
+              aria-label="Serviços feitos"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={progress.percent}
+              className="mt-2 h-2 overflow-hidden rounded-full bg-slate-200"
+            >
+              <div className="h-full bg-[#0D9488]" style={{ width: `${progress.percent}%` }} />
+            </div>
+          </div>
+          <RepairServices
+            services={order.services}
+            mechanics={rankedMechanics}
+            initialMechanicId={active(order.mechanicId)}
+            canExecute={can(PERMISSIONS.WORK_ORDERS_EXECUTE)}
+          />
+          <div className="flex flex-wrap items-start gap-2">
+            {canOrders && progress.allDone ? (
+              <JourneyButton
+                primary
+                action={completeWorkOrderAction}
+                fields={{ id: order.id }}
+                label="Viatura pronta"
+                question="A folha fica concluída e o cliente pode receber já o aviso de veículo pronto. Está mesmo pronta?"
+              />
+            ) : null}
+            {canAppointments && appointment && !progress.allDone ? (
+              <JourneyButton
+                action={changeAppointmentStatusAction}
+                fields={{
+                  id: appointment.id,
+                  status: waitingParts ? "em_execucao" : "aguarda_pecas",
+                }}
+                label={waitingParts ? "As peças chegaram" : "À espera de peças"}
+              />
+            ) : null}
+            <Link href={`/folhas/${order.id}`} className={LINK}>
+              Peças, fotos e danos
+            </Link>
+          </div>
+        </div>
+      ) : null}
+
+      {order && step === "pronta" ? (
+        <div className="flex flex-wrap items-start gap-2">
+          {canOrders ? (
+            <JourneyButton
+              primary
+              action={deliverVehicleAction}
+              fields={{ workOrderId: order.id }}
+              label="Entregue ao cliente"
+              question="O cliente pode receber já o aviso de entrega. A viatura foi entregue?"
+            />
+          ) : null}
+          <Link href={`/folhas/${order.id}`} className={LINK}>
+            Ver folha e faturação
+          </Link>
+        </div>
+      ) : null}
+
+      {order || findings.length > 0 ? (
+        <div className="rounded-2xl border border-slate-200 bg-white p-4">
+          <h3 className="text-base font-semibold">Notas da reparação</h3>
+          {findings.length > 0 ? (
+            <FindingList
+              findings={findings}
+              canWrite={canAppointments}
+              timeZone={context.timezone}
+            />
+          ) : null}
+          {order && canOrders ? <NoteForm workOrderId={order.id} /> : null}
+          {notes.length > 0 ? (
+            <ul className="mt-3 divide-y divide-slate-100">
+              {notes.map((note) => (
+                <li key={note.id} className="py-2 text-sm">
+                  <p className="whitespace-pre-line break-words">{note.text}</p>
+                  <p className="text-slate-600">
+                    {note.author} · {stamp(note.createdAt.toISOString())}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
+      ) : null}
+
+      {visits.length > 1 ? (
+        <nav aria-label="Outras visitas" className="text-sm text-slate-700">
+          Também em aberto:{" "}
+          {visits
+            .filter((item) => item.id !== visit.id)
+            .map((item, index) => (
+              <span key={item.id}>
+                {index > 0 ? ", " : ""}
+                <Link
+                  href={`/veiculos/${vehicle.id}?visita=${item.id}`}
+                  className="font-semibold underline"
+                >
+                  {visitName(item)}
+                </Link>
+              </span>
+            ))}
+        </nav>
+      ) : null}
+    </section>
+  );
+}
+
+function visitName({ order, appointment, step }: Visit) {
+  const label = JOURNEY_STEPS.find((item) => item.id === step)!.label.toLowerCase();
+  return order
+    ? `${order.number} (${label})`
+    : `marcação de ${formatIsoDatePt(appointment!.date)}`;
+}
+
+function Steps({
+  current,
+  details,
+}: {
+  current: JourneyStep;
+  details: Record<JourneyStep, string | null>;
+}) {
+  const position = JOURNEY_STEPS.findIndex((item) => item.id === current);
+  return (
+    <ol className="grid grid-cols-5 gap-1">
+      {JOURNEY_STEPS.map((item, index) => {
+        const done = index < position;
+        const now = index === position;
+        return (
+          <li key={item.id} aria-current={now ? "step" : undefined} className="min-w-0 text-center">
+            <div className="flex items-center">
+              <span
+                className={`h-0.5 flex-1 ${index === 0 ? "bg-transparent" : index <= position ? "bg-[#0D9488]" : "bg-slate-300"}`}
+              />
+              <span
+                className={`flex size-8 shrink-0 items-center justify-center rounded-full border-2 text-sm font-semibold ${
+                  done
+                    ? "border-[#0D9488] bg-[#0D9488] text-white"
+                    : now
+                      ? "border-[#0D9488] bg-[#CCFBF1] text-[#1F2937]"
+                      : "border-slate-300 bg-white text-slate-600"
+                }`}
+              >
+                {done ? <Check className="size-4" aria-label="feito" /> : index + 1}
+              </span>
+              <span
+                className={`h-0.5 flex-1 ${index === JOURNEY_STEPS.length - 1 ? "bg-transparent" : done ? "bg-[#0D9488]" : "bg-slate-300"}`}
+              />
+            </div>
+            {/* No telemóvel os cinco nomes não cabem: só se vê o do passo atual. */}
+            <p
+              className={`mt-1 text-sm ${now ? "whitespace-nowrap font-semibold" : "sr-only text-slate-600 sm:not-sr-only sm:mt-1"}`}
+            >
+              {item.label}
+            </p>
+            {details[item.id] && index <= position ? (
+              <p className="hidden text-xs text-slate-600 sm:block">{details[item.id]}</p>
+            ) : null}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}

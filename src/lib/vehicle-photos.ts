@@ -28,16 +28,25 @@ export function vehiclePhotoKindLabel(kind: string) {
   return kind;
 }
 
+function isLegacyVehiclePhoto(photo: VehiclePhotoLike) {
+  return (
+    isVehicleImage(photo) &&
+    (photo.kind === VEHICLE_PHOTO_KIND_DOCUMENT ||
+      photo.kind === VEHICLE_PHOTO_KIND_IDENTIFICATION)
+  );
+}
+
 /**
- * A foto principal é a marcada como tal; senão, a imagem da viatura mais recente,
- * mesmo que tenha sido guardada como documento. PDFs e o resto ficam nos anexos.
+ * A foto principal é a marcada como tal. Sem marca, aceita ainda a imagem
+ * antiga da identificação ou da captura. Os anexos carregados à mão ficam
+ * de fora, para a remoção da principal não os promover sozinha.
  */
 export function splitVehiclePhotos<T extends VehiclePhotoLike>(photos: T[]) {
   const marked = photos.find(
     (photo) =>
       photo.kind === VEHICLE_PHOTO_KIND_PRIMARY && isVehicleImage(photo),
   );
-  const primary = marked ?? photos.find((photo) => isVehicleImage(photo)) ?? null;
+  const primary = marked ?? photos.find(isLegacyVehiclePhoto) ?? null;
   const attachments = photos.filter((photo) => photo.id !== primary?.id);
   return { primary, attachments };
 }
@@ -47,5 +56,5 @@ export function vehiclePhotoToPromote<T extends VehiclePhotoLike>(photos: T[]) {
   if (photos.some((photo) => photo.kind === VEHICLE_PHOTO_KIND_PRIMARY)) {
     return null;
   }
-  return splitVehiclePhotos(photos).primary;
+  return photos.find(isLegacyVehiclePhoto) ?? null;
 }

@@ -50,6 +50,16 @@ export const MECHANIC_STATUSES: Record<AppointmentStatus, AppointmentStatus[]> =
   cancelada: [],
 };
 
+/**
+ * O que a folha de obra pode mudar na marcação. Nunca anda para trás: só voltar ao
+ * trabalho depois de esperar por peças.
+ */
+export function canFollowOrder(current: string, next: AppointmentStatus) {
+  if (current === "cancelada" || current === next) return false;
+  if (current === "aguarda_pecas" && next === "em_execucao") return true;
+  return appointmentProgress(next) > appointmentProgress(current);
+}
+
 const TERMINAL_STATUSES = new Set(["concluida", "entregue", "cancelada"]);
 
 export function appointmentStatusLabel(status: string) {
