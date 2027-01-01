@@ -61,7 +61,15 @@ function shortDate(date: string) {
   return formatIsoDatePt(date).slice(0, 5);
 }
 
-export function TvBoard({ workshopId, board }: { workshopId: string; board: TvBoardData }) {
+export function TvBoard({
+  workshopId,
+  board,
+  logoUrl,
+}: {
+  workshopId: string;
+  board: TvBoardData;
+  logoUrl: string | null;
+}) {
   const [schedule, setSchedule] = useState<RefreshSchedule | null>(null);
   const jobsOn = (date: string) => board.jobs.filter((job) => job.date === date);
   const totals = tvDayTotals(jobsOn(board.selected));
@@ -93,14 +101,24 @@ export function TvBoard({ workshopId, board }: { workshopId: string; board: TvBo
 
       <header className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-[#2c3949] bg-[#1d2938] px-3 py-1 text-[0.62rem] leading-none text-slate-300 tv:h-[1.2rem] tv:shrink-0 tv:flex-nowrap tv:py-0 tv:whitespace-nowrap">
         <div className="flex items-center gap-1.5">
-          <Image
-            src="/brand/symbol-dark.png"
-            alt="Garavio Manager"
-            width={128}
-            height={128}
-            className="size-4"
-            priority
-          />
+          {logoUrl ? (
+            // Fundo branco: o logotipo pode ser escuro e o monitor é escuro.
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={logoUrl}
+              alt="Logotipo da oficina"
+              className="h-4 max-w-16 rounded-[0.15rem] bg-white object-contain px-0.5"
+            />
+          ) : (
+            <Image
+              src="/brand/symbol-dark.png"
+              alt="Garavio Manager"
+              width={128}
+              height={128}
+              className="size-4"
+              priority
+            />
+          )}
           <h1 className="text-[0.7rem] font-semibold text-white">
             {board.workshopName} · Monitor de Oficina TV
           </h1>

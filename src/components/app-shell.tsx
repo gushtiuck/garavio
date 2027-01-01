@@ -1,7 +1,8 @@
 import { AppFrame } from "@/components/app-frame";
+import { logoUrlForWorkshop } from "@/lib/branding";
 import type { SessionContext } from "@/lib/session-context";
 
-export function AppShell({
+export async function AppShell({
   context,
   children,
 }: {
@@ -10,6 +11,7 @@ export function AppShell({
 }) {
   return (
     <AppFrame
+      logoUrl={await logoUrlForWorkshop(context.workshopId)}
       permissions={context.permissions}
       workshopName={context.workshopName}
       workshopId={context.workshopId}

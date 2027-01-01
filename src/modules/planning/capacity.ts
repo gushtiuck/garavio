@@ -17,7 +17,11 @@ import {
   listCapacityMechanics,
   listWorkSchedulesBetween,
 } from "@/modules/planning/repo";
-import { closureNames, closureQuestion } from "@/modules/workshops/closures";
+import {
+  closureNames,
+  closureQuestion,
+  outOfHoursQuestion,
+} from "@/modules/workshops/closures";
 
 type WorkshopRef = SessionContext | TvContext;
 
@@ -120,8 +124,8 @@ export async function outOfHoursReason(
 }
 
 /**
- * Decide se um trabalho cabe no período. Um feriado só pede confirmação; um
- * período fora do horário ou em sobrecarga é recusado.
+ * Decide se um trabalho cabe no período. Um feriado ou um período fora do horário
+ * só pede confirmação; um período em sobrecarga é recusado.
  */
 export async function checkWorkPeriod(
   context: WorkshopRef,
@@ -136,14 +140,14 @@ export async function checkWorkPeriod(
   if (!snapshot) {
     return { error: "Não foi possível calcular a capacidade deste período." };
   }
-  const outOfHours = closedPeriodReason(windows.hoursOn(isoDate), period);
-  if (outOfHours) {
-    return { error: outOfHours };
-  }
+  // Com a oficina encerrada a capacidade é zero: quem confirma decide.
   const closure = capacity.closures.get(isoDate);
   if (closure) {
-    // Num dia encerrado a capacidade é zero: quem confirma decide.
     return closureQuestion(isoDate, closure, formData);
+  }
+  const outOfHours = closedPeriodReason(windows.hoursOn(isoDate), period);
+  if (outOfHours) {
+    return outOfHoursQuestion(isoDate, outOfHours, formData);
   }
   const level = projectedCapacityLevel(
     snapshot,

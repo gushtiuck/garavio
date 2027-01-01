@@ -5,7 +5,8 @@ import {
   WebhookTestForm,
 } from "@/components/connection-test-forms";
 import { ClosureSettings } from "@/components/closure-settings";
-import { CreateWorkshopForm } from "@/components/create-workshop-form";
+import { ListHeader, NewLink } from "@/components/list-page";
+import { LogoForm } from "@/components/logo-form";
 import { SettingsTabs } from "@/components/settings-tabs";
 import { TvDeviceForms } from "@/components/tv-device-forms";
 import {
@@ -15,6 +16,7 @@ import {
 } from "@/components/whatsapp-forms";
 import { SettingsForm, WorkshopForm } from "@/components/workshop-forms";
 import { API_DOCUMENTATION } from "@/lib/api-docs";
+import { logoUrl } from "@/lib/branding";
 import { communicationChannelLabel } from "@/lib/communications";
 import { prisma } from "@/lib/db";
 import { hasPermission, PERMISSIONS } from "@/lib/permissions";
@@ -66,7 +68,7 @@ export default async function SettingsPage({
 
   const workshop = await prisma.workshop.findFirst({
     where: { id: context.workshopId, tenantId: context.tenantId },
-    include: { settings: true },
+    include: { settings: true, tenant: { select: { logoId: true } } },
   });
 
   if (!workshop) {
@@ -137,32 +139,32 @@ export default async function SettingsPage({
       </section>
 
       {currentTab === "oficina" ? (
-        <>
-          <section className="rounded-3xl bg-white p-5 shadow-sm">
-            <h2 className="text-xl font-semibold">Oficina</h2>
-            <div className="mt-4">
-              <WorkshopForm
-                canWrite={canWriteWorkshop}
-                values={{
-                  name: workshop.name,
-                  nif: workshop.nif ?? "",
-                  address: workshop.address ?? "",
-                  postalCode: workshop.postalCode ?? "",
-                  city: workshop.city ?? "",
-                  phone: workshop.phone ?? "",
-                  email: workshop.email ?? "",
-                  timezone: workshop.timezone,
-                }}
-              />
-            </div>
-          </section>
-          {canWriteWorkshop ? (
-            <section className="rounded-3xl bg-white p-5 shadow-sm">
-              <h2 className="mb-4 text-xl font-semibold">Nova oficina</h2>
-              <CreateWorkshopForm />
-            </section>
-          ) : null}
-        </>
+        <section className="rounded-3xl bg-white p-5 shadow-sm">
+          <ListHeader title="Oficina">
+            {canWriteWorkshop ? (
+              <NewLink href="/definicoes/oficinas/nova" label="Nova oficina" />
+            ) : null}
+          </ListHeader>
+          <div className="mt-4 space-y-5">
+            <LogoForm
+              logoUrl={logoUrl(workshop.tenant.logoId)}
+              canWrite={canWriteWorkshop}
+            />
+            <WorkshopForm
+              canWrite={canWriteWorkshop}
+              values={{
+                name: workshop.name,
+                nif: workshop.nif ?? "",
+                address: workshop.address ?? "",
+                postalCode: workshop.postalCode ?? "",
+                city: workshop.city ?? "",
+                phone: workshop.phone ?? "",
+                email: workshop.email ?? "",
+                timezone: workshop.timezone,
+              }}
+            />
+          </div>
+        </section>
       ) : null}
 
       {currentTab === "capacidade" ? (

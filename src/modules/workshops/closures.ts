@@ -41,6 +41,20 @@ export async function closureNames(
   return new Map(closures.map((closure) => [closure.date, closure.name]));
 }
 
+/** Pergunta a fazer antes de marcar fora do horário da semana. Não impede a marcação. */
+export function outOfHoursQuestion(
+  isoDate: string,
+  reason: string | null,
+  formData: FormData,
+) {
+  if (!reason || formData.get(CONFIRMED_FIELD) === "1") {
+    return null;
+  }
+  return {
+    confirm: `${reason.replace(/\.$/, "")} (${formatIsoDatePt(isoDate)}). Quer marcar mesmo assim?`,
+  };
+}
+
 /** Pergunta a fazer antes de marcar num dia encerrado. Não impede a marcação. */
 export function closureQuestion(
   isoDate: string,

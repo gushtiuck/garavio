@@ -276,6 +276,31 @@ export async function reassignPlannedWork(
   );
 }
 
+/**
+ * Leva o trabalho por começar para o novo período da marcação. O que foi agendado
+ * de propósito para depois da nova data continua onde está.
+ */
+export async function movePlannedWork(
+  context: SessionContext,
+  appointmentId: string,
+  from: { date: string; period: string },
+  to: { date: string; period: string },
+) {
+  const db = await withWorkshopSchema(context);
+  await db.execute(
+    `UPDATE ${db.table("work_schedules")}
+     SET work_date = $4::date, period = $5::text, updated_at = now()
+     WHERE appointment_id = $1 AND status = 'planeado'
+       AND ((work_date = $2::date AND period = $3::text)
+            OR (work_date, period) < ($4::date, $5::text))`,
+    appointmentId,
+    from.date,
+    from.period,
+    to.date,
+    to.period,
+  );
+}
+
 export async function cancelWorkSchedulesForAppointment(
   context: SessionContext,
   appointmentId: string,

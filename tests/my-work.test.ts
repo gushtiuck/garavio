@@ -175,6 +175,38 @@ describe.skipIf(!process.env.DATABASE_URL)("trabalho do mecânico", () => {
     expect(await plates(rui)).not.toContain("PRONTO-ONTEM");
   });
 
+  it("ao mover a marcação, leva só o trabalho por começar", async () => {
+    const { listWorkSchedulesForAppointment, movePlannedWork } = await import(
+      "@/modules/planning/repo"
+    );
+    const job = await appointment("MOVIDA", { mechanic: ana });
+    await schedule(job, ana);
+    await schedule(job, ana, "2026-12-31");
+    await schedule(job, ana, "2027-01-08");
+    await schedule(job, rui);
+    await run(
+      `UPDATE ${table("work_schedules")} SET status = 'em_execucao'
+       WHERE appointment_id = $1::uuid AND mechanic_id = $2::uuid`,
+      job.id,
+      rui,
+    );
+    await movePlannedWork(
+      context,
+      job.id,
+      { date: TODAY, period: "manha" },
+      { date: "2027-01-05", period: "tarde" },
+    );
+    const rows = await listWorkSchedulesForAppointment(context, job.id);
+    expect(
+      rows.map((row) => `${row.work_date} ${row.period} ${row.status}`),
+    ).toEqual([
+      "2027-01-01 manha em_execucao",
+      "2027-01-05 tarde planeado",
+      "2027-01-05 tarde planeado",
+      "2027-01-08 manha planeado",
+    ]);
+  });
+
   it("leva o planeamento para o novo mecânico da marcação", async () => {
     const { reassignPlannedWork } = await import("@/modules/planning/repo");
     const job = await appointment("TROCOU", { mechanic: ana });

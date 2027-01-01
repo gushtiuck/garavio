@@ -6,7 +6,10 @@ import {
 } from "@/lib/holidays";
 import { computeWorkshopPeriodCapacity } from "@/lib/capacity";
 import { nextServiceDay, visibleTvDays } from "@/lib/tv-board";
-import { closureQuestion } from "@/modules/workshops/closures";
+import {
+  closureQuestion,
+  outOfHoursQuestion,
+} from "@/modules/workshops/closures";
 
 describe("feriados", () => {
   it("calcula a Páscoa e os feriados que dependem dela", () => {
@@ -37,6 +40,19 @@ describe("feriados", () => {
     ).toContain("01/01/2027 (Ano Novo)");
     formData.set("closedDayConfirmed", "1");
     expect(closureQuestion("2027-01-01", "Ano Novo", formData)).toBeNull();
+  });
+
+  it("fora do horário também só avisa", () => {
+    const formData = new FormData();
+    const reason = "A oficina não abre à tarde neste dia da semana.";
+    expect(outOfHoursQuestion("2027-01-02", null, formData)).toBeNull();
+    expect(
+      outOfHoursQuestion("2027-01-02", reason, formData)?.confirm,
+    ).toBe(
+      "A oficina não abre à tarde neste dia da semana (02/01/2027). Quer marcar mesmo assim?",
+    );
+    formData.set("closedDayConfirmed", "1");
+    expect(outOfHoursQuestion("2027-01-02", reason, formData)).toBeNull();
   });
 
   it("um dia encerrado não tem capacidade", () => {

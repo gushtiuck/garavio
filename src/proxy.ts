@@ -5,6 +5,7 @@ const PUBLIC_PATHS = [
   "/entrar",
   "/api/auth",
   "/api/health",
+  "/api/logotipo",
   "/api/v1",
   "/api/webhooks",
   "/tv",

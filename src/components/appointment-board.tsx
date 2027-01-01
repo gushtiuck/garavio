@@ -1,13 +1,18 @@
 "use client";
 
+import { CalendarDays } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useActionRunner } from "@/components/action-runner";
 import { appointmentStatusLabel, statusTone } from "@/lib/appointments";
-import { addDaysIso, formatIsoDatePt, weekdayLabelPt, type Period } from "@/lib/workshop-time";
+import { addDaysIso, formatIsoDatePt, periodLabel, weekdayLabelPt, type Period } from "@/lib/workshop-time";
 import { AppointmentStatusButtons } from "@/components/appointment-status-buttons";
 import { CapacityBadge } from "@/components/capacity-badge";
+import {
+  MoveAppointmentDialog,
+  type MoveTarget,
+} from "@/components/move-appointment-dialog";
 import type { CapacitySnapshot } from "@/lib/capacity";
 import { moveAppointmentAction } from "@/modules/appointments/actions";
 import type { AppointmentBoardItem } from "@/modules/appointments/repo";
@@ -26,15 +31,22 @@ export function AppointmentBoard({
   const router = useRouter();
   const { run, dialog } = useActionRunner();
   const [error, setError] = useState<string | null>(null);
+  const [target, setTarget] = useState<MoveTarget | null>(null);
+  const [moved, setMoved] = useState<{ text: string; date: string } | null>(null);
   const days = Array.from({ length: 7 }, (_, index) => addDaysIso(startDate, index));
 
-  async function move(id: string, appointmentDate: string, period: Period) {
+  function requestMove(id: string, appointmentDate: string, period: Period) {
     const formData = new FormData();
     formData.set("id", id);
     formData.set("appointmentDate", appointmentDate);
     formData.set("period", period);
     setError(null);
-    const result = await run(moveAppointmentAction, formData);
+    setMoved(null);
+    return run(moveAppointmentAction, formData);
+  }
+
+  async function move(id: string, appointmentDate: string, period: Period) {
+    const result = await requestMove(id, appointmentDate, period);
     if (result?.error) {
       setError(result.error);
       return;
@@ -42,9 +54,47 @@ export function AppointmentBoard({
     router.refresh();
   }
 
+  async function moveToDay(item: MoveTarget, date: string, period: Period) {
+    const result = await requestMove(item.id, date, period);
+    if (result?.error) return result.error;
+    if (result?.cancelled) return null;
+    setTarget(null);
+    // Noutra semana o cartão sai do quadro: diz para onde foi.
+    setMoved({
+      text: `${item.plate} passou para ${weekdayLabelPt(date).toLowerCase()}, ${formatIsoDatePt(date)}, ${periodLabel(period).toLowerCase()}.`,
+      date,
+    });
+    router.refresh();
+    return null;
+  }
+
   return (
     <>
       {dialog}
+      {target ? (
+        <MoveAppointmentDialog
+          key={target.id}
+          target={target}
+          onMove={(date, period) => moveToDay(target, date, period)}
+          onClose={() => setTarget(null)}
+        />
+      ) : null}
+      {moved ? (
+        <p
+          role="status"
+          className="rounded-2xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900"
+        >
+          {moved.text}{" "}
+          {days.includes(moved.date) ? null : (
+            <Link
+              href={`/marcacoes?semana=${moved.date}`}
+              className="font-semibold underline"
+            >
+              Ver essa semana
+            </Link>
+          )}
+        </p>
+      ) : null}
       {error ? (
         <p
           role="alert"
@@ -127,6 +177,17 @@ export function AppointmentBoard({
                             }
                           >
                             {period === "manha" ? "Passar à tarde" : "Passar à manhã seguinte"}
+                          </button>
+                          <button
+                            type="button"
+                            aria-label={`Mudar ${item.plate} para outro dia`}
+                            title="Mudar para outro dia"
+                            className="flex min-h-10 min-w-10 items-center justify-center rounded-lg border border-slate-300 lg:min-h-0 lg:min-w-0 lg:px-1.5 lg:py-1"
+                            onClick={() =>
+                              setTarget({ id: item.id, plate: item.plate, date, period })
+                            }
+                          >
+                            <CalendarDays className="size-4" aria-hidden />
                           </button>
                         </div>
                       ) : null}

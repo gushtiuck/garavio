@@ -97,6 +97,22 @@ export async function saveCaptureFile(input: {
   return storageKey;
 }
 
+function logoKey(tenantId: string, logoId: string) {
+  return `branding/${tenantId}/${logoId}.png`;
+}
+
+export function saveLogo(tenantId: string, logoId: string, png: Buffer) {
+  return writeStorageFile(logoKey(tenantId, logoId), png);
+}
+
+export function readLogo(tenantId: string, logoId: string) {
+  return readWorkshopPhoto(logoKey(tenantId, logoId));
+}
+
+export function deleteLogo(tenantId: string, logoId: string) {
+  return deleteWorkshopPhoto(logoKey(tenantId, logoId));
+}
+
 export async function readWorkshopPhoto(storageKey: string) {
   assertSafeStorageKey(storageKey);
   return readFile(path.join(filesRoot(), storageKey));

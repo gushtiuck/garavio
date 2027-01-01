@@ -127,7 +127,7 @@ Restauro:
 docker compose exec -T db psql -U garavio garavio < backup-garavio.sql
 ```
 
-Guarde também o volume `garavio_files`. As fotografias da receção e da identificação ficam nesse volume, fora da pasta pública, e só são servidas depois de autenticação. Em desenvolvimento local os ficheiros ficam em `FILES_DIR`, por omissão `./storage`.
+Guarde também o volume `garavio_files`. As fotografias da receção e da identificação ficam nesse volume, fora da pasta pública, e só são servidas depois de autenticação. O logotipo da empresa (Definições → Oficina) também fica nesse volume, mas é público, porque aparece na página de entrada. Em desenvolvimento local os ficheiros ficam em `FILES_DIR`, por omissão `./storage`.
 
 ## Testes
 

@@ -158,12 +158,14 @@ function itemClass(active: boolean, collapsed: boolean) {
 
 export function AppFrame({
   permissions,
+  logoUrl,
   workshopName,
   workshopId,
   workshops,
   children,
 }: {
   permissions: readonly string[];
+  logoUrl: string | null;
   workshopName: string;
   workshopId: string;
   workshops: { id: string; name: string }[];
@@ -271,6 +273,7 @@ export function AppFrame({
           <SidebarBody
             collapsed={desktopCollapsed}
             homeHref={homePath(permissions)}
+            logoUrl={logoUrl}
             directItems={directItems}
             groups={groups}
             pathname={pathname}
@@ -300,7 +303,7 @@ export function AppFrame({
                   <Menu className="h-5 w-5" />
                 </button>
                 <div className="md:hidden">
-                  <BrandLogo className="h-10 w-auto shrink-0" priority />
+                  <BrandLogo place="header" logoUrl={logoUrl} />
                 </div>
                 <h1 className="truncate text-base font-semibold text-[#1F2937]">
                   {workshopName}
@@ -352,6 +355,7 @@ export function AppFrame({
             <SidebarBody
               collapsed={false}
               homeHref={homePath(permissions)}
+              logoUrl={logoUrl}
               directItems={directItems}
               groups={groups}
               pathname={pathname}
@@ -374,6 +378,7 @@ export function AppFrame({
 function SidebarBody({
   collapsed,
   homeHref,
+  logoUrl,
   directItems,
   groups,
   pathname,
@@ -388,6 +393,7 @@ function SidebarBody({
 }: {
   collapsed: boolean;
   homeHref: string;
+  logoUrl: string | null;
   directItems: NavItem[];
   groups: NavGroup[];
   pathname: string;
@@ -412,11 +418,10 @@ function SidebarBody({
         }`}
       >
         <Link href={homeHref} onClick={onNavigate} className="flex items-center justify-center">
-          {collapsed ? (
-            <BrandLogo variant="symbol" className="h-9 w-9 object-contain" priority />
-          ) : (
-            <BrandLogo className="h-auto w-40 object-contain" priority />
-          )}
+          <BrandLogo
+            place={collapsed ? "symbol" : "sidebar"}
+            logoUrl={logoUrl}
+          />
         </Link>
       </div>
 

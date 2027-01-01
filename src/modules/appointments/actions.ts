@@ -27,11 +27,16 @@ import {
 import {
   cancelWorkSchedulesForAppointment,
   insertWorkSchedule,
+  movePlannedWork,
   reassignPlannedWork,
 } from "@/modules/planning/repo";
 import { notifyOperationalEvent } from "@/modules/communications/service";
 import { checkWorkPeriod, outOfHoursReason } from "@/modules/planning/capacity";
-import { closureNames, closureQuestion } from "@/modules/workshops/closures";
+import {
+  closureNames,
+  closureQuestion,
+  outOfHoursQuestion,
+} from "@/modules/workshops/closures";
 
 const appointmentSchema = z.object({
   customerId: z.string().uuid("Escolha o cliente."),
@@ -123,6 +128,26 @@ async function assertRelations(
     }
   }
   return null;
+}
+
+/** Com o trabalho já começado, mudar a marcação não mexe no planeamento. */
+const NOT_STARTED = ["pendente", "confirmada", "veiculo_recebido"];
+
+async function movePlanWithAppointment(
+  context: Awaited<ReturnType<typeof requirePermission>>,
+  previous: NonNullable<Awaited<ReturnType<typeof getAppointment>>>,
+  to: { date: string; period: string },
+) {
+  if (!NOT_STARTED.includes(previous.status)) return;
+  await movePlannedWork(
+    context,
+    previous.id,
+    {
+      date: String(previous.appointment_date).slice(0, 10),
+      period: previous.period,
+    },
+    to,
+  );
 }
 
 export async function createAppointmentAction(formData: FormData) {
@@ -244,23 +269,16 @@ export async function updateAppointmentAction(formData: FormData) {
     input.appointmentDate !== previous.appointment_date ||
     input.period !== previous.period;
   if (slotChanged && input.status !== "cancelada") {
-    const reason = await outOfHoursReason(
-      context.workshopId,
-      input.appointmentDate,
-      input.period,
-    );
-    if (reason) {
-      return { error: reason };
-    }
-  }
-
-  if (
-    input.appointmentDate !== previous.appointment_date &&
-    input.status !== "cancelada"
-  ) {
     const date = input.appointmentDate;
-    const closures = await closureNames(context.workshopId, date, date);
-    const question = closureQuestion(date, closures.get(date), formData);
+    const [closures, outOfHours] = await Promise.all([
+      closureNames(context.workshopId, date, date),
+      outOfHoursReason(context.workshopId, date, input.period),
+    ]);
+    const closure =
+      date !== previous.appointment_date ? closures.get(date) : undefined;
+    const question =
+      closureQuestion(date, closure, formData) ??
+      outOfHoursQuestion(date, outOfHours, formData);
     if (question) {
       return question;
     }
@@ -272,6 +290,11 @@ export async function updateAppointmentAction(formData: FormData) {
   }
   if (input.status === "cancelada") {
     await cancelWorkSchedulesForAppointment(context, id);
+  } else if (slotChanged) {
+    await movePlanWithAppointment(context, previous, {
+      date: input.appointmentDate,
+      period: input.period,
+    });
   }
   if (input.status === "confirmada" && previous.status !== "confirmada") {
     await notifyOperationalEvent(context, {
@@ -349,6 +372,10 @@ export async function moveAppointmentAction(formData: FormData) {
   }
 
   await moveAppointment(context, id, appointmentDate, period);
+  await movePlanWithAppointment(context, previous, {
+    date: appointmentDate,
+    period,
+  });
   await writeAuditLog({
     tenantId: context.tenantId,
     workshopId: context.workshopId,

@@ -126,11 +126,13 @@ export function FormSection({
   title,
   description,
   backTo,
+  backLabel,
   children,
 }: {
   title: string;
   description?: React.ReactNode;
   backTo: string;
+  backLabel?: string;
   children: React.ReactNode;
 }) {
   return (
@@ -142,7 +144,7 @@ export function FormSection({
             <div className="mt-1 text-sm text-slate-600">{description}</div>
           ) : null}
         </div>
-        <BackToList href={backTo} />
+        <BackToList href={backTo} label={backLabel} />
       </div>
       {children}
     </section>
