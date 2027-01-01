@@ -159,3 +159,12 @@ export function canCreateVehicleFromPhoto(permissions: readonly string[]) {
     hasPermission(permissions, PERMISSIONS.VEHICLES_WRITE)
   );
 }
+
+/** A captura mostra fichas de clientes e veículos parecidas: é preciso poder consultá-las. */
+export function canUseCapture(permissions: readonly string[]) {
+  return [
+    PERMISSIONS.IDENTIFICATION_WRITE,
+    PERMISSIONS.CUSTOMERS_READ,
+    PERMISSIONS.VEHICLES_READ,
+  ].every((permission) => hasPermission(permissions, permission));
+}

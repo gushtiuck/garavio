@@ -22,7 +22,7 @@ export function fitWithin(width: number, height: number, maxSide = MAX_SIDE) {
 }
 
 /** As câmaras dos telemóveis passam facilmente o limite do servidor. */
-async function shrinkPhoto(file: File) {
+export async function shrinkPhoto(file: File) {
   if (!needsShrinking(file)) return file;
   try {
     const bitmap = await createImageBitmap(file);

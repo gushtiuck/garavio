@@ -273,12 +273,15 @@ export function sanitizeExtraction(raw: RawExtraction): CaptureExtraction {
     ) as Record<K, CaptureField>;
 
   const type = CAPTURE_TYPES.find((item) => item.value === raw.documentType)?.value;
+  const order = read(ORDER_FIELDS, raw.order);
+  // O estado é só uma sugestão visível na escolha, não uma leitura a conferir.
+  if (order.status.value) order.status.confidence = 1;
   return {
     documentType: type ?? "desconhecido",
     typeConfidence: type ? clampConfidence(raw.typeConfidence) : 0,
     vehicle: read(VEHICLE_FIELDS, raw.vehicle),
     customer: read(CUSTOMER_FIELDS, raw.customer),
-    order: read(ORDER_FIELDS, raw.order),
+    order,
     services: readLines(raw.services),
     parts: readLines(raw.parts),
   };

@@ -12,14 +12,16 @@ import {
   type VehicleFieldKey,
 } from "@/lib/capture";
 import {
+  confirmationPending,
   missingFields,
-  pendingFields,
   type CustomerCandidate,
   type Draft,
   type VehicleCandidate,
 } from "@/lib/capture-match";
+import { writeAuditLog } from "@/lib/audit";
 import { deleteWorkshopPhoto, saveCaptureFile } from "@/lib/file-storage";
 import { identificationPhotoRetentionUntil } from "@/lib/identification";
+import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 import { normalizePlate } from "@/lib/plate";
 import { calculateQuoteLine } from "@/lib/quotes";
 import type { SessionContext } from "@/lib/session-context";
@@ -356,42 +358,25 @@ async function runConfirmation(
   }
 
   const extraction = captureExtraction(capture);
-  const reviewed = new Set(input.reviewed);
-  const pending = [
-    ...(useVehicle
-      ? pendingFields<VehicleFieldKey>({
-          prefix: "vehicle",
+  const pending = confirmationPending({
+    extraction,
+    reviewed: new Set(input.reviewed),
+    vehicle: useVehicle
+      ? {
           draft: input.vehicle.draft,
-          read: extraction.vehicle,
-          reviewed,
           record: vehicle?.values ?? null,
           fillMissing: input.vehicle.fillMissing,
-          identity: ["plate", "vin"],
-        })
-      : []),
-    ...(useCustomer
-      ? pendingFields<CustomerFieldKey>({
-          prefix: "customer",
+        }
+      : null,
+    customer: useCustomer
+      ? {
           draft: input.customer.draft,
-          read: extraction.customer,
-          reviewed,
           record: customer?.values ?? null,
           fillMissing: input.customer.fillMissing,
-          identity: ["nif", "email", "phone"],
-        })
-      : []),
-    ...(input.order.mode === "nova"
-      ? pendingFields<OrderFieldKey>({
-          prefix: "order",
-          draft: input.order.draft,
-          read: extraction.order,
-          reviewed,
-          record: null,
-          fillMissing: false,
-          identity: [],
-        })
-      : []),
-  ];
+        }
+      : null,
+    order: input.order.mode === "nova" ? input.order.draft : null,
+  });
   if (pending.length > 0) {
     const labels = [...VEHICLE_FIELDS, ...CUSTOMER_FIELDS, ...ORDER_FIELDS];
     const first = pending[0];
@@ -406,15 +391,6 @@ async function runConfirmation(
   if (receives && mileage === null) {
     throw new CaptureError("Indique os quilómetros para dar entrada do veículo.");
   }
-  if (
-    receives &&
-    vehicle?.values.mileage &&
-    mileage! < Number(vehicle.values.mileage) &&
-    !reviewed.has("vehicle.mileage")
-  ) {
-    throw new CaptureError("Os quilómetros são inferiores aos da ficha. Confirme o valor.");
-  }
-
   const customerId =
     input.customer.mode === "novo"
       ? await createCustomer(context, customerDraft)
@@ -674,17 +650,36 @@ async function attachOriginal(
   }
 }
 
-/** Anexa o original a uma ficha criada no formulário normal. */
-export async function linkCapture(
+/**
+ * Anexa o original a uma ficha criada no formulário normal, aberto com o rascunho.
+ * A ficha já está gravada nesta altura: uma falha aqui não a pode desfazer.
+ */
+export async function linkCaptureFromForm(
   context: SessionContext,
-  captureId: string,
+  formData: FormData,
   target: { customerId: string | null; vehicleId: string | null; workOrderId: string | null },
 ) {
-  return withWorkshopTransaction(context, async () => {
-    const capture = await getCapture(context, captureId, true);
-    if (!capture?.storage_key || capture.status === "confirmada") return false;
-    await attachOriginal(context, capture, target);
-    await markCaptureConfirmed(context, capture.id, { userId: context.userId, ...target });
-    return true;
-  });
+  const captureId = String(formData.get("captureId") ?? "");
+  if (!captureId || !hasPermission(context.permissions, PERMISSIONS.IDENTIFICATION_WRITE)) return;
+  try {
+    const linked = await withWorkshopTransaction(context, async () => {
+      const capture = await getCapture(context, captureId, true);
+      if (!capture?.storage_key || capture.status === "confirmada") return false;
+      await attachOriginal(context, capture, target);
+      await markCaptureConfirmed(context, capture.id, { userId: context.userId, ...target });
+      return true;
+    });
+    if (!linked) return;
+    await writeAuditLog({
+      tenantId: context.tenantId,
+      workshopId: context.workshopId,
+      userId: context.userId,
+      action: "capture.link",
+      entity: "smart_capture",
+      entityId: captureId,
+      metadata: target,
+    });
+  } catch (error) {
+    console.error("Captura inteligente: o original não ficou anexado.", error);
+  }
 }

@@ -2,8 +2,10 @@ import {
   normalizePhone,
   needsReview,
   validateField,
+  type CaptureExtraction,
   type CaptureField,
   type CustomerFieldKey,
+  type OrderFieldKey,
   type VehicleFieldKey,
 } from "@/lib/capture";
 import { normalizePlate } from "@/lib/plate";
@@ -150,6 +152,8 @@ export function pendingFields<K extends string>(input: {
   record: Record<K, string | null> | null;
   fillMissing: boolean;
   identity: readonly K[];
+  /** Campos gravados noutro sítio (a folha), exista ou não a ficha. */
+  always?: readonly K[];
 }): PendingField[] {
   const check = (key: K): PendingField | null => {
     const value = input.draft[key] ?? null;
@@ -169,7 +173,11 @@ export function pendingFields<K extends string>(input: {
   const { record } = input;
   if (!record) return collect(Object.keys(input.read) as K[]);
 
-  const pending = input.fillMissing ? collect(missingFields(input.draft, record)) : [];
+  const written = new Set<K>([
+    ...(input.fillMissing ? missingFields(input.draft, record) : []),
+    ...(input.always ?? []),
+  ]);
+  const pending = collect([...written]);
   const matched = input.identity.filter((key) =>
     sameKey(key, input.draft[key] ?? null, record[key]),
   );
@@ -178,4 +186,74 @@ export function pendingFields<K extends string>(input: {
   return matched.length > 0 && unsure.length === matched.length
     ? [...unsure.slice(0, 1), ...pending]
     : pending;
+}
+
+/** Tudo o que falta ao operador confirmar antes de gravar a captura. */
+export function confirmationPending(input: {
+  extraction: CaptureExtraction;
+  reviewed: ReadonlySet<string>;
+  vehicle: {
+    draft: Draft<VehicleFieldKey>;
+    record: Record<VehicleFieldKey, string | null> | null;
+    fillMissing: boolean;
+  } | null;
+  customer: {
+    draft: Draft<CustomerFieldKey>;
+    record: Record<CustomerFieldKey, string | null> | null;
+    fillMissing: boolean;
+  } | null;
+  /** Só quando se abre uma folha nova. */
+  order: Draft<OrderFieldKey> | null;
+}): PendingField[] {
+  const { extraction, reviewed, vehicle, customer, order } = input;
+  const receives = order?.status === "recebida";
+  const pending = [
+    ...(vehicle
+      ? pendingFields({
+          prefix: "vehicle",
+          ...vehicle,
+          read: extraction.vehicle,
+          reviewed,
+          identity: ["plate", "vin"],
+          always: receives ? ["mileage"] : [],
+        })
+      : []),
+    ...(customer
+      ? pendingFields({
+          prefix: "customer",
+          ...customer,
+          read: extraction.customer,
+          reviewed,
+          identity: ["nif", "email", "phone"],
+        })
+      : []),
+    ...(order
+      ? pendingFields({
+          prefix: "order",
+          draft: order,
+          read: extraction.order,
+          reviewed,
+          record: null,
+          fillMissing: false,
+          identity: [],
+        })
+      : []),
+  ];
+
+  const known = Number(vehicle?.record?.mileage ?? 0);
+  const entry = validateField("mileage", vehicle?.draft.mileage ?? null);
+  const key = "vehicle.mileage";
+  if (
+    receives &&
+    entry.value &&
+    !entry.blocking &&
+    Number(entry.value) < known &&
+    !reviewed.has(key)
+  ) {
+    return [
+      ...pending.filter((item) => item.key !== key),
+      { key, issue: `A ficha já tem ${known} km.`, blocking: false },
+    ];
+  }
+  return pending;
 }
