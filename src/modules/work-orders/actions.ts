@@ -5,7 +5,7 @@ import { z } from "zod";
 import { writeAuditLog } from "@/lib/audit";
 import { eurosToCents } from "@/lib/money";
 import { normalizePlate } from "@/lib/plate";
-import { PERMISSIONS } from "@/lib/permissions";
+import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 import { calculateQuoteLine } from "@/lib/quotes";
 import { isWorkOrderOpen, sessionDurationSeconds } from "@/lib/work-orders";
 import { requirePermission } from "@/lib/session-context";
@@ -14,6 +14,7 @@ import { currentOwnerId, getAppointment } from "@/modules/appointments/repo";
 import { getService } from "@/modules/catalog/repo";
 import { getCustomer } from "@/modules/customers/repo";
 import { findMechanicByUserId, getMechanic } from "@/modules/mechanics/repo";
+import { requireOwnJob } from "@/modules/my-work/access";
 import { getVehicle, recordVehicleMileage } from "@/modules/vehicles/repo";
 import { minutesFromSeconds } from "@/lib/estimates";
 import { recordWorkOrderActuals } from "@/modules/estimates/engine";
@@ -56,6 +57,7 @@ function refreshWorkOrders(id?: string) {
   revalidatePath("/folhas");
   revalidatePath("/rececao");
   revalidatePath("/painel");
+  revalidatePath("/trabalho");
   if (id) {
     revalidatePath(`/folhas/${id}`);
   }
@@ -259,6 +261,20 @@ async function resolveMechanicId(
   return linked?.id ?? null;
 }
 
+/**
+ * Quem não consulta as folhas todas só conta tempo no trabalho que lhe está
+ * atribuído, e sempre em seu nome. Devolve null para quem não tem esse limite.
+ */
+async function ownMechanic(
+  context: Awaited<ReturnType<typeof requirePermission>>,
+  workOrderId: string,
+) {
+  if (hasPermission(context.permissions, PERMISSIONS.WORK_ORDERS_READ)) return null;
+  const workOrder = await getWorkOrder(context, workOrderId);
+  const own = await requireOwnJob(context, workOrder?.appointment_id ?? null);
+  return "error" in own ? { error: own.error } : { id: own.mechanic.id };
+}
+
 async function refreshServiceMinutes(
   context: Awaited<ReturnType<typeof requirePermission>>,
   serviceId: string,
@@ -278,6 +294,8 @@ export async function startWorkSessionAction(formData: FormData) {
   const serviceId = String(formData.get("serviceId") ?? "");
   const service = await getWorkOrderService(context, serviceId);
   if (!service) return { error: "Serviço da folha não encontrado." };
+  const own = await ownMechanic(context, service.work_order_id);
+  if (own && "error" in own) return { error: own.error };
   const workOrder = await getWorkOrder(context, service.work_order_id);
   if (!workOrder || !isWorkOrderOpen(workOrder.status)) {
     return { error: "A folha de obra já não permite iniciar trabalho." };
@@ -289,10 +307,9 @@ export async function startWorkSessionAction(formData: FormData) {
     return { error: "Este serviço já está concluído." };
   }
 
-  const mechanicId = await resolveMechanicId(
-    context,
-    emptyToNull(formData.get("mechanicId")),
-  );
+  const mechanicId =
+    own?.id ??
+    (await resolveMechanicId(context, emptyToNull(formData.get("mechanicId"))));
   if (!mechanicId) {
     return { error: "Escolha o mecânico que vai executar o serviço." };
   }
@@ -331,7 +348,12 @@ export async function pauseWorkSessionAction(formData: FormData) {
   const serviceId = String(formData.get("serviceId") ?? "");
   const service = await getWorkOrderService(context, serviceId);
   if (!service) return { error: "Serviço da folha não encontrado." };
+  const own = await ownMechanic(context, service.work_order_id);
+  if (own && "error" in own) return { error: own.error };
   const session = await findOpenSessionForService(context, service.id);
+  if (own && session && session.mechanic_id !== own.id) {
+    return { error: "Este serviço está a ser feito por outro mecânico." };
+  }
   if (!session) return { error: "Não há sessão em curso neste serviço." };
 
   await closeWorkSession(context, session.id, "pausada");
@@ -360,7 +382,12 @@ export async function completeWorkServiceAction(formData: FormData) {
   const serviceId = String(formData.get("serviceId") ?? "");
   const service = await getWorkOrderService(context, serviceId);
   if (!service) return { error: "Serviço da folha não encontrado." };
+  const own = await ownMechanic(context, service.work_order_id);
+  if (own && "error" in own) return { error: own.error };
   const session = await findOpenSessionForService(context, service.id);
+  if (own && session && session.mechanic_id !== own.id) {
+    return { error: "Este serviço está a ser feito por outro mecânico." };
+  }
   if (session) {
     await closeWorkSession(context, session.id, "concluida");
   }

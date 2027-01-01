@@ -10,6 +10,7 @@ import { prisma } from "@/lib/db";
 import { matchesSearch } from "@/lib/list-search";
 import { hasPermission, PERMISSIONS, ROLE_LABELS } from "@/lib/permissions";
 import { requireSessionContext } from "@/lib/session-context";
+import { listMechanics } from "@/modules/mechanics/repo";
 
 export const instant = false;
 
@@ -40,6 +41,10 @@ export default async function UsersPage({
     }),
   );
 
+  const mechanicByUser = new Map(
+    (await listMechanics(context)).map((item) => [item.user_id, item.name]),
+  );
+
   return (
     <section className="rounded-3xl bg-white p-5 shadow-sm">
       <ListHeader title="Utilizadores">
@@ -64,6 +69,13 @@ export default async function UsersPage({
               <>
                 {membership.user.email} ·{" "}
                 {ROLE_LABELS[membership.role.code] ?? membership.role.code}
+                {membership.role.code === "MECANICO"
+                  ? ` · ${
+                      mechanicByUser.has(membership.userId)
+                        ? `ficha ${mechanicByUser.get(membership.userId)}`
+                        : "falta escolher a ficha de mecânico"
+                    }`
+                  : ""}
                 {membership.user.active ? "" : " · inativo"}
               </>
             }

@@ -1,5 +1,4 @@
 import { randomUUID } from "node:crypto";
-import { dateSql, LIST_CAP, searchCondition } from "@/lib/list-search";
 import type { SessionContext } from "@/lib/session-context";
 import { withWorkshopSchema } from "@/lib/workshop-db";
 
@@ -136,38 +135,6 @@ export async function getIdentification(context: SessionContext, id: string) {
     id,
   );
   return rows[0] ?? null;
-}
-
-export async function listRecentIdentifications(
-  context: SessionContext,
-  query?: string,
-) {
-  const db = await withWorkshopSchema(context);
-  const search = searchCondition(query, {
-    contains: [
-      "i.suggested_plate",
-      "i.suggested_plate_normalized",
-      "i.suggested_vin",
-      "i.confirmed_plate",
-      "replace(i.confirmed_plate, '-', '')",
-      "i.confirmed_vin",
-      "i.notes",
-      "i.status",
-      "v.brand",
-      "v.model",
-      dateSql("i.created_at"),
-    ],
-  });
-  return db.query<IdentificationRecord>(
-    `SELECT i.*
-     FROM ${db.table("vehicle_identifications")} i
-     LEFT JOIN ${db.table("vehicles")} v
-       ON v.id = COALESCE(i.confirmed_vehicle_id, i.matched_vehicle_id)
-     WHERE ${search.sql}
-     ORDER BY i.created_at DESC
-     LIMIT ${LIST_CAP}`,
-    ...search.values,
-  );
 }
 
 export async function findCachedIdentification(

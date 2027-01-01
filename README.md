@@ -33,7 +33,7 @@ npm run dev
 
 Abra [http://localhost:3000](http://localhost:3000) e entre com `SEED_ADMIN_EMAIL` e `SEED_ADMIN_PASSWORD`.
 
-Depois de atualizar permissões, volte a executar `npx prisma db seed` para gravar os novos códigos no schema `public`. Os schemas das oficinas são atualizados automaticamente quando a aplicação os usa.
+As permissões de cada papel estão em `src/lib/permissions.ts` e têm efeito assim que a aplicação é atualizada. Um mecânico só vê a página «O meu trabalho», com os veículos que lhe estão atribuídos para o dia; para isso a conta tem de estar ligada à ficha de mecânico, em Utilizadores. Os schemas das oficinas são atualizados automaticamente quando a aplicação os usa.
 
 ## Docker
 
@@ -50,7 +50,7 @@ A identidade, os papéis e o registo de oficinas vivem no schema `public`. Cada 
 
 ## Identificação de veículos
 
-A Fase 7 permite capturar ou carregar uma fotografia, ler a matrícula com OCR local (`tesseract.js`), obter sugestões visuais provisórias e pesquisar a base interna por matrícula ou VIN. O resultado fica em cache durante 24 horas. A consulta externa de dados técnicos só existirá quando houver fornecedor contratado; até lá a aplicação indica claramente que essa consulta está indisponível.
+Em Veículos, o botão «Criar por fotografia» lê a matrícula com OCR local (`tesseract.js`) e abre a ficha já preenchida, ou mostra a ficha existente se a matrícula já estiver na oficina. A aplicação procura primeiro as zonas com ar de matrícula, endireita-as e só depois as lê. O resultado fica em cache durante 24 horas. A consulta externa de dados técnicos só existirá quando houver fornecedor contratado; até lá a aplicação indica claramente que essa consulta está indisponível.
 
 Regras desta fase:
 
@@ -85,7 +85,7 @@ A Fase 9 prepara a ligação a um software externo de faturação. A aplicação
 - uma fatura só fica emitida depois de confirmação externa;
 - sem fornecedor contratado, o pedido fica registado como indisponível.
 
-A API REST está documentada em `/api/v1` e autentica com `Authorization: Bearer <chave>`. As chaves são criadas em Definições, no separador Interconexão & Integrações, e ficam limitadas à oficina. A rota `/integracoes` redireciona para esse separador.
+A API REST está documentada em `/api/v1` e autentica com `Authorization: Bearer <chave>`. As chaves são criadas em Definições, no separador API, e ficam limitadas à oficina. A rota `/integracoes` redireciona para o separador Integrações.
 
 Os webhooks entram em `/api/webhooks/faturacao` com os cabeçalhos `X-Garavio-Workshop` e `X-Garavio-Signature`. A assinatura é o HMAC SHA-256 do corpo, em hexadecimal, com `BILLING_WEBHOOK_SECRET`. Sem esse segredo, os webhooks ficam inativos. Um `event_id` repetido não é processado outra vez.
 

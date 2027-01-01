@@ -6,6 +6,7 @@ import { useState } from "react";
 import { useActionRunner } from "@/components/action-runner";
 import { appointmentStatusLabel, statusTone } from "@/lib/appointments";
 import { addDaysIso, formatIsoDatePt, weekdayLabelPt, type Period } from "@/lib/workshop-time";
+import { AppointmentStatusButtons } from "@/components/appointment-status-buttons";
 import { CapacityBadge } from "@/components/capacity-badge";
 import type { CapacitySnapshot } from "@/lib/capacity";
 import { moveAppointmentAction } from "@/modules/appointments/actions";
@@ -106,10 +107,17 @@ export function AppointmentBoard({
                         <p className="text-xs">{appointmentStatusLabel(item.status)}</p>
                       </Link>
                       {canWrite ? (
+                        <AppointmentStatusButtons
+                          id={item.id}
+                          plate={item.plate}
+                          status={item.status}
+                        />
+                      ) : null}
+                      {canWrite ? (
                         <div className="mt-2 flex flex-wrap gap-1">
                           <button
                             type="button"
-                            className="rounded-lg border border-slate-300 px-2 py-1 text-[11px]"
+                            className="min-h-10 rounded-lg border border-slate-300 px-3 py-1 text-sm lg:min-h-0 lg:px-2 lg:text-[11px]"
                             onClick={() =>
                               void move(
                                 item.id,

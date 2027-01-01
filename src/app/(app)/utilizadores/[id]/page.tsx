@@ -3,6 +3,7 @@ import { UserForm } from "@/components/user-form";
 import { prisma } from "@/lib/db";
 import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 import { requireSessionContext } from "@/lib/session-context";
+import { listMechanics } from "@/modules/mechanics/repo";
 
 export const instant = false;
 
@@ -29,7 +30,9 @@ export default async function EditUserPage({
   return (
     <FormSection title={membership.user.name} backTo="/utilizadores">
       <UserForm
+        mechanics={await listMechanics(context)}
         user={{
+          id: membership.userId,
           membershipId: membership.id,
           name: membership.user.name,
           email: membership.user.email,

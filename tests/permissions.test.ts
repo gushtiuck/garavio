@@ -39,15 +39,25 @@ describe("permissões", () => {
     ).toBe(true);
   });
 
-  it("dá ao mecânico leitura de orçamentos sem aprovação", () => {
+  it("limita o mecânico ao trabalho dele", () => {
+    expect(ROLE_PERMISSIONS.MECANICO).toEqual([
+      PERMISSIONS.MY_WORK,
+      PERMISSIONS.WORK_ORDERS_EXECUTE,
+    ]);
+  });
+
+  it("só dá a página do mecânico ao mecânico", () => {
+    for (const role of ["ADMINISTRADOR", "GESTOR", "RECECIONISTA", "TV"]) {
+      expect(hasPermission(ROLE_PERMISSIONS[role]!, PERMISSIONS.MY_WORK)).toBe(false);
+    }
+  });
+
+  it("reserva a produtividade à gestão", () => {
     expect(
-      hasPermission(ROLE_PERMISSIONS.MECANICO, PERMISSIONS.QUOTES_READ),
+      hasPermission(ROLE_PERMISSIONS.GESTOR, PERMISSIONS.PRODUCTIVITY_READ),
     ).toBe(true);
     expect(
-      hasPermission(ROLE_PERMISSIONS.MECANICO, PERMISSIONS.QUOTES_WRITE),
-    ).toBe(false);
-    expect(
-      hasPermission(ROLE_PERMISSIONS.TV, PERMISSIONS.QUOTES_READ),
+      hasPermission(ROLE_PERMISSIONS.RECECIONISTA, PERMISSIONS.PRODUCTIVITY_READ),
     ).toBe(false);
   });
 
@@ -74,19 +84,13 @@ describe("permissões", () => {
       hasPermission(ROLE_PERMISSIONS.RECECIONISTA, PERMISSIONS.ESTIMATES_READ),
     ).toBe(true);
     expect(
-      hasPermission(ROLE_PERMISSIONS.MECANICO, PERMISSIONS.ESTIMATES_READ),
-    ).toBe(true);
-    expect(
       hasPermission(ROLE_PERMISSIONS.TV, PERMISSIONS.ESTIMATES_READ),
     ).toBe(false);
   });
 
-  it("dá identificação à receção e leitura ao mecânico, sem TV", () => {
+  it("dá identificação à receção, sem TV", () => {
     expect(
       hasPermission(ROLE_PERMISSIONS.RECECIONISTA, PERMISSIONS.IDENTIFICATION_WRITE),
-    ).toBe(true);
-    expect(
-      hasPermission(ROLE_PERMISSIONS.MECANICO, PERMISSIONS.IDENTIFICATION_READ),
     ).toBe(true);
     expect(
       hasPermission(ROLE_PERMISSIONS.MECANICO, PERMISSIONS.IDENTIFICATION_WRITE),

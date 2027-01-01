@@ -3,32 +3,53 @@ import {
   createVehicleAction,
   updateVehicleAction,
 } from "@/modules/vehicles/actions";
+import { confirmCreateVehicleAction } from "@/modules/recognition/actions";
 import type { VehicleRecord } from "@/modules/vehicles/repo";
 
 export function VehicleForm({
   vehicle,
   customers,
+  fromPhoto,
 }: {
   vehicle?: VehicleRecord;
   customers: { id: string; name: string }[];
+  /** Dados lidos de uma fotografia, para criar a ficha já preenchida. */
+  fromPhoto?: {
+    identificationId: string;
+    version: number;
+    plate: string | null;
+    vin: string | null;
+    brand: string | null;
+    color: string | null;
+  };
 }) {
+  const createAction = fromPhoto
+    ? confirmCreateVehicleAction
+    : createVehicleAction;
   return (
     <ActionForm
-      action={vehicle ? updateVehicleAction : createVehicleAction}
+      action={vehicle ? updateVehicleAction : createAction}
       submitLabel={vehicle ? "Guardar veículo" : "Criar veículo"}
       returnTo="/veiculos"
-      record={vehicle}
+      record={vehicle ?? fromPhoto}
     >
       {vehicle ? <input type="hidden" name="id" value={vehicle.id} /> : null}
+      {fromPhoto ? (
+        <input
+          type="hidden"
+          name="identificationId"
+          value={fromPhoto.identificationId}
+        />
+      ) : null}
       <Field
         label="Matrícula"
         name="plate"
-        defaultValue={vehicle?.plate}
+        defaultValue={vehicle?.plate ?? fromPhoto?.plate}
         required
       />
-      <Field label="VIN" name="vin" defaultValue={vehicle?.vin} />
+      <Field label="VIN" name="vin" defaultValue={vehicle?.vin ?? fromPhoto?.vin} />
       <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Marca" name="brand" defaultValue={vehicle?.brand} />
+        <Field label="Marca" name="brand" defaultValue={vehicle?.brand ?? fromPhoto?.brand} />
         <Field label="Modelo" name="model" defaultValue={vehicle?.model} />
         <Field label="Versão" name="version" defaultValue={vehicle?.version} />
         <Field
@@ -72,7 +93,7 @@ export function VehicleForm({
         />
         <Field label="Caixa" name="gearbox" defaultValue={vehicle?.gearbox} />
         <Field label="Carroçaria" name="body" defaultValue={vehicle?.body} />
-        <Field label="Cor" name="color" defaultValue={vehicle?.color} />
+        <Field label="Cor" name="color" defaultValue={vehicle?.color ?? fromPhoto?.color} />
         <Field
           label="Quilometragem"
           name="mileage"

@@ -10,9 +10,12 @@ import { PHOTO_ACCEPT } from "@/lib/photo-upload";
 export function PhotoInput({
   label,
   required = false,
+  submitOnPick = false,
 }: {
   label: string;
   required?: boolean;
+  /** Envia o formulário assim que a fotografia é escolhida. */
+  submitOnPick?: boolean;
 }) {
   const id = useId();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -63,6 +66,7 @@ export function PhotoInput({
           setPhoto(
             file ? { name: file.name, url: URL.createObjectURL(file) } : null,
           );
+          if (file && submitOnPick) event.currentTarget.form?.requestSubmit();
         }}
       />
       <div className="flex flex-wrap items-center gap-2">
@@ -94,7 +98,7 @@ export function PhotoInput({
             {photo.name}
           </figcaption>
         </figure>
-      ) : (
+      ) : submitOnPick ? null : (
         <p className="text-sm text-slate-600">Nenhuma fotografia escolhida.</p>
       )}
     </div>

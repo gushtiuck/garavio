@@ -14,6 +14,7 @@ import {
 function refreshPlanning() {
   revalidatePath("/planeamento");
   revalidatePath("/marcacoes");
+  revalidatePath("/trabalho");
   revalidatePath("/tv");
 }
 

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { BackToList } from "@/components/back-to-list";
+import { FindingList } from "@/components/finding-list";
 import { AppointmentForm } from "@/components/appointment-form";
 import { appointmentStatusLabel } from "@/lib/appointments";
 import { hasPermission, PERMISSIONS } from "@/lib/permissions";
@@ -11,6 +12,7 @@ import {
   listAppointmentServices,
   listVehicleOptions,
 } from "@/modules/appointments/repo";
+import { listFindingsForAppointments } from "@/modules/findings/repo";
 import { listMechanics } from "@/modules/mechanics/repo";
 import { listServices } from "@/modules/catalog/repo";
 import { listClosures } from "@/modules/workshops/closures";
@@ -42,7 +44,7 @@ export default async function AppointmentDetailPage({
     );
   }
 
-  const [servicesOnAppointment, customers, vehicles, mechanics, services, related, closures] =
+  const [servicesOnAppointment, customers, vehicles, mechanics, services, related, closures, findings] =
     await Promise.all([
       listAppointmentServices(context, appointment.id),
       listCustomerOptions(context),
@@ -51,6 +53,7 @@ export default async function AppointmentDetailPage({
       listServices(context),
       listWorkSchedulesForAppointment(context, appointment.id),
       listClosures(context.workshopId),
+      listFindingsForAppointments(context, [appointment.id]),
     ]);
   const canWrite = hasPermission(
     context.permissions,
@@ -59,6 +62,16 @@ export default async function AppointmentDetailPage({
 
   return (
     <div className="space-y-4">
+      {findings.length > 0 ? (
+        <section className="rounded-3xl bg-amber-50 p-5 shadow-sm">
+          <h3 className="text-lg font-semibold">Notas do mecânico</h3>
+          <FindingList
+            findings={findings}
+            canWrite={canWrite}
+            timeZone={context.timezone}
+          />
+        </section>
+      ) : null}
       <section className="rounded-3xl bg-white p-5 shadow-sm">
         <div className="flex items-start justify-between gap-3">
           <h2 className="text-xl font-semibold">Marcação</h2>

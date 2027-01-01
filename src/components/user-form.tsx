@@ -1,11 +1,24 @@
 import { ActionForm, Check, Field } from "@/components/action-form";
+import { UserRoleFields } from "@/components/user-role-fields";
+import { foldText } from "@/lib/list-search";
 import { ROLE_LABELS } from "@/lib/permissions";
 import { createUserAction, updateUserAction } from "@/modules/identity/actions";
 
+type MechanicOption = {
+  id: string;
+  name: string;
+  email: string | null;
+  user_id: string | null;
+  active: boolean;
+};
+
 export function UserForm({
   user,
+  mechanics,
 }: {
+  mechanics: MechanicOption[];
   user?: {
+    id: string;
     membershipId: string;
     name: string;
     email: string;
@@ -14,6 +27,16 @@ export function UserForm({
     isSelf: boolean;
   };
 }) {
+  const available = mechanics.filter((item) =>
+    item.user_id ? item.user_id === user?.id : item.active,
+  );
+  // Sem ligação ainda, sugere a ficha com o mesmo email ou o mesmo nome.
+  const suggested = user
+    ? (available.find((item) => item.user_id === user.id) ??
+      available.find((item) => item.email?.toLowerCase() === user.email) ??
+      available.find((item) => foldText(item.name) === foldText(user.name)))
+    : undefined;
+
   return (
     <ActionForm
       action={user ? updateUserAction : createUserAction}
@@ -60,20 +83,11 @@ export function UserForm({
         </>
       ) : (
         <>
-          <label className="block text-sm font-medium text-slate-700">
-            Papel
-            <select
-              name="roleCode"
-              defaultValue={user?.roleCode ?? "RECECIONISTA"}
-              className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5"
-            >
-              {Object.entries(ROLE_LABELS).map(([code, label]) => (
-                <option key={code} value={code}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </label>
+          <UserRoleFields
+            roleCode={user?.roleCode ?? "RECECIONISTA"}
+            mechanicId={suggested?.id ?? ""}
+            mechanics={available.map(({ id, name }) => ({ id, name }))}
+          />
           {user ? (
             <Check label="Ativo" name="active" defaultChecked={user.active} />
           ) : null}

@@ -18,7 +18,7 @@ export default async function ProductivityPage({
   searchParams: Promise<{ periodo?: string; data?: string }>;
 }) {
   const context = await requireSessionContext();
-  if (!hasPermission(context.permissions, PERMISSIONS.DASHBOARD_READ)) {
+  if (!hasPermission(context.permissions, PERMISSIONS.PRODUCTIVITY_READ)) {
     return (
       <p className="rounded-2xl bg-white p-5 text-sm text-slate-600 shadow-sm">
         Não tem permissão para consultar a produtividade.

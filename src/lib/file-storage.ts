@@ -12,6 +12,7 @@ export function filesRoot() {
 export function extensionForMime(mimeType: string) {
   if (mimeType === "image/png") return "png";
   if (mimeType === "image/webp") return "webp";
+  if (mimeType === "application/pdf") return "pdf";
   return "jpg";
 }
 
@@ -77,6 +78,23 @@ export async function saveIdentificationPhoto(input: {
   ].join("/");
   await writeStorageFile(storageKey, input.bytes);
   return { photoId, storageKey };
+}
+
+/** Original de uma captura inteligente. Quem chama já validou o tamanho e o conteúdo. */
+export async function saveCaptureFile(input: {
+  schemaName: string;
+  captureId: string;
+  mimeType: string;
+  bytes: Buffer;
+}) {
+  const storageKey = [
+    input.schemaName,
+    "captures",
+    input.captureId,
+    `${randomUUID()}.${extensionForMime(input.mimeType)}`,
+  ].join("/");
+  await writeStorageFile(storageKey, input.bytes);
+  return storageKey;
 }
 
 export async function readWorkshopPhoto(storageKey: string) {

@@ -60,6 +60,22 @@ export async function findMechanicByUserId(context: SessionContext, userId: stri
   return rows[0] ?? null;
 }
 
+/** Liga a conta a uma ficha e desliga-a de qualquer outra; null só desliga. */
+export async function linkMechanicToUser(
+  context: SessionContext,
+  userId: string,
+  mechanicId: string | null,
+) {
+  const db = await withWorkshopSchema(context);
+  await db.execute(
+    `UPDATE ${db.table("mechanics")}
+     SET user_id = CASE WHEN id = $2::uuid THEN $1::uuid END, updated_at = now()
+     WHERE user_id = $1::uuid OR id = $2::uuid`,
+    userId,
+    mechanicId,
+  );
+}
+
 export async function insertMechanic(
   context: SessionContext,
   input: {

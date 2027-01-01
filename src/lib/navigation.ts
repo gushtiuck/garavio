@@ -2,12 +2,12 @@ import { hasPermission, PERMISSIONS, type PermissionCode } from "@/lib/permissio
 
 export type NavIconName =
   | "dashboard"
+  | "myWork"
   | "productivity"
   | "reception"
   | "appointments"
   | "workOrders"
   | "planning"
-  | "identification"
   | "customers"
   | "vehicles"
   | "communications"
@@ -41,7 +41,21 @@ export type NavGroup = {
   items: NavItem[];
 };
 
+/** Primeira página de cada papel, depois de entrar. */
+export function homePath(permissions: readonly string[]) {
+  if (hasPermission(permissions, PERMISSIONS.DASHBOARD_READ)) return "/painel";
+  if (hasPermission(permissions, PERMISSIONS.MY_WORK)) return "/trabalho";
+  if (hasPermission(permissions, PERMISSIONS.TV_READ)) return "/tv";
+  return "/mais";
+}
+
 export const NAV_DIRECT_ITEMS: NavItem[] = [
+  {
+    href: "/trabalho",
+    label: "O meu trabalho",
+    icon: "myWork",
+    permission: PERMISSIONS.MY_WORK,
+  },
   {
     href: "/painel",
     label: "Painel",
@@ -52,7 +66,7 @@ export const NAV_DIRECT_ITEMS: NavItem[] = [
     href: "/produtividade",
     label: "Produtividade",
     icon: "productivity",
-    permission: PERMISSIONS.DASHBOARD_READ,
+    permission: PERMISSIONS.PRODUCTIVITY_READ,
   },
 ];
 
@@ -85,12 +99,6 @@ export const NAV_GROUPS: NavGroup[] = [
         label: "Planeamento",
         icon: "planning",
         permission: PERMISSIONS.PLANNING_READ,
-      },
-      {
-        href: "/identificacao",
-        label: "Identificação",
-        icon: "identification",
-        permission: PERMISSIONS.IDENTIFICATION_READ,
       },
     ],
   },

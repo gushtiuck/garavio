@@ -35,10 +35,6 @@ function optionalInt(value: string | null) {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
-function confirmedFlag(formData: FormData) {
-  return formData.get("confirmed") === "on" || formData.get("confirmed") === "true";
-}
-
 export async function reviseIdentificationAction(formData: FormData) {
   const context = await requirePermission(PERMISSIONS.IDENTIFICATION_WRITE);
   const id = String(formData.get("id") ?? "");
@@ -69,45 +65,33 @@ export async function reviseIdentificationAction(formData: FormData) {
     entity: "vehicle_identification",
     entityId: id,
   });
-  revalidatePath(`/identificacao/${id}`);
-  revalidatePath("/identificacao");
-  redirect(`/identificacao/${id}`);
+  revalidatePath(`/veiculos/fotografia/${id}`);
+  return { message: "Matrícula corrigida." };
 }
 
 export async function confirmExistingVehicleAction(formData: FormData) {
   const context = await requirePermission(PERMISSIONS.IDENTIFICATION_READ);
-  if (!confirmedFlag(formData)) {
-    return { error: "Confirme os dados antes de continuar." };
-  }
-
   const id = String(formData.get("id") ?? "");
   const identification = await getIdentification(context, id);
   if (!identification) {
     return { error: "Identificação não encontrada." };
   }
 
-  const plateRaw = String(formData.get("plate") ?? identification.suggested_plate ?? "");
-  if (!isValidPortuguesePlate(plateRaw)) {
-    return { error: "Matrícula portuguesa inválida." };
-  }
-
-  const vehicle =
-    (identification.matched_vehicle_id
-      ? await getVehicle(context, identification.matched_vehicle_id)
-      : null) ?? (await findVehicleByPlate(context, normalizePlate(plateRaw)));
-
+  const vehicle = identification.matched_vehicle_id
+    ? await getVehicle(context, identification.matched_vehicle_id)
+    : null;
   if (!vehicle) {
-    return { error: "Não há veículo interno para confirmar. Crie a ficha após confirmação." };
+    return { error: "A ficha deste veículo já não existe." };
   }
 
   const visual = parseVisualSuggestions(identification.visual_json);
   await markIdentificationConfirmed(context, {
     id,
-    plate: formatPlate(plateRaw),
+    plate: vehicle.plate,
     vin: vehicle.vin,
     vehicleId: vehicle.id,
     fieldOriginsJson: JSON.stringify({
-      plate: { value: formatPlate(plateRaw), source: "introducao_manual", provisional: false },
+      plate: { value: vehicle.plate, source: "ficha_interna", provisional: false },
       vehicle: { value: vehicle.id, source: "ficha_interna", provisional: false },
       color: visual?.color
         ? { value: visual.color.value, source: visual.color.source, provisional: true }
@@ -129,7 +113,6 @@ export async function confirmExistingVehicleAction(formData: FormData) {
     entityId: id,
     metadata: { vehicleId: vehicle.id },
   });
-  revalidatePath("/identificacao");
   revalidatePath(`/veiculos/${vehicle.id}`);
   redirect(`/veiculos/${vehicle.id}`);
 }
@@ -137,14 +120,15 @@ export async function confirmExistingVehicleAction(formData: FormData) {
 export async function confirmCreateVehicleAction(formData: FormData) {
   const context = await requirePermission(PERMISSIONS.IDENTIFICATION_WRITE);
   await requirePermission(PERMISSIONS.VEHICLES_WRITE);
-  if (!confirmedFlag(formData)) {
-    return { error: "Confirme os dados antes de criar o veículo." };
-  }
 
-  const id = String(formData.get("id") ?? "");
+  const id = String(formData.get("identificationId") ?? "");
   const identification = await getIdentification(context, id);
   if (!identification) {
     return { error: "Identificação não encontrada." };
+  }
+
+  if (identification.status === "confirmada") {
+    return { error: "Esta fotografia já foi usada para criar uma ficha." };
   }
 
   const plateRaw = String(formData.get("plate") ?? "");
@@ -205,7 +189,10 @@ export async function confirmCreateVehicleAction(formData: FormData) {
 
   const duplicatePlate = await findVehicleByPlate(context, input.plateNormalized);
   if (duplicatePlate) {
-    return { error: "Já existe um veículo com esta matrícula. Confirme a ficha existente." };
+    // A página passa a mostrar a ficha que já existe, para lá guardar a fotografia.
+    await reviseIdentificationQuery(context, id, { plate: input.plate });
+    revalidatePath(`/veiculos/fotografia/${id}`);
+    return { error: "Já existe um veículo com esta matrícula." };
   }
   if (input.vin) {
     const duplicateVin = await findVehicleByVin(context, input.vin);
@@ -276,6 +263,5 @@ export async function confirmCreateVehicleAction(formData: FormData) {
     metadata: { identificationId: id },
   });
   revalidatePath("/veiculos");
-  revalidatePath("/identificacao");
-  redirect(`/veiculos/${vehicleId}`);
+  return { ok: true };
 }

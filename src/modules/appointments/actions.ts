@@ -19,11 +19,15 @@ import {
   listAppointmentServices,
   moveAppointment,
   updateAppointment,
-  updateAppointmentStatus,
 } from "@/modules/appointments/repo";
+import {
+  applyAppointmentStatus,
+  refreshBoards,
+} from "@/modules/appointments/status";
 import {
   cancelWorkSchedulesForAppointment,
   insertWorkSchedule,
+  reassignPlannedWork,
 } from "@/modules/planning/repo";
 import { notifyOperationalEvent } from "@/modules/communications/service";
 import { checkWorkPeriod, outOfHoursReason } from "@/modules/planning/capacity";
@@ -119,13 +123,6 @@ async function assertRelations(
     }
   }
   return null;
-}
-
-function refreshBoards() {
-  revalidatePath("/marcacoes");
-  revalidatePath("/planeamento");
-  revalidatePath("/painel");
-  revalidatePath("/tv");
 }
 
 export async function createAppointmentAction(formData: FormData) {
@@ -270,6 +267,9 @@ export async function updateAppointmentAction(formData: FormData) {
   }
 
   await updateAppointment(context, id, { ...input, estimatedMinutes, services });
+  if (input.preferredMechanicId !== previous.preferred_mechanic_id) {
+    await reassignPlannedWork(context, id, input.preferredMechanicId);
+  }
   if (input.status === "cancelada") {
     await cancelWorkSchedulesForAppointment(context, id);
   }
@@ -375,55 +375,6 @@ export async function changeAppointmentStatusAction(formData: FormData) {
     return { error: "Marcação não encontrada." };
   }
 
-  await updateAppointmentStatus(context, id, status);
-  if (status === "cancelada") {
-    await cancelWorkSchedulesForAppointment(context, id);
-  }
-  const appointmentDate = String(previous.appointment_date).slice(0, 10);
-  if (status === "confirmada" && previous.status !== "confirmada") {
-    await notifyOperationalEvent(context, {
-      eventKey: "marcacao_confirmada",
-      customerId: previous.customer_id,
-      vehicleId: previous.vehicle_id,
-      entityType: "appointment",
-      entityId: id,
-      appointmentDate,
-      period: previous.period,
-    });
-  }
-  if (status === "concluida" && previous.status !== "concluida") {
-    await notifyOperationalEvent(context, {
-      eventKey: "veiculo_pronto",
-      customerId: previous.customer_id,
-      vehicleId: previous.vehicle_id,
-      entityType: "appointment",
-      entityId: id,
-      appointmentDate,
-      period: previous.period,
-    });
-  }
-  if (status === "entregue" && previous.status !== "entregue") {
-    await notifyOperationalEvent(context, {
-      eventKey: "veiculo_entregue",
-      customerId: previous.customer_id,
-      vehicleId: previous.vehicle_id,
-      entityType: "appointment",
-      entityId: id,
-      appointmentDate,
-      period: previous.period,
-    });
-  }
-  await writeAuditLog({
-    tenantId: context.tenantId,
-    workshopId: context.workshopId,
-    userId: context.userId,
-    action: "appointment.status",
-    entity: "appointment",
-    entityId: id,
-    metadata: { status },
-  });
-  publishWorkshopChange(context.workshopId);
-  refreshBoards();
-  revalidatePath(`/marcacoes/${id}`);
+  await applyAppointmentStatus(context, previous, status);
   return { ok: true };
 }

@@ -1,3 +1,4 @@
+import { Camera } from "lucide-react";
 import Link from "next/link";
 import { ListFilter } from "@/components/list-filter";
 import {
@@ -8,7 +9,11 @@ import {
   RecordRow,
 } from "@/components/list-page";
 import { LIST_CAP } from "@/lib/list-search";
-import { hasPermission, PERMISSIONS } from "@/lib/permissions";
+import {
+  canCreateVehicleFromPhoto,
+  hasPermission,
+  PERMISSIONS,
+} from "@/lib/permissions";
 import { requireSessionContext } from "@/lib/session-context";
 import { listVehicles } from "@/modules/vehicles/repo";
 
@@ -31,12 +36,13 @@ export default async function VehiclesPage({
   return (
     <section className="rounded-3xl bg-white p-5 shadow-sm">
       <ListHeader title="Veículos">
-        {hasPermission(context.permissions, PERMISSIONS.IDENTIFICATION_WRITE) ? (
+        {canCreateVehicleFromPhoto(context.permissions) ? (
           <Link
-            href="/identificacao/nova"
-            className="rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700"
+            href="/veiculos/fotografia"
+            className="inline-flex items-center gap-2 rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700"
           >
-            Identificar
+            <Camera className="size-4" aria-hidden />
+            Criar por fotografia
           </Link>
         ) : null}
         {canWrite ? <NewLink href="/veiculos/novo" label="Novo veículo" /> : null}

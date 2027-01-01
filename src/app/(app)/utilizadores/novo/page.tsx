@@ -2,6 +2,7 @@ import { FormSection, NoAccess } from "@/components/list-page";
 import { UserForm } from "@/components/user-form";
 import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 import { requireSessionContext } from "@/lib/session-context";
+import { listMechanics } from "@/modules/mechanics/repo";
 
 export const instant = false;
 
@@ -13,7 +14,7 @@ export default async function NewUserPage() {
 
   return (
     <FormSection title="Novo utilizador" backTo="/utilizadores">
-      <UserForm />
+      <UserForm mechanics={await listMechanics(context)} />
     </FormSection>
   );
 }

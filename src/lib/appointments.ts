@@ -26,6 +26,30 @@ export const PRIORITIES = [
 export type AppointmentStatus = (typeof APPOINTMENT_STATUSES)[number]["value"];
 export type PlanningStatus = (typeof PLANNING_STATUSES)[number]["value"];
 
+/** Passos seguintes de cada estado, para os botões rápidos. */
+export const NEXT_STATUSES: Record<AppointmentStatus, AppointmentStatus[]> = {
+  pendente: ["confirmada", "veiculo_recebido"],
+  confirmada: ["veiculo_recebido"],
+  veiculo_recebido: ["em_execucao"],
+  em_execucao: ["aguarda_pecas", "concluida"],
+  aguarda_pecas: ["em_execucao", "concluida"],
+  concluida: ["entregue"],
+  entregue: [],
+  cancelada: [],
+};
+
+/** Estados que o próprio mecânico pode marcar. Receber e entregar é da receção. */
+export const MECHANIC_STATUSES: Record<AppointmentStatus, AppointmentStatus[]> = {
+  pendente: ["em_execucao"],
+  confirmada: ["em_execucao"],
+  veiculo_recebido: ["em_execucao"],
+  em_execucao: ["aguarda_pecas", "concluida"],
+  aguarda_pecas: ["em_execucao", "concluida"],
+  concluida: ["em_execucao"],
+  entregue: [],
+  cancelada: [],
+};
+
 const TERMINAL_STATUSES = new Set(["concluida", "entregue", "cancelada"]);
 
 export function appointmentStatusLabel(status: string) {

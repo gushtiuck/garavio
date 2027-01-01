@@ -19,14 +19,6 @@ export const FIELD_SOURCES = [
 
 export type FieldSource = (typeof FIELD_SOURCES)[number];
 
-export const FIELD_SOURCE_LABELS: Record<FieldSource, string> = {
-  ocr: "OCR",
-  ia_visual: "IA visual",
-  api_externa: "API externa",
-  introducao_manual: "Introdução manual",
-  ficha_interna: "Ficha interna",
-};
-
 export type PlateCandidate = {
   plate: string;
   normalized: string;
@@ -192,11 +184,6 @@ export function extractVinCandidates(text: string) {
     }
   }
   return [...matches];
-}
-
-export function fieldSourceLabel(source: string | null | undefined) {
-  if (!source) return "Origem desconhecida";
-  return FIELD_SOURCE_LABELS[source as FieldSource] ?? source;
 }
 
 export function identificationPhotoRetentionUntil(

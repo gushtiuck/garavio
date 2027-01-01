@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { SimpleBars } from "@/components/simple-bars";
 import {
   DASHBOARD_PERIODS,
@@ -8,6 +9,7 @@ import {
   isDashboardPeriod,
   varianceMinutes,
 } from "@/lib/dashboard";
+import { homePath } from "@/lib/navigation";
 import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 import { requireSessionContext } from "@/lib/session-context";
 import { formatIsoDatePt, todayInTimeZone } from "@/lib/workshop-time";
@@ -34,11 +36,7 @@ export default async function DashboardPage({
 }) {
   const context = await requireSessionContext();
   if (!hasPermission(context.permissions, PERMISSIONS.DASHBOARD_READ)) {
-    return (
-      <p className="rounded-2xl bg-white p-5 text-sm text-slate-600 shadow-sm">
-        Não tem permissão para consultar o painel.
-      </p>
-    );
+    redirect(homePath(context.permissions));
   }
 
   const params = await searchParams;
@@ -205,13 +203,15 @@ export default async function DashboardPage({
         </div>
       </section>
 
-      <p className="text-sm text-slate-600">
-        A análise por mecânico e serviço está em{" "}
-        <Link href="/produtividade" className="font-medium underline">
-          Produtividade
-        </Link>
-        .
-      </p>
+      {hasPermission(context.permissions, PERMISSIONS.PRODUCTIVITY_READ) ? (
+        <p className="text-sm text-slate-600">
+          A análise por mecânico e serviço está em{" "}
+          <Link href="/produtividade" className="font-medium underline">
+            Produtividade
+          </Link>
+          .
+        </p>
+      ) : null}
     </div>
   );
 }

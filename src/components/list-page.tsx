@@ -87,11 +87,14 @@ export function RecordRow({
   title,
   detail,
   action = "Editar",
+  children,
 }: {
   href?: string | null;
   title: React.ReactNode;
   detail?: React.ReactNode;
   action?: string;
+  /** Ações rápidas, por baixo da ligação. */
+  children?: React.ReactNode;
 }) {
   const content = (
     <div className="min-w-0">
@@ -114,6 +117,7 @@ export function RecordRow({
       ) : (
         <div className="py-3">{content}</div>
       )}
+      {children ? <div className="pb-3">{children}</div> : null}
     </li>
   );
 }

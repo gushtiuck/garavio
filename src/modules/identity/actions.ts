@@ -9,7 +9,16 @@ import { writeAuditLog } from "@/lib/audit";
 import { prisma } from "@/lib/db";
 import { hashPassword } from "@/lib/password";
 import { PERMISSIONS } from "@/lib/permissions";
-import { requirePermission, requireSessionContext } from "@/lib/session-context";
+import {
+  requirePermission,
+  requireSessionContext,
+  type SessionContext,
+} from "@/lib/session-context";
+import {
+  getMechanic,
+  insertMechanic,
+  linkMechanicToUser,
+} from "@/modules/mechanics/repo";
 
 const loginSchema = z.object({
   email: z.string().trim().email("Indique um email válido."),
@@ -68,7 +77,7 @@ export async function loginAction(
     throw error;
   }
   // O Auth.js redireciona para o AUTH_URL; assim fica no endereço que foi aberto.
-  redirect("/painel");
+  redirect("/");
 }
 
 export async function logoutAction() {
@@ -85,6 +94,46 @@ export async function logoutAction() {
   }
   await signOut({ redirect: false });
   redirect("/entrar");
+}
+
+/** Um mecânico precisa de uma ficha: é por ela que se sabe o trabalho dele. */
+async function checkMechanicChoice(
+  context: SessionContext,
+  roleCode: string,
+  choice: string,
+  userId: string | null,
+) {
+  if (roleCode !== "MECANICO" || choice === "nova") return null;
+  const mechanic = /^[0-9a-f-]{36}$/i.test(choice)
+    ? await getMechanic(context, choice)
+    : null;
+  if (!mechanic) return "Escolha a ficha de mecânico deste utilizador.";
+  if (mechanic.user_id && mechanic.user_id !== userId) {
+    return "Esta ficha de mecânico já está ligada a outro utilizador.";
+  }
+  return null;
+}
+
+async function saveMechanicChoice(
+  context: SessionContext,
+  user: { id: string; name: string; email: string; roleCode: string },
+  choice: string,
+) {
+  let mechanicId: string | null = null;
+  if (user.roleCode === "MECANICO") {
+    mechanicId =
+      choice === "nova"
+        ? await insertMechanic(context, {
+            name: user.name,
+            email: user.email,
+            phone: null,
+            notes: null,
+            userId: null,
+          })
+        : choice;
+  }
+  await linkMechanicToUser(context, user.id, mechanicId);
+  revalidatePath("/mecanicos");
 }
 
 export async function createUserAction(formData: FormData) {
@@ -113,6 +162,17 @@ export async function createUserAction(formData: FormData) {
     return { error: "Papel inválido." };
   }
 
+  const mechanicChoice = String(formData.get("mechanicId") ?? "");
+  const mechanicError = await checkMechanicChoice(
+    context,
+    parsed.data.roleCode,
+    mechanicChoice,
+    null,
+  );
+  if (mechanicError) {
+    return { error: mechanicError };
+  }
+
   const user = await prisma.user.create({
     data: {
       email,
@@ -127,6 +187,12 @@ export async function createUserAction(formData: FormData) {
       },
     },
   });
+
+  await saveMechanicChoice(
+    context,
+    { id: user.id, name: user.name, email, roleCode: role.code },
+    mechanicChoice,
+  );
 
   await writeAuditLog({
     tenantId: context.tenantId,
@@ -204,6 +270,17 @@ export async function updateUserAction(formData: FormData) {
     return { error: "Papel inválido." };
   }
 
+  const mechanicChoice = String(formData.get("mechanicId") ?? "");
+  const mechanicError = await checkMechanicChoice(
+    context,
+    parsed.data.roleCode,
+    mechanicChoice,
+    user.id,
+  );
+  if (mechanicError) {
+    return { error: mechanicError };
+  }
+
   await prisma.$transaction([
     prisma.membership.update({
       where: { id: membership.id },
@@ -223,6 +300,12 @@ export async function updateUserAction(formData: FormData) {
       },
     }),
   ]);
+
+  await saveMechanicChoice(
+    context,
+    { id: user.id, name: parsed.data.name, email, roleCode: role.code },
+    mechanicChoice,
+  );
 
   await writeAuditLog({
     tenantId: context.tenantId,

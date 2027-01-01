@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { AppointmentBoard } from "@/components/appointment-board";
+import { AppointmentStatusButtons } from "@/components/appointment-status-buttons";
 import { AppointmentLegend, CapacityLegend } from "@/components/color-legend";
+import { FindingList } from "@/components/finding-list";
 import { ListFilter } from "@/components/list-filter";
 import { RecordList, RecordRow } from "@/components/list-page";
 import { RealtimeRefresh } from "@/components/realtime-refresh";
@@ -19,6 +21,7 @@ import {
   listAppointmentsBetween,
   searchAppointments,
 } from "@/modules/appointments/repo";
+import { listOpenFindings } from "@/modules/findings/repo";
 import { capacityForRange } from "@/modules/planning/capacity";
 
 export const instant = false;
@@ -55,9 +58,24 @@ export default async function AppointmentsPage({
     PERMISSIONS.APPOINTMENTS_WRITE,
   );
 
+  const findings = await listOpenFindings(context);
+
   return (
     <div className="space-y-4">
       <RealtimeRefresh workshopId={context.workshopId} />
+      {findings.length > 0 ? (
+        <section className="rounded-3xl bg-amber-50 p-5 shadow-sm">
+          <h2 className="text-lg font-semibold">
+            Notas dos mecânicos por tratar ({findings.length})
+          </h2>
+          <FindingList
+            findings={findings}
+            canWrite={canWrite}
+            timeZone={context.timezone}
+            showVehicle
+          />
+        </section>
+      ) : null}
       <section className="rounded-3xl bg-white p-5 shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0 grow basis-80">
@@ -125,7 +143,15 @@ export default async function AppointmentsPage({
                 ]
                   .filter(Boolean)
                   .join(" · ")}
-              />
+              >
+                {canWrite && item.status !== "cancelada" ? (
+                  <AppointmentStatusButtons
+                    id={item.id}
+                    plate={item.plate}
+                    status={item.status}
+                  />
+                ) : null}
+              </RecordRow>
             ))}
           </RecordList>
         )}

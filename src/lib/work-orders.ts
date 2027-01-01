@@ -43,7 +43,11 @@ export function workOrderServiceStatusLabel(status: string) {
   );
 }
 
+/** Anexo criado pela Captura Inteligente; não se escolhe à mão. */
+export const DOCUMENT_KIND = "documento";
+
 export function photoKindLabel(kind: string) {
+  if (kind === DOCUMENT_KIND) return "Documento importado";
   return PHOTO_KINDS.find((item) => item.value === kind)?.label ?? kind;
 }
 

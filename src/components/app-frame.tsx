@@ -17,7 +17,6 @@ import {
   Calculator,
   CalendarClock,
   CalendarDays,
-  Camera,
   Car,
   ChartColumn,
   ChevronDown,
@@ -47,6 +46,7 @@ import {
   filterNavGroups,
   filterNavItems,
   groupIdForPath,
+  homePath,
   isNavActive,
   NAV_DIRECT_ITEMS,
   NAV_GROUPS,
@@ -61,12 +61,12 @@ const GROUPS_KEY = "garavio.sidebar.groups";
 
 const ICONS: Record<NavIconName, LucideIcon> = {
   dashboard: LayoutDashboard,
+  myWork: Wrench,
   productivity: ChartColumn,
   reception: ClipboardCheck,
   appointments: CalendarDays,
   workOrders: ClipboardList,
   planning: CalendarClock,
-  identification: Camera,
   customers: Users,
   vehicles: Car,
   communications: MessageSquare,
@@ -270,6 +270,7 @@ export function AppFrame({
         >
           <SidebarBody
             collapsed={desktopCollapsed}
+            homeHref={homePath(permissions)}
             directItems={directItems}
             groups={groups}
             pathname={pathname}
@@ -350,6 +351,7 @@ export function AppFrame({
             </div>
             <SidebarBody
               collapsed={false}
+              homeHref={homePath(permissions)}
               directItems={directItems}
               groups={groups}
               pathname={pathname}
@@ -371,6 +373,7 @@ export function AppFrame({
 
 function SidebarBody({
   collapsed,
+  homeHref,
   directItems,
   groups,
   pathname,
@@ -384,6 +387,7 @@ function SidebarBody({
   onNavigate,
 }: {
   collapsed: boolean;
+  homeHref: string;
   directItems: NavItem[];
   groups: NavGroup[];
   pathname: string;
@@ -407,7 +411,7 @@ function SidebarBody({
           collapsed ? "h-16 px-2" : "px-3 py-4"
         }`}
       >
-        <Link href="/painel" onClick={onNavigate} className="flex items-center justify-center">
+        <Link href={homeHref} onClick={onNavigate} className="flex items-center justify-center">
           {collapsed ? (
             <BrandLogo variant="symbol" className="h-9 w-9 object-contain" priority />
           ) : (

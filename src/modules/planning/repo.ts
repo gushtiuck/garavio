@@ -260,6 +260,22 @@ export async function updateWorkSchedule(
   );
 }
 
+/** Ao trocar o mecânico da marcação, o trabalho por começar passa para o novo. */
+export async function reassignPlannedWork(
+  context: SessionContext,
+  appointmentId: string,
+  mechanicId: string | null,
+) {
+  const db = await withWorkshopSchema(context);
+  await db.execute(
+    `UPDATE ${db.table("work_schedules")}
+     SET mechanic_id = $2, updated_at = now()
+     WHERE appointment_id = $1 AND status = 'planeado'`,
+    appointmentId,
+    mechanicId,
+  );
+}
+
 export async function cancelWorkSchedulesForAppointment(
   context: SessionContext,
   appointmentId: string,

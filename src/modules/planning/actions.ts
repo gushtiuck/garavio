@@ -34,6 +34,7 @@ const scheduleSchema = z.object({
 function refreshPlanning() {
   revalidatePath("/planeamento");
   revalidatePath("/marcacoes");
+  revalidatePath("/trabalho");
   revalidatePath("/tv");
 }
 

@@ -1,4 +1,4 @@
-export const WORKSHOP_SCHEMA_VERSION = "15";
+export const WORKSHOP_SCHEMA_VERSION = "17";
 
 export const WORKSHOP_TABLES = [
   "customers",
@@ -35,6 +35,8 @@ export const WORKSHOP_TABLES = [
   "billing_webhook_events",
   "integration_errors",
   "planning_suggestions",
+  "smart_captures",
+  "mechanic_findings",
 ] as const;
 
 export function workshopOperationalStatements(schemaName: string) {
@@ -635,5 +637,47 @@ export function workshopOperationalStatements(schemaName: string) {
       ON ${s}.planning_suggestions (fingerprint)`,
     `CREATE INDEX IF NOT EXISTS planning_suggestions_status_idx
       ON ${s}.planning_suggestions (status, created_at DESC)`,
+    `CREATE TABLE IF NOT EXISTS ${s}.smart_captures (
+      id uuid PRIMARY KEY,
+      created_by uuid,
+      origin text NOT NULL,
+      status text NOT NULL DEFAULT 'a_processar',
+      content_hash text NOT NULL,
+      storage_key text,
+      mime_type text NOT NULL,
+      document_type text NOT NULL DEFAULT 'desconhecido',
+      provider text,
+      notice text,
+      extraction_json text,
+      customer_id uuid REFERENCES ${s}.customers(id) ON DELETE SET NULL,
+      vehicle_id uuid REFERENCES ${s}.vehicles(id) ON DELETE SET NULL,
+      work_order_id uuid REFERENCES ${s}.work_orders(id) ON DELETE SET NULL,
+      confirmed_by uuid,
+      confirmed_at timestamptz,
+      retention_until timestamptz,
+      purged_at timestamptz,
+      created_at timestamptz NOT NULL DEFAULT now(),
+      updated_at timestamptz NOT NULL DEFAULT now()
+    )`,
+    `CREATE INDEX IF NOT EXISTS smart_captures_created_idx
+      ON ${s}.smart_captures (created_at DESC)`,
+    `CREATE INDEX IF NOT EXISTS smart_captures_hash_idx
+      ON ${s}.smart_captures (content_hash)`,
+    `CREATE INDEX IF NOT EXISTS smart_captures_customer_idx
+      ON ${s}.smart_captures (customer_id)`,
+    `CREATE TABLE IF NOT EXISTS ${s}.mechanic_findings (
+      id uuid PRIMARY KEY,
+      appointment_id uuid NOT NULL REFERENCES ${s}.appointments(id) ON DELETE CASCADE,
+      mechanic_id uuid REFERENCES ${s}.mechanics(id) ON DELETE SET NULL,
+      created_by uuid,
+      description text NOT NULL,
+      resolved_at timestamptz,
+      resolved_by uuid,
+      created_at timestamptz NOT NULL DEFAULT now()
+    )`,
+    `CREATE INDEX IF NOT EXISTS mechanic_findings_appointment_idx
+      ON ${s}.mechanic_findings (appointment_id)`,
+    `CREATE INDEX IF NOT EXISTS mechanic_findings_open_idx
+      ON ${s}.mechanic_findings (created_at) WHERE resolved_at IS NULL`,
   ];
 }

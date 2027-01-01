@@ -103,10 +103,10 @@ export default async function CommunicationsPage({
         </ul>
         <p className="mt-3 text-sm text-slate-600">
           <Link
-            href="/definicoes?tab=interconexao#whatsapp"
+            href="/definicoes?tab=whatsapp"
             className="font-medium underline"
           >
-            Configurar canais em Definições
+            Configurar o WhatsApp em Definições
           </Link>
         </p>
       </section>

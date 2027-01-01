@@ -16,7 +16,7 @@ export type ActionResult = {
 export type FormAction = (formData: FormData) => Promise<ActionResult>;
 
 /** Uma falha no pedido aparece no formulário, sem deitar abaixo a página. */
-async function runAction(action: FormAction, formData: FormData) {
+export async function runAction(action: FormAction, formData: FormData) {
   try {
     return await action(formData);
   } catch (error) {

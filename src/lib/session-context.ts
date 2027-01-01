@@ -2,7 +2,11 @@ import { cookies } from "next/headers";
 import { io } from "next/cache";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/db";
-import { hasPermission, type PermissionCode } from "@/lib/permissions";
+import {
+  hasPermission,
+  ROLE_PERMISSIONS,
+  type PermissionCode,
+} from "@/lib/permissions";
 
 export const WORKSHOP_COOKIE = "garavio_workshop";
 
@@ -66,11 +70,7 @@ export async function getSessionContext(): Promise<SessionContext | null> {
         include: {
           tenant: true,
           workshop: true,
-          role: {
-            include: {
-              permissions: { include: { permission: true } },
-            },
-          },
+          role: true,
         },
       },
     },
@@ -121,7 +121,7 @@ export async function getSessionContext(): Promise<SessionContext | null> {
     schemaName: workshop.schemaName,
     timezone: workshop.timezone,
     roleCode: membership.role.code,
-    permissions: membership.role.permissions.map((item) => item.permission.code),
+    permissions: [...(ROLE_PERMISSIONS[membership.role.code] ?? [])],
     workshops: workshops.map((item) => ({ id: item.id, name: item.name })),
   };
 }

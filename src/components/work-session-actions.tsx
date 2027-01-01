@@ -11,12 +11,13 @@ export function WorkSessionActions({
   serviceId,
   status,
   mechanics,
-  defaultMechanicId,
+  defaultMechanicId = null,
 }: {
   serviceId: string;
   status: string;
-  mechanics: { id: string; name: string }[];
-  defaultMechanicId: string | null;
+  /** Sem lista, o tempo conta para o mecânico da sessão. */
+  mechanics?: { id: string; name: string }[];
+  defaultMechanicId?: string | null;
 }) {
   if (status === "concluido") {
     return <p className="text-sm text-slate-600">Serviço concluído.</p>;
@@ -30,6 +31,7 @@ export function WorkSessionActions({
           submitLabel={status === "pausado" ? "Retomar" : "Iniciar"}
         >
           <input type="hidden" name="serviceId" value={serviceId} />
+          {mechanics ? (
           <label className="block text-sm font-medium text-slate-700">
             Mecânico
             <select
@@ -45,6 +47,7 @@ export function WorkSessionActions({
               ))}
             </select>
           </label>
+          ) : null}
         </ActionForm>
       ) : (
         <ActionForm action={pauseWorkSessionAction} submitLabel="Pausar">

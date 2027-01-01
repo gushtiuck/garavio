@@ -25,11 +25,11 @@ export default async function NewVehiclePage() {
           <BackToList href="/veiculos" />
         </div>
       <p className="mb-4 text-sm text-slate-600">
-        Pode criar a ficha manualmente ou{" "}
-        <Link href="/identificacao/nova" className="font-medium underline">
-          identificar por fotografia
+        Preencha a ficha ou{" "}
+        <Link href="/veiculos/fotografia" className="font-medium underline">
+          crie-a a partir de uma fotografia
         </Link>
-        . A leitura automática nunca substitui a confirmação do operador.
+        .
       </p>
       <VehicleForm customers={customers.map((item) => ({ id: item.id, name: item.name }))} />
     </section>

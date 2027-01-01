@@ -1,5 +1,8 @@
 export const PERMISSIONS = {
   DASHBOARD_READ: "dashboard.read",
+  PRODUCTIVITY_READ: "productivity.read",
+  /** Só o trabalho de hoje atribuído a quem tem a sessão aberta. */
+  MY_WORK: "my_work",
   WORKSHOP_READ: "workshop.read",
   WORKSHOP_WRITE: "workshop.write",
   SETTINGS_READ: "settings.read",
@@ -42,12 +45,18 @@ export const PERMISSIONS = {
 
 export type PermissionCode = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];
 
-const ALL_PERMISSIONS = Object.values(PERMISSIONS);
-
+/**
+ * O que cada papel pode fazer. É a única fonte: a sessão lê daqui, por isso uma
+ * mudança tem efeito assim que a aplicação é atualizada.
+ */
 export const ROLE_PERMISSIONS: Record<string, PermissionCode[]> = {
-  ADMINISTRADOR: ALL_PERMISSIONS,
+  // Tudo, menos a página do mecânico, que só faz sentido para quem tem trabalho atribuído.
+  ADMINISTRADOR: Object.values(PERMISSIONS).filter(
+    (permission) => permission !== PERMISSIONS.MY_WORK,
+  ),
   GESTOR: [
     PERMISSIONS.DASHBOARD_READ,
+    PERMISSIONS.PRODUCTIVITY_READ,
     PERMISSIONS.WORKSHOP_READ,
     PERMISSIONS.SETTINGS_READ,
     PERMISSIONS.SETTINGS_WRITE,
@@ -113,20 +122,7 @@ export const ROLE_PERMISSIONS: Record<string, PermissionCode[]> = {
     PERMISSIONS.BILLING_READ,
     PERMISSIONS.BILLING_WRITE,
   ],
-  MECANICO: [
-    PERMISSIONS.DASHBOARD_READ,
-    PERMISSIONS.VEHICLES_READ,
-    PERMISSIONS.CATALOG_READ,
-    PERMISSIONS.AVAILABILITY_READ,
-    PERMISSIONS.APPOINTMENTS_READ,
-    PERMISSIONS.PLANNING_READ,
-    PERMISSIONS.CAPACITY_READ,
-    PERMISSIONS.QUOTES_READ,
-    PERMISSIONS.WORK_ORDERS_READ,
-    PERMISSIONS.WORK_ORDERS_EXECUTE,
-    PERMISSIONS.ESTIMATES_READ,
-    PERMISSIONS.IDENTIFICATION_READ,
-  ],
+  MECANICO: [PERMISSIONS.MY_WORK, PERMISSIONS.WORK_ORDERS_EXECUTE],
   TV: [PERMISSIONS.TV_READ],
 };
 
@@ -138,9 +134,28 @@ export const ROLE_LABELS: Record<string, string> = {
   TV: "TV",
 };
 
+export const ROLE_DESCRIPTIONS: Record<string, string> = {
+  ADMINISTRADOR: "Acesso a tudo, incluindo utilizadores e dados da oficina.",
+  GESTOR:
+    "Gere a oficina toda, incluindo planeamento, produtividade e definições. Não gere utilizadores.",
+  RECECIONISTA:
+    "Clientes, veículos, marcações, receção, orçamentos, comunicações e faturação.",
+  MECANICO:
+    "Só os veículos que tem para hoje: muda o estado, conta o tempo e deixa notas.",
+  TV: "Só o quadro da televisão.",
+};
+
 export function hasPermission(
   permissions: readonly string[],
   permission: PermissionCode,
 ) {
   return permissions.includes(permission);
+}
+
+/** Ler a fotografia e criar a ficha são permissões diferentes: aqui são precisas as duas. */
+export function canCreateVehicleFromPhoto(permissions: readonly string[]) {
+  return (
+    hasPermission(permissions, PERMISSIONS.IDENTIFICATION_WRITE) &&
+    hasPermission(permissions, PERMISSIONS.VEHICLES_WRITE)
+  );
 }
