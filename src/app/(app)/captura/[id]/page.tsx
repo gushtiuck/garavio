@@ -45,6 +45,13 @@ export default async function CapturePage({
       [capture.vehicle_id, `/veiculos/${capture.vehicle_id}`, "Abrir veículo"],
       [capture.customer_id, `/clientes/${capture.customer_id}`, "Abrir cliente"],
     ].filter(([target]) => target) as [string, string, string][];
+    const next = [
+      [capture.customer_id, PERMISSIONS.CUSTOMERS_WRITE, "/clientes/novo", "Novo cliente"],
+      [capture.vehicle_id, PERMISSIONS.VEHICLES_WRITE, "/veiculos/novo", "Novo veículo"],
+      [capture.work_order_id, PERMISSIONS.WORK_ORDERS_WRITE, "/rececao", "Receber veículo"],
+    ].filter(
+      ([target, permission]) => !target && hasPermission(context.permissions, permission!),
+    ) as [null, string, string, string][];
     return (
       <FormSection title="Captura já confirmada" backTo={backTo}>
         <div className="flex flex-wrap gap-4 text-sm font-semibold">
@@ -54,6 +61,18 @@ export default async function CapturePage({
             </Link>
           ))}
         </div>
+        {next.length > 0 && capture.storage_key ? (
+          <div className="mt-4 text-sm text-slate-600">
+            <p>Continuar com os dados do mesmo documento:</p>
+            <div className="mt-1 flex flex-wrap gap-4 font-semibold text-slate-700">
+              {next.map(([, , href, label]) => (
+                <Link key={href} href={`${href}?captura=${id}`} className="underline">
+                  {label}
+                </Link>
+              ))}
+            </div>
+          </div>
+        ) : null}
       </FormSection>
     );
   }

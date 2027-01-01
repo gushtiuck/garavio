@@ -64,6 +64,18 @@ Regras desta fase:
 
 Se o OCR local falhar, o fluxo continua com leitura assistida: o operador vê a fotografia, introduz ou corrige a matrícula e confirma.
 
+## Captura inteligente
+
+O botão «Captura inteligente», na Receção, Veículos, Clientes e Folhas, aceita fotografia, imagem ou PDF (até 8 MB e 10 páginas), por câmara, ficheiro, arrastar ou colar. Reconhece matrícula, VIN, DUA/livrete e folha de obra, e prepara cliente, veículo e folha num só ecrã.
+
+- Só se pede confirmação do que foi lido com pouca certeza, é inválido ou aponta para mais do que uma ficha.
+- Antes de criar, procura o veículo por matrícula e VIN e o cliente por NIF, email e telefone.
+- Cliente, veículo e folha são gravados numa única transação: ou fica tudo, ou não fica nada. Dois cliques não criam duas folhas.
+- O original fica anexado ao veículo e à folha, e a importação fica no registo de auditoria. Capturas por confirmar são eliminadas no mesmo prazo das fotografias de identificação.
+- Se a leitura falhar, o original fica guardado e os formulários normais abrem com o que foi possível ler.
+
+**Privacidade.** Sem `ANTHROPIC_API_KEY` a leitura é local (Tesseract e texto do PDF) e nenhum documento sai do servidor; serve para texto impresso, não para manuscrito. Com a chave definida, o documento, que pode ter nome, NIF e morada, é enviado para a API da Anthropic. O modelo por omissão, `claude-opus-5-6`, exige retenção dos dados durante 30 dias do lado da Anthropic. Ative-a só depois de avaliar isto no âmbito do RGPD. `CAPTURE_AI_MODEL` muda o modelo e `CAPTURE_DAILY_LIMIT` o máximo de capturas por oficina em 24 horas.
+
 ## Comunicações
 
 A Fase 8 gere templates, histórico, fila, novas tentativas e idempotência. Os eventos operacionais usam as preferências e o consentimento do cliente.

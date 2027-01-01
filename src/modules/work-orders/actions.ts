@@ -11,6 +11,7 @@ import { isWorkOrderOpen, sessionDurationSeconds } from "@/lib/work-orders";
 import { requirePermission } from "@/lib/session-context";
 import { emptyToNull } from "@/lib/workshop-db";
 import { currentOwnerId, getAppointment } from "@/modules/appointments/repo";
+import { linkCaptureFromForm } from "@/modules/capture/service";
 import { getService } from "@/modules/catalog/repo";
 import { getCustomer } from "@/modules/customers/repo";
 import { findMechanicByUserId, getMechanic } from "@/modules/mechanics/repo";
