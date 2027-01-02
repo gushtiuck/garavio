@@ -34,6 +34,14 @@ export default async function NewQuotePage() {
           <h2 className="text-xl font-bold">Novo orçamento</h2>
           <BackToList href="/orcamentos" />
         </div>
+      <p className="mb-4 text-sm text-slate-600">
+        Ao escolher o serviço, o tempo e o preço são sugeridos a partir do histórico.{" "}
+        {hasPermission(context.permissions, PERMISSIONS.ESTIMATES_READ) ? (
+          <a href="/estimativas" className="font-medium">
+            Ver estimativas
+          </a>
+        ) : null}
+      </p>
       <QuoteForm
         customers={customers.map((item) => ({ id: item.id, name: item.name }))}
         vehicles={vehicles}

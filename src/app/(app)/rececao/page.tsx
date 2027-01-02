@@ -70,6 +70,14 @@ export default async function ReceptionPage({
         fromCapture={draft ?? undefined}
         initialVehicleId={initialVehicleId}
         deferredFindings={deferredFindings}
+        findingCatalog={services
+          .filter((item) => item.active)
+          .map((item) => ({
+            id: item.id,
+            name: item.name,
+            default_duration_minutes: item.default_duration_minutes,
+            default_price_cents: item.default_price_cents,
+          }))}
         timeZone={context.timezone}
       />
     </section>

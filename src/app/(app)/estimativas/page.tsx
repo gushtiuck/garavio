@@ -45,7 +45,12 @@ export default async function EstimatesPage({
         <p className="mt-1 text-sm text-slate-600">
           O tempo e o preço são sugeridos a partir de folhas concluídas. Os valores
           sugeridos podem ser alterados pelo operador e o catálogo não é atualizado
-          automaticamente.
+          automaticamente. Estas sugestões aparecem ao criar o orçamento.
+        </p>
+        <p className="mt-2 text-sm">
+          <a href="/orcamentos/novo" className="font-medium">
+            Criar orçamento
+          </a>
         </p>
         <div className="mt-4">
           <EstimateLookup

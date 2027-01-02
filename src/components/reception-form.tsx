@@ -32,6 +32,7 @@ import {
 import { formatIsoDatePt, periodLabel } from "@/lib/workshop-time";
 import type { CaptureFormDraft } from "@/modules/capture/service";
 import { FindingList } from "@/components/finding-list";
+import type { FindingCatalogService } from "@/components/finding-forms";
 import type { Finding } from "@/lib/findings";
 import { receiveVehicleAction } from "@/modules/reception/actions";
 
@@ -51,6 +52,7 @@ type State = Omit<ReceptionFill, "customerId"> & {
   changeOwner: boolean;
   mileage: string;
   receivedAt: string;
+  quoteId: string | null;
 };
 
 type Props = {
@@ -67,6 +69,7 @@ type Props = {
   /** Viatura já escolhida, por exemplo a partir da ficha. */
   initialVehicleId?: string;
   deferredFindings?: Finding[];
+  findingCatalog?: FindingCatalogService[];
   timeZone?: string;
 };
 
@@ -117,6 +120,7 @@ function firstState({
     changeOwner: false,
     mileage: "",
     receivedAt: defaultReceivedAt,
+    quoteId: null,
     orderId: "nova",
     appointmentId: null,
     mechanicId: suggestedMechanic(mechanics)?.id ?? null,
@@ -338,6 +342,7 @@ function ReceptionFields(props: Props) {
       const result = await receiveVehicleAction({
         workOrderId: order?.id ?? null,
         appointmentId: state.appointmentId,
+        quoteId: state.quoteId,
         vehicle: { ...state.vehicleDraft, id: vehicle?.id ?? null },
         customer: { ...state.customerDraft, id: customer?.id ?? null },
         changeOwner: Boolean(owner && state.changeOwner),
@@ -441,6 +446,50 @@ function ReceptionFields(props: Props) {
           }}
         />
       ) : null}
+      {(data.quotes ?? []).length > 0 ? (
+        <label className="label">
+          Puxar orçamento
+          <select
+            value={state.quoteId ?? ""}
+            onChange={(event) => {
+              const quote = (data.quotes ?? []).find((item) => item.id === event.target.value);
+              if (!quote) {
+                set({ quoteId: null });
+                return;
+              }
+              set({
+                quoteId: quote.id,
+                customer: quote.customerId,
+                appointmentId: quote.appointmentId,
+                notes: quote.notes ?? "",
+                orderId: "nova",
+                services: quote.services.map((service) => ({
+                  serviceId: service.serviceId,
+                  description: service.description,
+                  quantity: service.quantity,
+                  unitPrice: service.laborCents / 100,
+                })),
+              });
+              selectVehicle(quote.vehicleId);
+            }}
+            className={INPUT}
+          >
+            <option value="">Sem orçamento</option>
+            {(data.quotes ?? []).map((quote) => {
+              const vehicle = data.vehicles.find((item) => item.id === quote.vehicleId);
+              const customerName = data.customers.find((item) => item.id === quote.customerId)?.name;
+              return (
+                <option key={quote.id} value={quote.id}>
+                  {quote.number} · {customerName ?? "Cliente"} · {vehicle?.plate ?? "Viatura"}
+                </option>
+              );
+            })}
+          </select>
+          <span className="mt-1 block text-xs font-normal text-slate-600">
+            Puxar o orçamento preenche a folha e marca-o como aprovado, porque o cliente o aceitou.
+          </span>
+        </label>
+      ) : null}
       {!state.vehicle ? (
         <div className="rounded-2xl bg-brand-page p-4">
           <SearchBox
@@ -487,12 +536,7 @@ function ReceptionFields(props: Props) {
             findings={deferred}
             canWrite
             timeZone={props.timeZone ?? "Europe/Lisbon"}
-            catalog={props.services.map((item) => ({
-              id: item.id,
-              name: item.name,
-              default_duration_minutes: 0,
-              default_price_cents: 0,
-            }))}
+            catalog={props.findingCatalog ?? []}
           />
         </div>
       ) : null}

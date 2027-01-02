@@ -152,7 +152,13 @@ export default async function PlanningPage({
                   `${item.duration_minutes} min`,
                   planningStatusLabel(item.status),
                 ].join(" · ")}
-              />
+              >
+                {item.appointment_id ? (
+                  <a href={`/marcacoes/${item.appointment_id}`} className="btn-card btn-card-action">
+                    Abrir marcação
+                  </a>
+                ) : null}
+              </RecordRow>
             ))}
           </RecordList>
         ) : (

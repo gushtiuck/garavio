@@ -51,6 +51,8 @@ export type AppointmentBoardItem = {
   mechanic_id: string | null;
   mechanic_name: string | null;
   services: string;
+  work_order_id: string | null;
+  work_order_number: string | null;
 };
 
 export type VehicleOption = {
@@ -203,7 +205,13 @@ async function queryBoardItems(
                JOIN ${db.table("work_orders")} w ON w.id = x.work_order_id
                WHERE w.appointment_id = a.id AND w.status <> 'aberta'),
               string_agg(s.name, ', ' ORDER BY s.name),
-              '') AS services
+              '') AS services,
+            (SELECT w.id FROM ${db.table("work_orders")} w
+              WHERE w.appointment_id = a.id
+              ORDER BY w.created_at DESC LIMIT 1) AS work_order_id,
+            (SELECT w.number FROM ${db.table("work_orders")} w
+              WHERE w.appointment_id = a.id
+              ORDER BY w.created_at DESC LIMIT 1) AS work_order_number
      FROM ${db.table("appointments")} a
      JOIN ${db.table("customers")} c ON c.id = a.customer_id
      JOIN ${db.table("vehicles")} v ON v.id = a.vehicle_id

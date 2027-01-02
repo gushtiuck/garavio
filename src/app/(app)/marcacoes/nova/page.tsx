@@ -8,13 +8,22 @@ import { listMechanics } from "@/modules/mechanics/repo";
 import { listServices } from "@/modules/catalog/repo";
 import { listClosures } from "@/modules/workshops/closures";
 import { isPeriod } from "@/lib/workshop-time";
+import { listPullableQuotes } from "@/modules/quotes/repo";
+import { listPullableWorkOrders } from "@/modules/work-orders/repo";
+import { listDeferredFindings } from "@/modules/findings/repo";
 
 export const instant = false;
 
 export default async function NewAppointmentPage({
   searchParams,
 }: {
-  searchParams: Promise<{ veiculo?: string; data?: string; periodo?: string }>;
+  searchParams: Promise<{
+    veiculo?: string;
+    data?: string;
+    periodo?: string;
+    orcamento?: string;
+    folha?: string;
+  }>;
 }) {
   const context = await requireSessionContext();
   if (!hasPermission(context.permissions, PERMISSIONS.APPOINTMENTS_WRITE)) {
@@ -26,12 +35,15 @@ export default async function NewAppointmentPage({
   }
 
   const [
-    { veiculo, data, periodo },
+    { veiculo, data, periodo, orcamento, folha },
     customers,
     vehicles,
     mechanics,
     services,
     closures,
+    quotes,
+    workOrders,
+    deferredFindings,
   ] = await Promise.all([
     searchParams,
     listCustomerOptions(context),
@@ -39,6 +51,13 @@ export default async function NewAppointmentPage({
     listMechanics(context),
     listServices(context),
     listClosures(context.workshopId),
+    hasPermission(context.permissions, PERMISSIONS.QUOTES_READ)
+      ? listPullableQuotes(context)
+      : Promise.resolve([]),
+    hasPermission(context.permissions, PERMISSIONS.WORK_ORDERS_READ)
+      ? listPullableWorkOrders(context)
+      : Promise.resolve([]),
+    listDeferredFindings(context),
   ]);
   const preset = veiculo
     ? vehicles.find((item) => item.id === veiculo)
@@ -59,6 +78,10 @@ export default async function NewAppointmentPage({
         initialVehicleId={preset?.id}
         initialDate={initialDate}
         initialPeriod={initialPeriod}
+        initialQuoteId={orcamento}
+        initialWorkOrderId={folha}
+        quotes={quotes}
+        workOrders={workOrders}
         customers={customers.map((item) => ({ id: item.id, name: item.name }))}
         vehicles={vehicles}
         mechanics={mechanics
@@ -72,6 +95,8 @@ export default async function NewAppointmentPage({
             name: item.name,
             default_duration_minutes: item.default_duration_minutes,
           }))}
+        deferredFindings={deferredFindings}
+        timeZone={context.timezone}
       />
     </section>
   );

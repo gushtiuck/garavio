@@ -41,6 +41,7 @@ import { flushOperationalEvents, notifyOperationalEvent } from "@/modules/commun
 import { ignoreQueuedAppointmentMessages } from "@/modules/communications/repo";
 import { checkWorkPeriod } from "@/modules/planning/capacity";
 import { syncWorkshopVisits } from "@/modules/work-orders/visit-link";
+import { linkSourcesToAppointment } from "@/modules/quotes/flow";
 
 function slotTaken(error: unknown) {
   const message = error instanceof Error ? error.message : String(error);
@@ -266,6 +267,18 @@ export async function createAppointmentAction(formData: FormData) {
   const id = created.id;
   await flushOperationalEvents(context);
 
+  const linked = await linkSourcesToAppointment(
+    context,
+    { id, customer_id: input.customerId, vehicle_id: input.vehicleId },
+    {
+      quoteId: emptyToNull(formData.get("quoteId")),
+      workOrderId: emptyToNull(formData.get("workOrderId")),
+    },
+  );
+  if ("error" in linked) {
+    return linked;
+  }
+
   await writeAuditLog({
     tenantId: context.tenantId,
     workshopId: context.workshopId,
@@ -276,6 +289,8 @@ export async function createAppointmentAction(formData: FormData) {
   });
   publishWorkshopChange(context.workshopId);
   refreshBoards();
+  revalidatePath("/orcamentos");
+  revalidatePath("/folhas");
   return { ok: true };
 }
 

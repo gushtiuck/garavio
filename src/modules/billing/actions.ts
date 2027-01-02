@@ -18,6 +18,7 @@ function refreshBilling(workOrderId?: string) {
   revalidatePath("/faturacao");
   revalidatePath("/definicoes");
   revalidatePath("/folhas");
+  revalidatePath("/veiculos");
   if (workOrderId) {
     revalidatePath(`/folhas/${workOrderId}`);
   }

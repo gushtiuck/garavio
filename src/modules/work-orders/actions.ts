@@ -19,6 +19,7 @@ import { NOTE_ACTION } from "@/modules/vehicles/journey";
 import { recordVehicleMileage } from "@/modules/vehicles/repo";
 import { minutesFromSeconds } from "@/lib/estimates";
 import { recordWorkOrderActuals } from "@/modules/estimates/engine";
+import { getService } from "@/modules/catalog/repo";
 import {
   closeWorkSession,
   findOpenSessionForMechanic,
@@ -29,6 +30,7 @@ import {
   insertWorkOrderDamage,
   insertWorkOrderEvent,
   insertWorkOrderPart,
+  insertWorkOrderService,
   insertWorkSession,
   listWorkOrderServices,
   listWorkSessions,
@@ -48,6 +50,7 @@ function refreshWorkOrders(id?: string) {
   revalidatePath("/mecanicos/[id]", "page");
   if (id) {
     revalidatePath(`/folhas/${id}`);
+    revalidatePath(`/folhas/${id}/editar`);
   }
 }
 
@@ -117,6 +120,33 @@ export async function updateWorkOrderAction(formData: FormData) {
   await audit(context, "work_order.update", id);
   refreshWorkOrders(id);
   return { ok: true };
+}
+
+export async function attachQuoteToWorkOrderAction(formData: FormData) {
+  const context = await requirePermission(PERMISSIONS.WORK_ORDERS_WRITE);
+  const id = String(formData.get("id") ?? "");
+  const quoteId = String(formData.get("quoteId") ?? "");
+  if (!quoteId) {
+    return { error: "Escolha o orçamento." };
+  }
+  const workOrder = await getWorkOrder(context, id);
+  if (!workOrder) return { error: "Folha de obra não encontrada." };
+  if (!isWorkOrderOpen(workOrder.status)) {
+    return { error: "Esta folha de obra já está concluída." };
+  }
+  const { attachQuoteToWorkOrder } = await import("@/modules/quotes/flow");
+  const result = await withWorkshopTransaction(context, () =>
+    attachQuoteToWorkOrder(context, workOrder, quoteId),
+  );
+  if ("error" in result) {
+    return result;
+  }
+  await insertWorkOrderEvent(context, id, "folha.orcamento", quoteId);
+  await audit(context, "work_order.quote", id);
+  refreshWorkOrders(id);
+  revalidatePath("/orcamentos");
+  revalidatePath(`/orcamentos/${quoteId}`);
+  return { ok: true, message: "Orçamento puxado e aprovado." };
 }
 
 async function resolveMechanicId(
@@ -434,6 +464,57 @@ export async function completeWorkOrderAction(formData: FormData) {
   await audit(context, "work_order.complete", id);
   refreshWorkOrders(id);
   revalidatePath("/comunicacoes");
+  return { ok: true };
+}
+
+export async function addWorkOrderServiceAction(formData: FormData) {
+  const context = await requirePermission(PERMISSIONS.WORK_ORDERS_WRITE);
+  const workOrderId = String(formData.get("workOrderId") ?? "");
+  const workOrder = await getWorkOrder(context, workOrderId);
+  if (!workOrder || !isWorkOrderOpen(workOrder.status)) {
+    return { error: "A folha de obra já não permite acrescentar serviços." };
+  }
+
+  const catalogId = String(formData.get("serviceId") ?? "").trim();
+  const catalog = catalogId ? await getService(context, catalogId) : null;
+  if (catalogId && !catalog) return { error: "Serviço do catálogo não encontrado." };
+
+  const description =
+    String(formData.get("description") ?? "").trim() || catalog?.name || "";
+  if (!description) return { error: "Indique o serviço." };
+
+  const minutesRaw = String(formData.get("estimatedMinutes") ?? "").trim();
+  const estimatedMinutes = minutesRaw
+    ? Number.parseInt(minutesRaw, 10)
+    : (catalog?.default_duration_minutes ?? 0);
+  if (!Number.isFinite(estimatedMinutes) || estimatedMinutes < 0) {
+    return { error: "O tempo previsto é inválido." };
+  }
+
+  let laborCents = catalog?.default_price_cents ?? 0;
+  const priceRaw = String(formData.get("laborPrice") ?? "").trim();
+  if (priceRaw) {
+    try {
+      laborCents = eurosToCents(priceRaw);
+    } catch {
+      return { error: "O preço do serviço é inválido." };
+    }
+  }
+
+  const vatRate = Number(catalog?.vat_rate ?? 23);
+  await insertWorkOrderService(context, {
+    workOrderId,
+    serviceId: catalog?.id ?? null,
+    description,
+    estimatedMinutes,
+    laborCents,
+    vatRate: Number.isFinite(vatRate) ? vatRate : 23,
+    mechanicId: workOrder.mechanic_id,
+  });
+  await recalculateWorkOrderTotals(context, workOrderId);
+  await insertWorkOrderEvent(context, workOrderId, "folha.servico", description);
+  await audit(context, "work_order.service.add", workOrderId);
+  refreshWorkOrders(workOrderId);
   return { ok: true };
 }
 

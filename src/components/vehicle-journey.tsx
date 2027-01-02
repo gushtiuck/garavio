@@ -5,6 +5,7 @@ import { FindingList } from "@/components/finding-list";
 import { RealtimeRefresh } from "@/components/realtime-refresh";
 import {
   ArrivalForm,
+  ConvertVisitInvoiceButton,
   JourneyButton,
   NoteForm,
   PartForm,
@@ -36,6 +37,7 @@ import { listDeferredFindings } from "@/modules/findings/repo";
 import { loadVehicleVisits, loadVisitNotes } from "@/modules/vehicles/journey";
 import { completeWorkOrderAction, deliverVehicleAction } from "@/modules/work-orders/actions";
 import { listWorkOrderParts } from "@/modules/work-orders/repo";
+import { listVisitWorkOrders } from "@/modules/work-orders/visit-link";
 
 const LINK =
   "btn btn-secondary min-h-11";
@@ -91,7 +93,14 @@ export async function VehicleJourney({
   return (
     <div className="mb-5 space-y-2">
       <RealtimeRefresh workshopId={context.workshopId} />
-      <VisitPanel context={context} vehicle={vehicle} visit={visit} />
+      <VisitPanel
+        context={context}
+        vehicle={vehicle}
+        visit={visit}
+        otherOpenSheets={visits
+          .filter((item) => item.id !== visit.id && item.order)
+          .map((item) => ({ id: item.order!.id, number: item.order!.number }))}
+      />
       {visits.length > 1 ? (
         <nav aria-label="Outras visitas" className="text-sm text-slate-700">
           Também em aberto:{" "}
@@ -120,28 +129,37 @@ export async function VisitPanel({
   vehicle,
   visit,
   mechanic,
+  otherOpenSheets = [],
 }: {
   context: SessionContext;
   vehicle: { id: string; plate: string; mileage: number | null };
   visit: Visit;
   mechanic?: { id: string; name: string };
+  otherOpenSheets?: { id: string; number: string }[];
 }) {
   const can = (permission: (typeof PERMISSIONS)[keyof typeof PERMISSIONS]) =>
     hasPermission(context.permissions, permission);
   const canOrders = can(PERMISSIONS.WORK_ORDERS_WRITE);
+  const canReadOrders = can(PERMISSIONS.WORK_ORDERS_READ);
+  const canBill = can(PERMISSIONS.BILLING_WRITE);
   const canAppointments = can(PERMISSIONS.APPOINTMENTS_WRITE);
   const now = new Date();
   const clock = zonedDateTimeParts(now, context.timezone);
   const { appointment, order, step } = visit;
   const arriving = visit.needsReception && canOrders && step !== "pronta";
   const repairing = Boolean(order) && (step === "recebida" || step === "reparacao");
-  const [{ notes, findings }, mechanics, catalog, parts, deferred] = await Promise.all([
+  const [{ notes, findings }, mechanics, catalog, parts, deferred, visitOrders] = await Promise.all([
     loadVisitNotes(context, visit),
     arriving || repairing ? loadReceptionMechanics(context, clock.date, clock.minutes) : [],
     listServices(context),
     order && repairing ? listWorkOrderParts(context, order.id) : [],
     listDeferredFindings(context, vehicle.id),
+    appointment && canReadOrders ? listVisitWorkOrders(context, appointment.id) : [],
   ]);
+  // A folha principal é a desta visita. As outras ligadas à mesma marcação ficam à vista.
+  const siblingSheets = visitOrders.filter(
+    (item) => item.id !== order?.id && item.appointment_id === appointment?.id,
+  );
   const catalogChoices = catalog
     .filter((item) => item.active)
     .map((item) => ({
@@ -380,19 +398,75 @@ export async function VisitPanel({
       ) : null}
 
       {order && step === "pronta" ? (
-        <div className="flex flex-wrap items-start gap-2">
-          {canOrders ? (
-            <JourneyButton
-              primary
-              action={deliverVehicleAction}
-              fields={{ workOrderId: order.id }}
-              label="Entregue ao cliente"
-              question="O cliente pode receber já o aviso de entrega. A viatura foi entregue?"
-            />
+        <div className="space-y-2">
+          <div className="flex flex-wrap items-start gap-2">
+            {canOrders ? (
+              <JourneyButton
+                primary
+                action={deliverVehicleAction}
+                fields={{ workOrderId: order.id }}
+                label="Entregue ao cliente"
+                question="O cliente pode receber já o aviso de entrega. A viatura foi entregue?"
+              />
+            ) : null}
+            {canReadOrders ? (
+              <a
+                href={`/api/folhas/${order.id}/pdf?abrir=1`}
+                target="_blank"
+                rel="noopener"
+                className={LINK}
+                aria-label={`Imprimir folha de obra ${order.number}`}
+              >
+                Imprimir folha de obra
+              </a>
+            ) : null}
+            {canBill && order.status === "concluida" ? (
+              <ConvertVisitInvoiceButton
+                key={order.id}
+                workOrderId={order.id}
+                number={order.number}
+              />
+            ) : null}
+            <Link
+              href={`/folhas/${order.id}`}
+              className={LINK}
+              target="_blank"
+              rel="noopener"
+            >
+              Ver folha e faturação
+            </Link>
+          </div>
+          {siblingSheets.length > 0 || otherOpenSheets.length > 0 ? (
+            <p className="text-sm text-slate-700">
+              Imprimir e converter em fatura aplicam-se à folha {order.number}.
+              {siblingSheets.length > 0 ? (
+                <>
+                  {" "}
+                  Esta visita tem também{" "}
+                  {siblingSheets.map((item, index) => (
+                    <span key={item.id}>
+                      {index > 0 ? ", " : ""}
+                      <Link
+                        href={`/folhas/${item.id}`}
+                        className="font-semibold underline"
+                        target="_blank"
+                        rel="noopener"
+                      >
+                        {item.number}
+                      </Link>
+                    </span>
+                  ))}
+                  .
+                </>
+              ) : null}
+              {otherOpenSheets.length > 0 ? (
+                <>
+                  {" "}
+                  As outras folhas em aberto desta viatura ficam na lista abaixo.
+                </>
+              ) : null}
+            </p>
           ) : null}
-          <Link href={`/folhas/${order.id}`} className={LINK}>
-            Ver folha e faturação
-          </Link>
         </div>
       ) : null}
 

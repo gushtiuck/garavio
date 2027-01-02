@@ -121,31 +121,43 @@ export function PlanningBoard({
                         <p className="text-xs">
                           {planningStatusLabel(item.status)}
                         </p>
-                        {canWrite ? (
+                        {canWrite || item.appointment_id ? (
                           <div className="mt-2 flex flex-wrap gap-1">
-                            <Link
-                              href={`/planeamento/${item.id}`}
-                              className="btn btn-secondary btn-sm px-2 text-xs"
-                            >
-                              Editar
-                            </Link>
-                            <button
-                              type="button"
-                              className="btn btn-secondary btn-sm px-2 text-xs"
-                              onClick={() =>
-                                void move(
-                                  item.id,
-                                  period === "manha"
-                                    ? date
-                                    : addDaysIso(date, 1),
-                                  period === "manha" ? "tarde" : "manha",
-                                )
-                              }
-                            >
-                              {period === "manha"
-                                ? "Passar à tarde"
-                                : "Passar à manhã seguinte"}
-                            </button>
+                            {item.appointment_id ? (
+                              <Link
+                                href={`/marcacoes/${item.appointment_id}`}
+                                className="btn-card btn-card-action"
+                              >
+                                Abrir marcação
+                              </Link>
+                            ) : null}
+                            {canWrite ? (
+                              <>
+                                <Link
+                                  href={`/planeamento/${item.id}`}
+                                  className="btn-card btn-card-action"
+                                >
+                                  Editar
+                                </Link>
+                                <button
+                                  type="button"
+                                  className="btn-card btn-card-action"
+                                  onClick={() =>
+                                    void move(
+                                      item.id,
+                                      period === "manha"
+                                        ? date
+                                        : addDaysIso(date, 1),
+                                      period === "manha" ? "tarde" : "manha",
+                                    )
+                                  }
+                                >
+                                  {period === "manha"
+                                    ? "Passar à tarde"
+                                    : "Passar à manhã seguinte"}
+                                </button>
+                              </>
+                            ) : null}
                           </div>
                         ) : null}
                       </li>

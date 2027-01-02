@@ -30,7 +30,7 @@ export async function loadReceptionData(
   today: string,
 ): Promise<ReceptionData> {
   const db = await withWorkshopSchema(context);
-  const [vehicles, customers, orders, appointments] = await Promise.all([
+  const [vehicles, customers, orders, appointments, quotes] = await Promise.all([
     db.query<ReceptionData["vehicles"][number]>(
       `SELECT v.id, v.plate, v.brand, v.model, v.mileage, o.customer_id AS "customerId"
        FROM ${db.table("vehicles")} v
@@ -68,11 +68,37 @@ export async function loadReceptionData(
        ORDER BY a.appointment_date, a.period`,
       today,
     ),
+    db.query<NonNullable<ReceptionData["quotes"]>[number]>(
+      `SELECT q.id, q.number, q.status, q.customer_id AS "customerId", q.vehicle_id AS "vehicleId",
+         q.appointment_id AS "appointmentId", q.notes,
+         COALESCE((SELECT jsonb_agg(jsonb_build_object(
+             'serviceId', l.service_id,
+             'description', l.description,
+             'quantity', l.quantity,
+             'laborCents', l.labor_cents
+           ) ORDER BY l.sort_order)
+           FROM ${db.table("quote_lines")} l WHERE l.quote_id = q.id), '[]'::jsonb) AS services
+       FROM ${db.table("quotes")} q
+       WHERE q.status <> 'rejeitado'
+         AND NOT EXISTS (
+           SELECT 1 FROM ${db.table("work_orders")} w WHERE w.quote_id = q.id
+         )
+       ORDER BY q.created_at DESC
+       LIMIT 300`,
+    ),
   ]);
   return {
     vehicles,
     customers,
     appointments,
+    quotes: quotes.map((quote) => ({
+      ...quote,
+      services: (quote.services ?? []).map((service) => ({
+        ...service,
+        quantity: Number(service.quantity),
+        laborCents: Number(service.laborCents),
+      })),
+    })),
     orders: orders.map((order) => ({
       ...order,
       promisedAt: dateTimeInputValue(order.promisedAt, context.timezone),

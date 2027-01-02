@@ -11,10 +11,16 @@ export function WorkOrderRowActions({
   id,
   number,
   canConvert,
+  canReceive = false,
+  canAppoint = false,
+  vehicleId,
 }: {
   id: string;
   number: string;
   canConvert: boolean;
+  canReceive?: boolean;
+  canAppoint?: boolean;
+  vehicleId?: string;
 }) {
   const router = useRouter();
   const { confirm, dialog } = useConfirm();
@@ -51,15 +57,28 @@ export function WorkOrderRowActions({
         href={`/api/folhas/${id}/pdf?abrir=1`}
         target="_blank"
         rel="noopener"
-        className="btn btn-secondary btn-sm"
+        className="btn-card btn-card-action"
         aria-label={`Imprimir ${number}`}
       >
         Imprimir
       </a>
+      {canReceive ? (
+        <a
+          href={vehicleId ? `/rececao?viatura=${vehicleId}` : "/rececao"}
+          className="btn-card btn-card-action"
+        >
+          Receber
+        </a>
+      ) : null}
+      {canAppoint ? (
+        <a href={`/marcacoes/nova?folha=${id}`} className="btn-card btn-card-action">
+          Criar marcação
+        </a>
+      ) : null}
       {canConvert ? (
         <button
           type="button"
-          className="btn btn-primary btn-sm"
+          className="btn-card btn-card-action"
           disabled={busy || pending}
           aria-label={`Converter ${number} em fatura`}
           onClick={() => void convert()}

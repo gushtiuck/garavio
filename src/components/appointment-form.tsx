@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
-import { ActionForm, TextArea } from "@/components/action-form";
+import { ActionForm } from "@/components/action-form";
 import { ComboField } from "@/components/combo-field";
 import { DraftNote } from "@/components/draft-note";
 import { FreshForm } from "@/components/fresh-form";
@@ -9,6 +9,8 @@ import { MoreFields } from "@/components/more-fields";
 import { Banner } from "@/components/ui";
 import { useStateDraft } from "@/components/use-draft";
 import { draftVersion } from "@/lib/form-draft";
+import { FindingList } from "@/components/finding-list";
+import type { Finding } from "@/lib/findings";
 import { ServicePicker } from "@/components/service-picker";
 import {
   APPOINTMENT_STATUSES,
@@ -44,6 +46,18 @@ type ServiceOption = {
   name: string;
   default_duration_minutes: number;
 };
+type PullSource = {
+  id: string;
+  number: string;
+  customer_id: string;
+  vehicle_id: string;
+  notes: string | null;
+  estimated_minutes: number;
+  services: string;
+  service_ids: string[];
+  customer_name: string;
+  plate: string;
+};
 
 export function AppointmentForm(props: React.ComponentProps<typeof AppointmentFormFields>) {
   return (
@@ -55,6 +69,8 @@ export function AppointmentForm(props: React.ComponentProps<typeof AppointmentFo
         props.initialVehicleId,
         props.initialDate,
         props.initialPeriod,
+        props.initialQuoteId,
+        props.initialWorkOrderId,
       ])}
     >
       <AppointmentFormFields {...props} />
@@ -69,11 +85,17 @@ function AppointmentFormFields({
   initialVehicleId,
   initialDate,
   initialPeriod,
+  initialQuoteId,
+  initialWorkOrderId,
+  quotes = [],
+  workOrders = [],
   customers,
   vehicles,
   mechanics,
   services,
   closures,
+  deferredFindings = [],
+  timeZone = "Europe/Lisbon",
 }: {
   appointment?: {
     id: string;
@@ -92,21 +114,35 @@ function AppointmentFormFields({
   initialVehicleId?: string;
   initialDate?: string;
   initialPeriod?: string;
+  initialQuoteId?: string;
+  initialWorkOrderId?: string;
+  quotes?: PullSource[];
+  workOrders?: PullSource[];
   customers: Option[];
   vehicles: VehicleOption[];
   mechanics: Option[];
   services: ServiceOption[];
   closures: { date: string; name: string }[];
+  deferredFindings?: Finding[];
+  timeZone?: string;
 }) {
+  const initialQuote = quotes.find((item) => item.id === initialQuoteId);
+  const initialWorkOrder = workOrders.find((item) => item.id === initialWorkOrderId);
+  const pulled = initialQuote ?? initialWorkOrder;
+  const [quoteId, setQuoteId] = useState(initialQuote?.id ?? "");
+  const [workOrderId, setWorkOrderId] = useState(initialWorkOrder?.id ?? "");
+  const [notes, setNotes] = useState(appointment?.notes ?? pulled?.notes ?? "");
   const [customerId, setCustomerId] = useState(
-    appointment?.customer_id ?? initialCustomerId ?? "",
+    appointment?.customer_id ?? pulled?.customer_id ?? initialCustomerId ?? "",
   );
   const [vehicleId, setVehicleId] = useState(
-    appointment?.vehicle_id ?? initialVehicleId ?? "",
+    appointment?.vehicle_id ?? pulled?.vehicle_id ?? initialVehicleId ?? "",
   );
-  const [serviceIds, setServiceIds] = useState(selectedServiceIds ?? []);
+  const [serviceIds, setServiceIds] = useState(
+    selectedServiceIds ?? pulled?.service_ids ?? [],
+  );
   const [estimatedMinutes, setEstimatedMinutes] = useState(
-    String(appointment?.estimated_minutes ?? 0),
+    String(appointment?.estimated_minutes ?? pulled?.estimated_minutes ?? 0),
   );
   const [suggestion, setSuggestion] = useState("");
   const [date, setDate] = useState(
@@ -138,6 +174,29 @@ function AppointmentFormFields({
       ),
     [customerId, vehicles],
   );
+  const deferred = deferredFindings.filter(
+    (item) => vehicleId && item.vehicle_id === vehicleId,
+  );
+
+  function applyPull(source: PullSource | undefined, kind: "quote" | "workOrder") {
+    if (!source) {
+      if (kind === "quote") setQuoteId("");
+      else setWorkOrderId("");
+      return;
+    }
+    if (kind === "quote") {
+      setQuoteId(source.id);
+      setWorkOrderId("");
+    } else {
+      setWorkOrderId(source.id);
+      setQuoteId("");
+    }
+    setCustomerId(source.customer_id);
+    setVehicleId(source.vehicle_id);
+    setServiceIds(source.service_ids);
+    setEstimatedMinutes(String(source.estimated_minutes));
+    setNotes(source.notes ?? "");
+  }
 
   async function refreshSuggestion(nextVehicleId: string, nextServiceIds: string[]) {
     if (nextServiceIds.length === 0) {
@@ -181,6 +240,40 @@ function AppointmentFormFields({
     >
       {draft.restored ? <DraftNote onDiscard={discard} /> : null}
       {appointment ? <input type="hidden" name="id" value={appointment.id} /> : null}
+      {quoteId ? <input type="hidden" name="quoteId" value={quoteId} /> : null}
+      {workOrderId ? <input type="hidden" name="workOrderId" value={workOrderId} /> : null}
+      {!appointment && (quotes.length > 0 || workOrders.length > 0) ? (
+        <div className="grid gap-3 sm:grid-cols-2">
+          {quotes.length > 0 ? (
+            <ComboField
+              label="Puxar orçamento"
+              name="quotePick"
+              placeholder="Número, cliente ou matrícula"
+              options={quotes.map((quote) => ({
+                id: quote.id,
+                title: quote.number,
+                detail: `${quote.customer_name} · ${quote.plate}${quote.services ? ` · ${quote.services}` : ""}`,
+              }))}
+              value={quoteId}
+              onChange={(id) => applyPull(quotes.find((item) => item.id === id), "quote")}
+            />
+          ) : null}
+          {workOrders.length > 0 ? (
+            <ComboField
+              label="Puxar folha de obra"
+              name="workOrderPick"
+              placeholder="Número, cliente ou matrícula"
+              options={workOrders.map((order) => ({
+                id: order.id,
+                title: order.number,
+                detail: `${order.customer_name} · ${order.plate}${order.services ? ` · ${order.services}` : ""}`,
+              }))}
+              value={workOrderId}
+              onChange={(id) => applyPull(workOrders.find((item) => item.id === id), "workOrder")}
+            />
+          ) : null}
+        </div>
+      ) : null}
       <ComboField
         label="Cliente"
         name="customerId"
@@ -212,6 +305,19 @@ function AppointmentFormFields({
           void refreshSuggestion(id, serviceIds);
         }}
       />
+      {deferred.length > 0 ? (
+        <div className="banner banner-warning p-4">
+          <h3 className="text-base font-bold">Notas para esta visita</h3>
+          <p className="mt-1 text-sm text-slate-700">
+            Ficaram de uma visita anterior para a próxima revisão.
+          </p>
+          <FindingList
+            findings={deferred}
+            canWrite={false}
+            timeZone={timeZone}
+          />
+        </div>
+      ) : null}
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="label">
           Data
@@ -274,7 +380,15 @@ function AppointmentFormFields({
         />
       </label>
       {suggestion ? <p className="text-xs text-slate-600">{suggestion}</p> : null}
-      <TextArea label="Observações" name="notes" defaultValue={appointment?.notes} />
+      <label className="label">
+        Observações
+        <textarea
+          name="notes"
+          value={notes}
+          onChange={(event) => setNotes(event.target.value)}
+          className="field mt-1 min-h-24"
+        />
+      </label>
       <MoreFields
         label="Mecânico, prioridade e estado"
         open={Boolean(appointment)}

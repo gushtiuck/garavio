@@ -197,7 +197,7 @@ function RowLink({
 
 function EditLink({ href }: { href: string }) {
   return (
-    <Link href={href} scroll={false} className="btn btn-secondary btn-sm relative z-10">
+    <Link href={href} scroll={false} className="btn-card btn-card-action relative z-10">
       Editar
     </Link>
   );

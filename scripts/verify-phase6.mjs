@@ -48,7 +48,7 @@ const cookies = cookieHeader(loginResponse, csrfCookies);
 
 const pages = [
   ["/estimativas", "Estimativas"],
-  ["/mais", "Estimativas"],
+  ["/mais", "Orçamentos"],
   ["/orcamentos/novo", "Novo orçamento"],
 ];
 

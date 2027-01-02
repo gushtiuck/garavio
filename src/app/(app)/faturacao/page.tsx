@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { RetryBillingForm } from "@/components/billing-actions";
+import { WorkOrderRowActions } from "@/components/work-order-row-actions";
 import { Banner } from "@/components/ui";
 import { ListFilter } from "@/components/list-filter";
 import { billingStatusLabel } from "@/lib/billing";
@@ -40,7 +41,7 @@ export default async function BillingPage({
   const { q } = await searchParams;
   const [documents, ready] = await Promise.all([
     listBillingDocuments(context, q),
-    searchWorkOrders(context, q, { onlyValidated: true }),
+    searchWorkOrders(context, q, { status: "concluida", billing: "unbilled" }),
   ]);
 
   return (
@@ -64,17 +65,20 @@ export default async function BillingPage({
       </section>
 
       <section className="card">
-        <h3 className="text-lg font-bold">Folhas validadas</h3>
+        <h3 className="text-lg font-bold">Folhas por faturar</h3>
+        <p className="mt-1 text-sm text-slate-600">
+          Folhas concluídas que ainda podem seguir para faturação.
+        </p>
         <ul className="mt-3 divide-y divide-line">
           {ready.length === 0 ? (
             <li className="py-2 text-sm text-slate-600">
               {q?.trim()
-                ? "Nenhuma folha validada corresponde ao filtro."
-                : "Ainda não há folhas concluídas e validadas."}
+                ? "Nenhuma folha por faturar corresponde ao filtro."
+                : "Ainda não há folhas concluídas por faturar."}
             </li>
           ) : (
             ready.map((workOrder) => (
-              <li key={workOrder.id} className="py-3 text-sm">
+              <li key={workOrder.id} className="space-y-2 py-3 text-sm">
                 <Link href={`/folhas/${workOrder.id}`} className="font-medium">
                   {workOrder.number}
                 </Link>
@@ -82,6 +86,15 @@ export default async function BillingPage({
                   {workOrder.customer_name} · {workOrder.plate} ·{" "}
                   {formatEuros(workOrder.total_cents)}
                 </p>
+                <WorkOrderRowActions
+                  id={workOrder.id}
+                  number={workOrder.number}
+                  canConvert={
+                    canWrite &&
+                    workOrder.status === "concluida" &&
+                    workOrder.billing_status !== "emitida"
+                  }
+                />
               </li>
             ))
           )}

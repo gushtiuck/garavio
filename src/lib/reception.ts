@@ -41,6 +41,21 @@ export type ReceptionAppointment = {
   notes: string | null;
   services: { serviceId: string | null; name: string }[];
 };
+export type ReceptionQuote = {
+  id: string;
+  number: string;
+  status: string;
+  customerId: string;
+  vehicleId: string;
+  appointmentId: string | null;
+  notes: string | null;
+  services: {
+    serviceId: string | null;
+    description: string;
+    quantity: number;
+    laborCents: number;
+  }[];
+};
 export type ReceptionMechanic = {
   id: string;
   name: string;
@@ -57,6 +72,7 @@ export type ReceptionData = {
   customers: ReceptionCustomer[];
   orders: ReceptionOrder[];
   appointments: ReceptionAppointment[];
+  quotes?: ReceptionQuote[];
 };
 
 export type SearchHit = {

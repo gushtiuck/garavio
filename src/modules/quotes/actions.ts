@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { writeAuditLog } from "@/lib/audit";
 import { eurosToCents } from "@/lib/money";
-import { PERMISSIONS } from "@/lib/permissions";
+import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 import {
   effectiveQuoteStatus,
   isQuoteEditable,
@@ -13,8 +13,11 @@ import {
 } from "@/lib/quotes";
 import { requirePermission } from "@/lib/session-context";
 import { emptyToNull, withWorkshopTransaction } from "@/lib/workshop-db";
-import { todayInTimeZone } from "@/lib/workshop-time";
-import { currentOwnerId, getAppointment } from "@/modules/appointments/repo";
+import { isPeriod, todayInTimeZone } from "@/lib/workshop-time";
+import { currentOwnerId, getAppointment, insertAppointment } from "@/modules/appointments/repo";
+import { lockKey } from "@/modules/capture/repo";
+import { checkWorkPeriod } from "@/modules/planning/capacity";
+import { insertWorkSchedule } from "@/modules/planning/repo";
 import { getService } from "@/modules/catalog/repo";
 import { getCustomer } from "@/modules/customers/repo";
 import { getVehicle } from "@/modules/vehicles/repo";
@@ -24,6 +27,7 @@ import {
   insertQuote,
   insertWorkOrderFromQuote,
   listQuoteLines,
+  setQuoteAppointment,
   updateQuote,
   updateQuoteStatus,
 } from "@/modules/quotes/repo";
@@ -384,10 +388,101 @@ export async function convertQuoteAction(formData: FormData) {
   }
 
   const lines = await listQuoteLines(context, id);
+  let appointmentId = quote.appointment_id;
+  if (!appointmentId) {
+    if (!hasPermission(context.permissions, PERMISSIONS.APPOINTMENTS_WRITE)) {
+      return { error: "Não tem permissão para criar a marcação." };
+    }
+    const appointmentDate = String(formData.get("appointmentDate") ?? "");
+    const period = String(formData.get("period") ?? "");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(appointmentDate) || !isPeriod(period)) {
+      return { error: "Indique a data e o período da marcação." };
+    }
+    const estimatedMinutes = lines.reduce(
+      (total, line) => total + line.estimated_minutes * Number(line.quantity),
+      0,
+    );
+    const blocked = await checkWorkPeriod(
+      context,
+      appointmentDate,
+      period,
+      estimatedMinutes,
+      formData,
+      { vehicleId: quote.vehicle_id },
+    );
+    if (blocked) {
+      return blocked;
+    }
+    try {
+      appointmentId = await withWorkshopTransaction(context, async () => {
+        await lockKey(context, `capacidade:${appointmentDate}:${period}`);
+        const again = await checkWorkPeriod(
+          context,
+          appointmentDate,
+          period,
+          estimatedMinutes,
+          formData,
+          { vehicleId: quote.vehicle_id },
+        );
+        if (again) {
+          throw Object.assign(new Error("CAPACITY"), { result: again });
+        }
+        const createdId = await insertAppointment(context, {
+          customerId: quote.customer_id,
+          vehicleId: quote.vehicle_id,
+          appointmentDate,
+          period,
+          preferredMechanicId: null,
+          priority: "normal",
+          status: "confirmada",
+          estimatedMinutes,
+          notes: quote.notes,
+          services: lines.map((line) => ({
+            serviceId: line.service_id,
+            name: line.description,
+            durationMinutes: line.estimated_minutes,
+          })),
+        });
+        await insertWorkSchedule(context, {
+          appointmentId: createdId,
+          vehicleId: quote.vehicle_id,
+          mechanicId: null,
+          workDate: appointmentDate,
+          period,
+          title: lines.map((line) => line.description).join(", ") || "Trabalho do orçamento",
+          durationMinutes: estimatedMinutes,
+          status: "planeado",
+          notes: "Criado a partir do orçamento aprovado.",
+        });
+        await setQuoteAppointment(context, quote.id, createdId);
+        await notifyOperationalEvent(context, {
+          eventKey: "marcacao_criada",
+          customerId: quote.customer_id,
+          vehicleId: quote.vehicle_id,
+          entityType: "appointment",
+          entityId: createdId,
+          appointmentDate,
+          period,
+        });
+        return createdId;
+      });
+    } catch (error) {
+      if (error instanceof Error && error.message === "CAPACITY" && "result" in error) {
+        return (error as { result: { error: string } | { confirm: string } }).result;
+      }
+      const message = error instanceof Error ? error.message : String(error);
+      if (message.includes("23505") || message.includes("appointments_vehicle_slot_uidx")) {
+        return { error: "Esta viatura já tem uma marcação ativa neste período." };
+      }
+      throw error;
+    }
+    await flushOperationalEvents(context);
+  }
+
   let workOrder;
   try {
     workOrder = await withWorkshopTransaction(context, () =>
-      insertWorkOrderFromQuote(context, quote, lines),
+      insertWorkOrderFromQuote(context, quote, lines, appointmentId),
     );
   } catch (error) {
     const existingAfterRace = await getWorkOrderByQuote(context, id);
@@ -403,9 +498,10 @@ export async function convertQuoteAction(formData: FormData) {
     action: "quote.convert",
     entity: "work_order",
     entityId: workOrder.id,
-    metadata: { quoteId: id, number: workOrder.number },
+    metadata: { quoteId: id, number: workOrder.number, appointmentId },
   });
   refreshQuotes(id);
   revalidatePath("/folhas");
+  revalidatePath("/marcacoes");
   redirect(`/folhas/${workOrder.id}`);
 }

@@ -8,6 +8,7 @@ import { useState, type CSSProperties } from "react";
 import { useActionRunner } from "@/components/action-runner";
 import { appointmentStatusLabel, statusTone } from "@/lib/appointments";
 import { addDaysIso, formatIsoDatePt, periodLabel, weekdayLabelPt, type Period } from "@/lib/workshop-time";
+import { AppointmentRowActions } from "@/components/appointment-row-actions";
 import { AppointmentStatusButtons } from "@/components/appointment-status-buttons";
 import { CapacityBadge } from "@/components/capacity-badge";
 import {
@@ -23,11 +24,13 @@ export function AppointmentBoard({
   appointments,
   capacity,
   canWrite,
+  canReceive = false,
 }: {
   days: string[];
   appointments: AppointmentBoardItem[];
   capacity: Record<string, Record<Period, CapacitySnapshot>>;
   canWrite: boolean;
+  canReceive?: boolean;
 }) {
   const router = useRouter();
   const { run, dialog } = useActionRunner();
@@ -161,11 +164,19 @@ export function AppointmentBoard({
                           status={item.status}
                         />
                       ) : null}
+                      <div className="mt-2">
+                        <AppointmentRowActions
+                          vehicleId={item.vehicle_id}
+                          status={item.status}
+                          workOrderId={item.work_order_id}
+                          canReceive={canReceive}
+                        />
+                      </div>
                       {canWrite ? (
                         <div className="mt-2 flex flex-wrap gap-1">
                           <button
                             type="button"
-                            className="btn btn-secondary btn-sm min-h-10 lg:min-h-0 lg:px-2 lg:text-[11px]"
+                            className="btn-card btn-card-action"
                             onClick={() =>
                               void move(
                                 item.id,
@@ -180,7 +191,7 @@ export function AppointmentBoard({
                             type="button"
                             aria-label={`Mudar ${item.plate} para outro dia`}
                             title="Mudar para outro dia"
-                            className="flex min-h-10 min-w-10 items-center justify-center rounded-lg border border-line lg:min-h-0 lg:min-w-0 lg:px-1.5 lg:py-1"
+                            className="btn-card btn-card-action min-w-10 px-0 lg:min-w-0 lg:px-1.5"
                             onClick={() =>
                               setTarget({ id: item.id, plate: item.plate, date, period })
                             }

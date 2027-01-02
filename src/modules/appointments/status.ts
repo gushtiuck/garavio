@@ -113,9 +113,13 @@ export async function applyAppointmentStatus(
     entityId: id,
     metadata: { status },
   });
+  if (status === "veiculo_recebido" || status === "em_execucao" || status === "aguarda_pecas") {
+    await syncWorkshopVisits(context, appointment.vehicle_id);
+  }
   publishWorkshopChange(context.workshopId);
   refreshBoards();
   revalidatePath(`/marcacoes/${id}`);
+  revalidatePath("/folhas");
   return { ok: true as const };
 }
 

@@ -2,6 +2,7 @@
 
 import { ActionForm } from "@/components/action-form";
 import { SubmitButton } from "@/components/submit-button";
+import { PERIODS } from "@/lib/workshop-time";
 import {
   approveQuoteAction,
   convertQuoteAction,
@@ -17,6 +18,9 @@ export function QuoteStatusActions({
   canApprove,
   workOrderNumber,
   workOrderId,
+  appointmentId,
+  defaultDate,
+  defaultPeriod = "manha",
 }: {
   quoteId: string;
   status: string;
@@ -24,6 +28,9 @@ export function QuoteStatusActions({
   canApprove: boolean;
   workOrderNumber: string | null;
   workOrderId: string | null;
+  appointmentId: string | null;
+  defaultDate: string;
+  defaultPeriod?: string;
 }) {
   return (
     <div className="space-y-3">
@@ -41,6 +48,11 @@ export function QuoteStatusActions({
               Duplicar
             </SubmitButton>
           </form>
+        ) : null}
+        {canWrite ? (
+          <a href={`/marcacoes/nova?orcamento=${quoteId}`} className="btn btn-secondary">
+            Criar marcação
+          </a>
         ) : null}
       </div>
       {canWrite && status === "rascunho" ? (
@@ -78,6 +90,43 @@ export function QuoteStatusActions({
           submitLabel="Converter em folha de obra"
         >
           <input type="hidden" name="id" value={quoteId} />
+          {appointmentId ? (
+            <p className="text-sm text-slate-600">
+              A folha fica ligada à marcação já associada a este orçamento.
+            </p>
+          ) : (
+            <>
+              <p className="text-sm text-slate-600">
+                Indique a data da marcação. A folha de obra fica criada com essa visita.
+              </p>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="label">
+                  Data da marcação
+                  <input
+                    name="appointmentDate"
+                    type="date"
+                    required
+                    defaultValue={defaultDate}
+                    className="field mt-1"
+                  />
+                </label>
+                <label className="label">
+                  Período
+                  <select
+                    name="period"
+                    defaultValue={defaultPeriod}
+                    className="field mt-1"
+                  >
+                    {PERIODS.map((period) => (
+                      <option key={period.value} value={period.value}>
+                        {period.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+            </>
+          )}
         </ActionForm>
       ) : null}
       {workOrderNumber && workOrderId ? (

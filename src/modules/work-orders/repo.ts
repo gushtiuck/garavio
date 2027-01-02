@@ -139,6 +139,55 @@ export async function listWorkOrders(context: {
   );
 }
 
+export type WorkOrderPullOption = {
+  id: string;
+  number: string;
+  customer_id: string;
+  vehicle_id: string;
+  quote_id: string | null;
+  appointment_id: string | null;
+  customer_name: string;
+  plate: string;
+  notes: string | null;
+  estimated_minutes: number;
+  services: string;
+  service_ids: string[];
+};
+
+/** Folhas ainda sem marcação, para puxar ao criar a visita. */
+export async function listPullableWorkOrders(context: SessionContext) {
+  const db = await withWorkshopSchema(context);
+  const rows = await db.query<
+    Omit<WorkOrderPullOption, "estimated_minutes" | "service_ids" | "services"> & {
+      estimated_minutes: number | string | null;
+      service_ids: string[] | null;
+      services: string | null;
+    }
+  >(
+    `SELECT w.id, w.number, w.customer_id, w.vehicle_id, w.quote_id, w.appointment_id, w.notes,
+            c.name AS customer_name, v.plate,
+            COALESCE((SELECT SUM(s.estimated_minutes * s.quantity)::int
+              FROM ${db.table("work_order_services")} s WHERE s.work_order_id = w.id), 0) AS estimated_minutes,
+            COALESCE((SELECT string_agg(s.description, ', ' ORDER BY s.sort_order)
+              FROM ${db.table("work_order_services")} s WHERE s.work_order_id = w.id), '') AS services,
+            COALESCE((SELECT array_agg(s.service_id ORDER BY s.sort_order)
+              FILTER (WHERE s.service_id IS NOT NULL)
+              FROM ${db.table("work_order_services")} s WHERE s.work_order_id = w.id), '{}') AS service_ids
+     FROM ${db.table("work_orders")} w
+     JOIN ${db.table("customers")} c ON c.id = w.customer_id
+     JOIN ${db.table("vehicles")} v ON v.id = w.vehicle_id
+     WHERE w.status <> 'concluida' AND w.appointment_id IS NULL
+     ORDER BY w.created_at DESC
+     LIMIT 300`,
+  );
+  return rows.map((row) => ({
+    ...row,
+    estimated_minutes: Number(row.estimated_minutes ?? 0),
+    services: row.services ?? "",
+    service_ids: Array.isArray(row.service_ids) ? row.service_ids.filter(Boolean) : [],
+  }));
+}
+
 export async function listOpenWorkOrders(context: {
   workshopId: string;
   schemaName: string;
@@ -163,6 +212,8 @@ export async function searchWorkOrders(
     status?: string;
   } = {},
 ) {
+  const { syncWorkshopVisits } = await import("@/modules/work-orders/visit-link");
+  await syncWorkshopVisits(context);
   const db = await withWorkshopSchema(context);
   const search = searchCondition(query, {
     contains: [
@@ -640,6 +691,36 @@ export async function updateWorkOrderReception(
     input.plateConfirmed,
     input.damageNotes,
     input.notes,
+  );
+}
+
+export async function setWorkOrderAppointment(
+  context: SessionContext,
+  id: string,
+  appointmentId: string | null,
+) {
+  const db = await withWorkshopSchema(context);
+  await db.execute(
+    `UPDATE ${db.table("work_orders")}
+     SET appointment_id = $2, updated_at = now()
+     WHERE id = $1`,
+    id,
+    appointmentId,
+  );
+}
+
+export async function setWorkOrderQuote(
+  context: SessionContext,
+  id: string,
+  quoteId: string,
+) {
+  const db = await withWorkshopSchema(context);
+  await db.execute(
+    `UPDATE ${db.table("work_orders")}
+     SET quote_id = $2, updated_at = now()
+     WHERE id = $1 AND quote_id IS NULL`,
+    id,
+    quoteId,
   );
 }
 

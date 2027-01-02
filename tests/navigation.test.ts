@@ -47,7 +47,24 @@ describe("navegação", () => {
 
   it("abre o grupo da rota atual", () => {
     expect(groupIdForPath("/marcacoes/nova", NAV_GROUPS)).toBe("operacao");
-    expect(groupIdForPath("/faturacao", NAV_GROUPS)).toBe("orcamentacao");
+    expect(groupIdForPath("/orcamentos", NAV_GROUPS)).toBe("operacao");
+    expect(groupIdForPath("/faturacao", NAV_GROUPS)).toBe("operacao");
     expect(groupIdForPath("/painel", NAV_GROUPS)).toBeNull();
+  });
+
+  it("junta orçamentos na operação e tira as estimativas do menu", () => {
+    const operacao = NAV_GROUPS.find((group) => group.id === "operacao");
+    expect(NAV_GROUPS.map((group) => group.id)).not.toContain("orcamentacao");
+    expect(operacao?.items.map((item) => item.href)).toEqual([
+      "/orcamentos",
+      "/marcacoes",
+      "/folhas",
+      "/rececao",
+      "/faturacao",
+      "/planeamento",
+    ]);
+    expect(NAV_GROUPS.flatMap((group) => group.items.map((item) => item.href))).not.toContain(
+      "/estimativas",
+    );
   });
 });

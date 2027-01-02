@@ -12,6 +12,7 @@ import { clientErrorMessage } from "@/lib/client-errors";
 import type { ReceptionService } from "@/lib/reception";
 import type { JourneyService } from "@/lib/vehicle-journey";
 import { workOrderServiceStatusLabel } from "@/lib/work-orders";
+import { convertWorkOrderToInvoiceAction } from "@/modules/billing/actions";
 import { receiveVehicleAction } from "@/modules/reception/actions";
 import {
   addWorkOrderNoteAction,
@@ -90,6 +91,58 @@ export function JourneyButton({
         className={primary ? PRIMARY : SECONDARY}
       >
         {pending ? "A guardar..." : label}
+      </button>
+      <ErrorText>{error}</ErrorText>
+      {dialog}
+    </div>
+  );
+}
+
+/** Pede a fatura da folha pelo fluxo de saída já existente; o erro fica à vista. */
+export function ConvertVisitInvoiceButton({
+  workOrderId,
+  number,
+}: {
+  workOrderId: string;
+  number: string;
+}) {
+  const router = useRouter();
+  const { confirm, dialog } = useConfirm();
+  const [pending, startTransition] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+
+  async function convert() {
+    if (pending) return;
+    if (
+      !(await confirm({
+        title: "Converter em fatura",
+        question: `A folha ${number} vai seguir para faturação.`,
+        confirmLabel: "Converter",
+      }))
+    ) {
+      return;
+    }
+    setError(null);
+    startTransition(async () => {
+      const formData = new FormData();
+      formData.set("workOrderId", workOrderId);
+      const result = await runAction(convertWorkOrderToInvoiceAction, formData);
+      if (result?.error) setError(result.error);
+      else if (!result?.cancelled) notify(result?.message ?? "Pedido de faturação enviado.");
+      router.refresh();
+    });
+  }
+
+  return (
+    <div>
+      <button
+        type="button"
+        disabled={pending}
+        onClick={() => void convert()}
+        className={SECONDARY}
+        aria-label={`Converter ${number} em fatura`}
+      >
+        {pending ? "A converter..." : "Converter em fatura"}
       </button>
       <ErrorText>{error}</ErrorText>
       {dialog}

@@ -97,6 +97,8 @@ export default async function QuoteDetailPage({
             canApprove={canApprove}
             workOrderNumber={workOrder?.number ?? null}
             workOrderId={workOrder?.id ?? null}
+            appointmentId={quote.appointment_id}
+            defaultDate={today}
           />
         </div>
       </section>

@@ -113,7 +113,7 @@ export function RecordRow({
           className="-mx-2 flex items-center justify-between gap-3 rounded-xl px-2 py-3 hover:bg-slate-50"
         >
           {content}
-          <span className="btn btn-secondary btn-sm shrink-0">
+          <span className="btn-card btn-card-action shrink-0">
             {action}
           </span>
         </Link>

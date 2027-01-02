@@ -1,5 +1,5 @@
 import { TabSheet } from "@/components/tab-sheet";
-import { ActionForm, Field, TextArea } from "@/components/action-form";
+import { ActionForm, TextArea } from "@/components/action-form";
 import { RequestBillingForm, ValidateBillingForm } from "@/components/billing-actions";
 import { BackToList } from "@/components/back-to-list";
 import { NewLink } from "@/components/list-page";
@@ -7,6 +7,8 @@ import { billingStatusLabel } from "@/lib/billing";
 import { AttachmentPreview } from "@/components/attachment-preview";
 import { WorkOrderPhotoForm } from "@/components/work-order-photo-form";
 import { WorkSessionActions } from "@/components/work-session-actions";
+import { WorkOrderAddPartForm, WorkOrderAddServiceForm } from "@/components/work-order-add-forms";
+import { WorkOrderFindings } from "@/components/work-order-findings";
 import { formatEuros } from "@/lib/money";
 import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 import { requireSessionContext } from "@/lib/session-context";
@@ -26,9 +28,13 @@ import { NOTE_ACTION } from "@/modules/vehicles/journey";
 import { getVehicle } from "@/modules/vehicles/repo";
 import {
   addWorkOrderDamageAction,
-  addWorkOrderPartAction,
   completeWorkOrderAction,
 } from "@/modules/work-orders/actions";
+import { listServices } from "@/modules/catalog/repo";
+import {
+  listDeferredFindings,
+  listFindingsForAppointments,
+} from "@/modules/findings/repo";
 import { excludeEstimateSampleAction } from "@/modules/estimates/actions";
 import {
   getWorkOrder,
@@ -41,6 +47,9 @@ import {
 } from "@/modules/work-orders/repo";
 import { getBillingDocumentByWorkOrder } from "@/modules/billing/repo";
 import { getBillingProvider } from "@/modules/billing/providers";
+import { WorkOrderQuotePull } from "@/components/work-order-quote-pull";
+import { listPullableQuotes } from "@/modules/quotes/repo";
+import { getQuote } from "@/modules/quotes/repo";
 
 export const instant = false;
 
@@ -82,10 +91,11 @@ export default async function WorkOrderDetailPage({
   }
 
   const canWrite = hasPermission(context.permissions, PERMISSIONS.WORK_ORDERS_WRITE);
+  const canDecide = hasPermission(context.permissions, PERMISSIONS.APPOINTMENTS_WRITE);
   const canBill = hasPermission(context.permissions, PERMISSIONS.BILLING_WRITE);
   const canReadBilling = hasPermission(context.permissions, PERMISSIONS.BILLING_READ);
 
-  const [customer, vehicle, services, parts, photos, damages, sessions, events, mechanics] =
+  const [customer, vehicle, services, parts, photos, damages, sessions, events, mechanics, catalog, visitFindings, deferredFindings] =
     await Promise.all([
       getCustomer(context, workOrder.customer_id),
       getVehicle(context, workOrder.vehicle_id),
@@ -96,7 +106,20 @@ export default async function WorkOrderDetailPage({
       listWorkSessions(context, workOrder.id),
       listWorkOrderEvents(context, workOrder.id),
       listMechanics(context),
+      listServices(context),
+      workOrder.appointment_id
+        ? listFindingsForAppointments(context, [workOrder.appointment_id])
+        : Promise.resolve([]),
+      listDeferredFindings(context, workOrder.vehicle_id),
     ]);
+  const catalogChoices = catalog
+    .filter((item) => item.active)
+    .map((item) => ({
+      id: item.id,
+      name: item.name,
+      default_duration_minutes: item.default_duration_minutes,
+      default_price_cents: item.default_price_cents,
+    }));
   const billingDocument = canReadBilling
     ? await getBillingDocumentByWorkOrder(context, workOrder.id)
     : null;
@@ -126,6 +149,15 @@ export default async function WorkOrderDetailPage({
     .map((item) => ({ id: item.id, name: item.name }));
 
   const billing = canReadBilling && workOrder.status === "concluida";
+  const pullableQuotes =
+    canWrite && open && !workOrder.quote_id && hasPermission(context.permissions, PERMISSIONS.QUOTES_READ)
+      ? (await listPullableQuotes(context)).filter(
+          (quote) =>
+            quote.customer_id === workOrder.customer_id &&
+            quote.vehicle_id === workOrder.vehicle_id,
+        )
+      : [];
+  const linkedQuote = workOrder.quote_id ? await getQuote(context, workOrder.quote_id) : null;
   const { tab } = await searchParams;
   const tabs: { id: WorkOrderTab; label: string }[] = [
     { id: "servicos", label: "Serviços" },
@@ -175,6 +207,19 @@ export default async function WorkOrderDetailPage({
         {workOrder.notes ? (
           <p className="mt-2 text-sm whitespace-pre-line text-slate-600">{workOrder.notes}</p>
         ) : null}
+        {linkedQuote ? (
+          <p className="mt-2 text-sm text-slate-600">
+            Orçamento:{" "}
+            <a href={`/orcamentos/${linkedQuote.id}`} className="font-medium">
+              {linkedQuote.number}
+            </a>
+          </p>
+        ) : null}
+        {canWrite && open && !workOrder.quote_id ? (
+          <div className="mt-4">
+            <WorkOrderQuotePull workOrderId={workOrder.id} quotes={pullableQuotes} />
+          </div>
+        ) : null}
         {canWrite && open ? (
           <div className="mt-4">
             <ActionForm
@@ -192,6 +237,14 @@ export default async function WorkOrderDetailPage({
           </div>
         ) : null}
       </section>
+
+      <WorkOrderFindings
+        findings={visitFindings}
+        deferred={deferredFindings}
+        canDecide={canDecide}
+        timeZone={context.timezone}
+        catalog={catalogChoices}
+      />
 
       <section className="card">
         <h3 className="text-lg font-bold">Tempos</h3>
@@ -275,6 +328,15 @@ export default async function WorkOrderDetailPage({
                   </article>
                 ))}
               </div>
+              {canWrite && open ? (
+                <div className="mt-4">
+                  <h4 className="mb-3 text-base font-bold">Acrescentar serviço</h4>
+                  <WorkOrderAddServiceForm
+                    workOrderId={workOrder.id}
+                    catalog={catalogChoices}
+                  />
+                </div>
+              ) : null}
               </div>
             ),
             pecas: (
@@ -293,15 +355,7 @@ export default async function WorkOrderDetailPage({
               </ul>
               {canWrite && open ? (
                 <div className="mt-4">
-                  <ActionForm action={addWorkOrderPartAction} submitLabel="Adicionar peça" doneMessage="Peça adicionada.">
-                    <input type="hidden" name="workOrderId" value={workOrder.id} />
-                    <Field label="Descrição" name="description" required />
-                    <div className="grid gap-3 sm:grid-cols-3">
-                      <Field label="Quantidade" name="quantity" defaultValue="1" />
-                      <Field label="Preço unitário (€)" name="unitPrice" required />
-                      <Field label="IVA (%)" name="vatRate" defaultValue="23" />
-                    </div>
-                  </ActionForm>
+                  <WorkOrderAddPartForm workOrderId={workOrder.id} />
                 </div>
               ) : null}
               </div>

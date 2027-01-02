@@ -42,6 +42,7 @@ export default async function WorkOrdersPage({
   });
   const canWrite = hasPermission(context.permissions, PERMISSIONS.WORK_ORDERS_WRITE);
   const canBill = hasPermission(context.permissions, PERMISSIONS.BILLING_WRITE);
+  const canAppoint = hasPermission(context.permissions, PERMISSIONS.APPOINTMENTS_WRITE);
 
   return (
     <section className="card">
@@ -100,9 +101,13 @@ export default async function WorkOrdersPage({
             <WorkOrderRowActions
               id={item.id}
               number={item.number}
+              vehicleId={item.vehicle_id}
+              canReceive={canWrite && item.status === "aberta"}
+              canAppoint={canAppoint && !item.appointment_id && item.status !== "concluida"}
               canConvert={
                 canBill &&
                 item.status === "concluida" &&
+                !item.billing_validated_at &&
                 item.billing_status !== "emitida"
               }
             />

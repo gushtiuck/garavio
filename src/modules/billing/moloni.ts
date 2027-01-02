@@ -77,15 +77,9 @@ async function moloniGrant(connection: BillingConnection) {
   });
   const body = (await response.json().catch(() => ({}))) as {
     access_token?: string;
-    error?: string;
-    error_description?: string;
   };
   if (!response.ok || !body.access_token) {
-    throw new Error(
-      body.error_description ||
-        body.error ||
-        "O Moloni recusou as credenciais.",
-    );
+    throw new Error("O Moloni recusou as credenciais.");
   }
   return body.access_token;
 }

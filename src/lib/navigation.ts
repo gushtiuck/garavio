@@ -76,10 +76,10 @@ export const NAV_GROUPS: NavGroup[] = [
     icon: "operation",
     items: [
       {
-        href: "/rececao",
-        label: "Receção",
-        icon: "reception",
-        permission: PERMISSIONS.WORK_ORDERS_WRITE,
+        href: "/orcamentos",
+        label: "Orçamentos",
+        icon: "quotes",
+        permission: PERMISSIONS.QUOTES_READ,
       },
       {
         href: "/marcacoes",
@@ -92,6 +92,18 @@ export const NAV_GROUPS: NavGroup[] = [
         label: "Folhas",
         icon: "workOrders",
         permission: PERMISSIONS.WORK_ORDERS_READ,
+      },
+      {
+        href: "/rececao",
+        label: "Receção",
+        icon: "reception",
+        permission: PERMISSIONS.WORK_ORDERS_WRITE,
+      },
+      {
+        href: "/faturacao",
+        label: "Faturação",
+        icon: "billing",
+        permission: PERMISSIONS.BILLING_READ,
       },
       {
         href: "/planeamento",
@@ -123,31 +135,6 @@ export const NAV_GROUPS: NavGroup[] = [
         label: "Comunicações",
         icon: "communications",
         permission: PERMISSIONS.COMMUNICATIONS_READ,
-      },
-    ],
-  },
-  {
-    id: "orcamentacao",
-    label: "Orçamentação",
-    icon: "quoting",
-    items: [
-      {
-        href: "/orcamentos",
-        label: "Orçamentos",
-        icon: "quotes",
-        permission: PERMISSIONS.QUOTES_READ,
-      },
-      {
-        href: "/estimativas",
-        label: "Estimativas",
-        icon: "estimates",
-        permission: PERMISSIONS.ESTIMATES_READ,
-      },
-      {
-        href: "/faturacao",
-        label: "Faturação",
-        icon: "billing",
-        permission: PERMISSIONS.BILLING_READ,
       },
     ],
   },

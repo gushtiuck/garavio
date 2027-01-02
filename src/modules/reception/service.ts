@@ -30,6 +30,8 @@ import {
   insertWorkOrderEvent,
   updateWorkOrderReception,
 } from "@/modules/work-orders/repo";
+import { attachQuoteToWorkOrder, loadPullableQuote } from "@/modules/quotes/flow";
+import { listQuoteLines } from "@/modules/quotes/repo";
 
 /** Problema que o operador pode resolver; nada ficou gravado. */
 export class ReceptionError extends Error {}
@@ -41,6 +43,7 @@ export const receptionSchema = z.object({
   /** Folha já aberta; null abre uma nova. */
   workOrderId: optionalId,
   appointmentId: optionalId,
+  quoteId: optionalId.optional().default(null),
   /** Com id usa a ficha; sem id cria-a com os campos escritos. */
   vehicle: z.object({
     id: optionalId,
@@ -214,19 +217,60 @@ async function receive(context: SessionContext, input: ReceptionInput) {
         `Esta viatura já tem a folha ${unseen.number} aberta. Escolha se a quer usar ou abrir outra.`,
       );
     }
-    const built = await buildServiceLines(context, input.services);
-    if ("error" in built) throw new ReceptionError(built.error);
+    let quoteId: string | null = null;
+    let lines;
+    if (input.quoteId) {
+      const loaded = await loadPullableQuote(context, input.quoteId);
+      if ("error" in loaded) throw new ReceptionError(loaded.error);
+      const pulledQuote = loaded.quote;
+      if (loaded.existing) {
+        throw new ReceptionError(`Este orçamento já originou a folha ${loaded.existing.number}.`);
+      }
+      if (
+        pulledQuote.customer_id !== customerId ||
+        pulledQuote.vehicle_id !== vehicleId
+      ) {
+        throw new ReceptionError("O orçamento não corresponde ao cliente e à viatura.");
+      }
+      const quoteLines = await listQuoteLines(context, pulledQuote.id);
+      lines = quoteLines.map((line) => ({
+        serviceId: line.service_id,
+        description: line.description,
+        quantity: Number(line.quantity),
+        estimatedMinutes: line.estimated_minutes,
+        laborCents: line.labor_cents,
+        partsDescription: line.parts_description,
+        partsCents: line.parts_cents,
+        discountCents: line.discount_cents,
+        vatRate: Number(line.vat_rate),
+      }));
+      quoteId = pulledQuote.id;
+    } else {
+      const built = await buildServiceLines(context, input.services);
+      if ("error" in built) throw new ReceptionError(built.error);
+      lines = built.lines;
+    }
     workOrderId = (
       await insertWorkOrder(context, {
         customerId,
         vehicleId,
         appointmentId,
-        quoteId: null,
+        quoteId,
         notes,
-        services: built.lines,
+        services: lines,
       })
     ).id;
     created.workOrder = true;
+    if (quoteId) {
+      const order = await getWorkOrder(context, workOrderId);
+      if (order) {
+        const attached = await attachQuoteToWorkOrder(context, order, quoteId);
+        if ("error" in attached) throw new ReceptionError(attached.error);
+      }
+    }
+  } else if (input.quoteId && order) {
+    const attached = await attachQuoteToWorkOrder(context, order, input.quoteId);
+    if ("error" in attached) throw new ReceptionError(attached.error);
   }
 
   await recordVehicleMileage(context, vehicleId, mileageIn);

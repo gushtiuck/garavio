@@ -35,12 +35,16 @@ function refreshFindings(appointmentId: string, workOrderId?: string | null) {
   revalidatePath("/marcacoes");
   revalidatePath(`/marcacoes/${appointmentId}`);
   revalidatePath("/rececao");
+  revalidatePath("/marcacoes/nova");
   revalidatePath("/planeamento");
   revalidatePath("/tv");
   revalidatePath("/painel");
   revalidatePath("/folhas");
   revalidatePath("/veiculos");
-  if (workOrderId) revalidatePath(`/folhas/${workOrderId}`);
+  if (workOrderId) {
+    revalidatePath(`/folhas/${workOrderId}`);
+    revalidatePath(`/folhas/${workOrderId}/editar`);
+  }
 }
 
 function readDescription(formData: FormData) {
@@ -156,20 +160,24 @@ async function currentVisitOrder(
   vehicleId: string | null,
 ) {
   await syncWorkshopVisits(context);
+  // A nota da visita anterior pode ser aprovada já numa visita nova: o extra
+  // entra na folha que está agora na oficina, não na folha antiga.
+  if (vehicleId) {
+    const { withWorkshopSchema } = await import("@/lib/workshop-db");
+    const db = await withWorkshopSchema(context);
+    const rows = await db.query<{ id: string }>(
+      `SELECT id FROM ${db.table("work_orders")}
+       WHERE vehicle_id = $1 AND delivered_at IS NULL
+       ORDER BY CASE WHEN status = 'aberta' THEN 1 ELSE 0 END,
+                received_at DESC NULLS LAST, created_at DESC
+       LIMIT 1`,
+      vehicleId,
+    );
+    if (rows[0]) return getWorkOrder(context, rows[0].id);
+  }
   const linked = await listVisitWorkOrders(context, appointmentId);
-  const open = linked.find((order) => !order.delivered_at && order.status !== "aberta");
-  if (open) return getWorkOrder(context, open.id);
-  if (!vehicleId) return null;
-  const { withWorkshopSchema } = await import("@/lib/workshop-db");
-  const db = await withWorkshopSchema(context);
-  const rows = await db.query<{ id: string }>(
-    `SELECT id FROM ${db.table("work_orders")}
-     WHERE vehicle_id = $1 AND delivered_at IS NULL AND status <> 'aberta'
-     ORDER BY received_at DESC NULLS LAST, created_at DESC
-     LIMIT 1`,
-    vehicleId,
-  );
-  return rows[0] ? getWorkOrder(context, rows[0].id) : null;
+  const open = linked.find((order) => !order.delivered_at);
+  return open ? getWorkOrder(context, open.id) : null;
 }
 
 export async function decideFindingAction(formData: FormData) {

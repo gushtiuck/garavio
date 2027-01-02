@@ -34,12 +34,12 @@
   --font-mono: var(--font-geist-mono);
 }
 
-/* Monitor TV: numa televisão tudo escala com o ecrã (16px a 1024x576). */
+/* Monitor TV: numa televisão tudo escala com o ecrã (12,8px a 1024x576). */
 @custom-variant tv (@media (min-width: 900px) and (orientation: landscape));
 
 @media (min-width: 900px) and (orientation: landscape) {
   html:has([data-tv-board]) {
-    font-size: min(1.5625vw, 2.7778vh);
+    font-size: min(1vw, 2vh);
   }
 }
 
@@ -83,6 +83,14 @@ body {
   }
   .btn-sm {
     @apply min-h-9 px-3 py-1.5;
+  }
+
+  /* Formato do botão «Pronto»: cartões e listas de operação. */
+  .btn-card {
+    @apply inline-flex min-h-10 shrink-0 cursor-pointer items-center justify-center whitespace-nowrap rounded-lg border border-slate-400 px-3 py-1 text-center text-sm font-semibold shadow-none transition-colors disabled:cursor-not-allowed disabled:opacity-60 lg:min-h-0 lg:px-2 lg:text-[11px];
+  }
+  .btn-card-action {
+    @apply bg-emerald-100 text-emerald-900 hover:bg-emerald-200;
   }
 
   .field {

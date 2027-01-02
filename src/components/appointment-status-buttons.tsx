@@ -28,8 +28,7 @@ const SHORT_LABELS: Record<AppointmentStatus, string> = {
   cancelada: "Cancelada",
 };
 
-const SIZE =
-  "min-h-10 rounded-lg border px-3 py-1 text-sm disabled:opacity-60 lg:min-h-0 lg:px-2 lg:text-[11px]";
+const SIZE = "btn-card";
 
 const LARGE =
   "min-h-12 flex-1 rounded-xl border px-4 py-2 text-base disabled:opacity-60";
@@ -109,7 +108,7 @@ export function AppointmentStatusButtons({
             type="button"
             disabled={pending}
             onClick={() => void choose(next)}
-            className={`${size} border-slate-400 font-semibold ${statusTone(next)}`}
+            className={`${size} ${steps ? "border-slate-400 font-semibold" : ""} ${statusTone(next)}`}
           >
             {SHORT_LABELS[next]}
           </button>
@@ -124,7 +123,7 @@ export function AppointmentStatusButtons({
                 void choose(event.target.value);
               }
             }}
-            className={`${size} min-w-0 max-w-full border-line bg-white text-slate-700`}
+            className={`${size} min-w-0 max-w-full bg-white text-slate-700`}
           >
             <option value="">
               {pending ? "A guardar..." : "Outro estado"}

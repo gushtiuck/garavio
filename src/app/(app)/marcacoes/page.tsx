@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { AppointmentBoard } from "@/components/appointment-board";
+import { AppointmentRowActions } from "@/components/appointment-row-actions";
 import { AppointmentStatusButtons } from "@/components/appointment-status-buttons";
 import { AppointmentLegend, CapacityLegend } from "@/components/color-legend";
 import { FindingList } from "@/components/finding-list";
@@ -58,6 +59,10 @@ export default async function AppointmentsPage({
   const canWrite = hasPermission(
     context.permissions,
     PERMISSIONS.APPOINTMENTS_WRITE,
+  );
+  const canReceive = hasPermission(
+    context.permissions,
+    PERMISSIONS.WORK_ORDERS_WRITE,
   );
 
   const [findings, deferred, catalog] = await Promise.all([
@@ -180,6 +185,12 @@ export default async function AppointmentsPage({
                     status={item.status}
                   />
                 ) : null}
+                <AppointmentRowActions
+                  vehicleId={item.vehicle_id}
+                  status={item.status}
+                  workOrderId={item.work_order_id}
+                  canReceive={canReceive}
+                />
               </RecordRow>
             ))}
           </RecordList>
@@ -195,6 +206,7 @@ export default async function AppointmentsPage({
           appointments={appointments}
           capacity={capacity.days}
           canWrite={canWrite}
+          canReceive={canReceive}
         />
       ) : null}
     </div>

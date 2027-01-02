@@ -60,4 +60,65 @@ describe("orçamentos", () => {
       false,
     );
   });
+
+  it("só um orçamento rejeitado deixa de poder ser puxado para a folha", async () => {
+    const { canPullQuote } = await import("@/lib/quotes");
+    expect(canPullQuote("enviado")).toBe(true);
+    expect(canPullQuote("expirado")).toBe(true);
+    expect(canPullQuote("aprovado")).toBe(true);
+    expect(canPullQuote("rejeitado")).toBe(false);
+  });
+
+  it("abre a lista nos orçamentos pendentes", async () => {
+    const { isQuoteListPending, parseQuoteListView, quoteListEmpty } = await import(
+      "@/lib/quotes"
+    );
+    expect(parseQuoteListView(undefined)).toBe("pendentes");
+    expect(parseQuoteListView("folha")).toBe("folha");
+    expect(parseQuoteListView("outra")).toBe("pendentes");
+    expect(quoteListEmpty("pendentes")).toBe("Não há orçamentos pendentes.");
+    const { parseQuoteDecision } = await import("@/lib/quotes");
+    expect(parseQuoteDecision(undefined)).toBeUndefined();
+    expect(parseQuoteDecision("rejeitados")).toBe("rejeitados");
+    expect(parseQuoteDecision("aprovados")).toBe("aprovados");
+    expect(quoteListEmpty("pendentes", "rejeitados")).toBe(
+      "Não há orçamentos rejeitados nesta vista.",
+    );
+    expect(
+      isQuoteListPending({
+        status: "enviado",
+        validUntil: "2027-01-15",
+        today: "2027-01-01",
+        appointmentId: null,
+        workOrderId: null,
+      }),
+    ).toBe(true);
+    expect(
+      isQuoteListPending({
+        status: "enviado",
+        validUntil: "2027-01-15",
+        today: "2027-01-01",
+        appointmentId: "marcacao",
+        workOrderId: null,
+      }),
+    ).toBe(false);
+    expect(
+      isQuoteListPending({
+        status: "aprovado",
+        validUntil: "2027-01-15",
+        today: "2027-01-01",
+        appointmentId: null,
+        workOrderId: "folha",
+      }),
+    ).toBe(false);
+    expect(
+      isQuoteListPending({
+        status: "expirado",
+        validUntil: "2026-12-22",
+        today: "2027-01-01",
+        appointmentId: null,
+        workOrderId: null,
+      }),
+    ).toBe(false);
+  });
 });
